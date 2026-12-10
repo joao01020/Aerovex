@@ -36,6 +36,10 @@ const ESP32 = preload(
     "res://scripts/electronics/microcontrollers/esp32.gd"
 )
 
+const ContractsApp = preload(
+    "res://scripts/computer/applications/contracts.gd"
+)
+
 var device_manager = DeviceManager.new()
 
 var filesystem = VirtualFilesystem.new()
@@ -59,6 +63,7 @@ var restore_rect: Rect2
 @onready var player = $"../Player"
 @onready var inventory = $"../PlayerInventory"
 @onready var atmosphere = $"../Atmosphere"
+@onready var mission_service = $"../MissionService"
 
 
 func _ready() -> void:
@@ -654,6 +659,14 @@ func load_application_content(app: String) -> void:
     application_content.hide()
 
     match app:
+        "Contratos":
+            var contracts = ContractsApp.new()
+
+            application_host.add_child(contracts)
+            contracts.initialize(mission_service.get_manager())
+
+            active_application = contracts
+
         "Terminal":
             var terminal = TerminalApp.new()
 

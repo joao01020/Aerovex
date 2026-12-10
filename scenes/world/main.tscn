@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/streetlight_generator.gd" id="11_streetlights"]
 [ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
@@ -25,6 +25,8 @@
 [ext_resource type="PackedScene" path="res://scenes/buildings/player_residence.tscn" id="18_residence"]
 
 [ext_resource type="Script" path="res://scripts/computer/desktop.gd" id="19_desktop"]
+
+[ext_resource type="Script" path="res://scripts/missions/mission_service.gd" id="20_mission_service"]
 
 [node name="World" type="Node3D"]
 
@@ -102,6 +104,9 @@ script = ExtResource("17_inventory_hud")
 [node name="PlayerResidence" parent="." instance=ExtResource("18_residence")]
 position = Vector3(29.5, 0.2, -6.5)
 
+
+[node name="MissionService" type="Node" parent="."]
+script = ExtResource("20_mission_service")
 
 [node name="ComputerDesktop" type="CanvasLayer" parent="."]
 layer = 4
