@@ -121,8 +121,11 @@ func _process(_delta: float) -> void:
 	]
 
 	status_label.text = (
-		"MODE: ASSISTED  |  VERTICAL: %+.1f M/S"
-		% telemetry.vertical_speed
+		"MODE: %s  |  VERTICAL: %+.1f M/S"
+		% [
+			telemetry.get_flight_mode(),
+			telemetry.vertical_speed
+		]
 	)
 
 	attitude_label.text = (

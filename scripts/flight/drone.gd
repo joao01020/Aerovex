@@ -1,28 +1,71 @@
 extends RigidBody3D
 
-@export var movement_force: float = 8.0
-@export var climb_force: float = 7.0
-@export var rotation_force: float = 3.0
-@export var tilt_angle: float = 15.0
-@export var stabilization: float = 12.0
-@export var rotor_speed: float = 45.0
+enum FlightMode {
+	NORMAL,
+	SPORT
+}
+
+@export var flight_mode: FlightMode = FlightMode.NORMAL
+
+@export var normal_speed: float = 8.0
+@export var sport_speed: float = 18.0
+
+@export var normal_acceleration: float = 4.0
+@export var sport_acceleration: float = 10.0
+
+@export var normal_tilt: float = 20.0
+@export var sport_tilt: float = 35.0
+
+@export var climb_speed: float = 4.0
+@export var descent_speed: float = 3.0
+
+@export var altitude_gain: float = 2.0
+@export var vertical_gain: float = 5.0
+@export var velocity_gain: float = 3.0
+
+@export var stabilization: float = 15.0
+@export var angular_damping: float = 5.0
+@export var yaw_speed: float = 1.5
+@export var yaw_gain: float = 5.0
+
+var target_altitude: float = 0.0
+var desired_velocity := Vector3.ZERO
+
+var spawn_transform: Transform3D
+var reset_requested: bool = false
+
+func _ready() -> void:
+	spawn_transform = global_transform
+	target_altitude = global_position.y
+
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp = 0.0
+
+	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	angular_damp = 1.0
+
+	can_sleep = false
+	continuous_cd = true
 
 func _physics_process(delta: float) -> void:
-	var direction := Vector3.ZERO
+	if reset_requested:
+		return
+
+	var input_direction := Vector3.ZERO
 	var vertical_input := 0.0
 	var yaw_input := 0.0
 
 	if Input.is_physical_key_pressed(KEY_W):
-		direction.z -= 1.0
+		input_direction.z -= 1.0
 
 	if Input.is_physical_key_pressed(KEY_S):
-		direction.z += 1.0
+		input_direction.z += 1.0
 
 	if Input.is_physical_key_pressed(KEY_A):
-		direction.x -= 1.0
+		input_direction.x -= 1.0
 
 	if Input.is_physical_key_pressed(KEY_D):
-		direction.x += 1.0
+		input_direction.x += 1.0
 
 	if Input.is_physical_key_pressed(KEY_SPACE):
 		vertical_input += 1.0
@@ -36,51 +79,248 @@ func _physics_process(delta: float) -> void:
 	if Input.is_physical_key_pressed(KEY_E):
 		yaw_input -= 1.0
 
-	direction = direction.normalized()
+	input_direction = input_direction.normalized()
 
-	# Compensate gravity and stabilize vertical velocity.
+	update_horizontal(
+		input_direction,
+		delta
+	)
+
+	update_altitude(
+		vertical_input,
+		delta
+	)
+
+	update_attitude(yaw_input)
+
+func update_horizontal(
+	input_direction: Vector3,
+	delta: float
+) -> void:
+	var speed := get_max_speed()
+	var acceleration := get_acceleration()
+
+	var heading := Basis(
+		Vector3.UP,
+		global_rotation.y
+	)
+
+	var target_velocity := (
+		heading * input_direction * speed
+	)
+
+	desired_velocity = desired_velocity.move_toward(
+		target_velocity,
+		acceleration * delta
+	)
+
+	var horizontal_velocity := Vector3(
+		linear_velocity.x,
+		0.0,
+		linear_velocity.z
+	)
+
+	var velocity_error := (
+		desired_velocity - horizontal_velocity
+	)
+
+	var correction := (
+		velocity_error * velocity_gain
+	)
+
+	correction = correction.limit_length(
+		acceleration
+	)
+
+	apply_central_force(
+		correction * mass
+	)
+
+func update_altitude(
+	vertical_input: float,
+	delta: float
+) -> void:
+	var vertical_limit := (
+		climb_speed if vertical_input >= 0.0
+		else descent_speed
+	)
+
+	target_altitude += (
+		vertical_input * vertical_limit * delta
+	)
+
+	target_altitude = clampf(
+		target_altitude,
+		0.15,
+		150.0
+	)
+
+	# Prevent excessive accumulated altitude error.
+	target_altitude = clampf(
+		target_altitude,
+		global_position.y - 2.0,
+		global_position.y + 2.0
+	)
+
+	var altitude_error := (
+		target_altitude - global_position.y
+	)
+
+	var target_vertical_speed := clampf(
+		altitude_error * altitude_gain,
+		-descent_speed,
+		climb_speed
+	)
+
+	var velocity_error := (
+		target_vertical_speed - linear_velocity.y
+	)
+
 	var gravity: float = ProjectSettings.get_setting(
 		"physics/3d/default_gravity"
 	)
 
-	var lift := mass * gravity
-	lift += vertical_input * climb_force
-	lift -= linear_velocity.y * 3.0
-
-	apply_central_force(Vector3.UP * lift)
-
-	# Horizontal movement relative to heading.
-	var heading := Basis(Vector3.UP, rotation.y)
-
-	apply_central_force(
-		heading * direction * movement_force
+	var lift := mass * (
+		gravity + velocity_error * vertical_gain
 	)
 
-	# Yaw control.
-	apply_torque(Vector3.UP * yaw_input * rotation_force)
+	lift = clampf(
+		lift,
+		0.0,
+		mass * gravity * 2.5
+	)
 
-	# Automatic pitch and roll stabilization.
-	var target_pitch := direction.z * deg_to_rad(tilt_angle)
-	var target_roll := -direction.x * deg_to_rad(tilt_angle)
+	apply_central_force(
+		Vector3.UP * lift
+	)
+
+func update_attitude(yaw_input: float) -> void:
+	var heading := Basis(
+		Vector3.UP,
+		global_rotation.y
+	)
+
+	var horizontal_velocity := Vector3(
+		linear_velocity.x,
+		0.0,
+		linear_velocity.z
+	)
+
+	var acceleration_request := (
+		desired_velocity - horizontal_velocity
+	) * velocity_gain
+
+	var local_acceleration := (
+		heading.inverse() * acceleration_request
+	)
+
+	var tilt_limit := deg_to_rad(
+		get_max_tilt()
+	)
+
+	var target_pitch := clampf(
+		local_acceleration.z / get_acceleration(),
+		-1.0,
+		1.0
+	) * tilt_limit
+
+	var target_roll := -clampf(
+		local_acceleration.x / get_acceleration(),
+		-1.0,
+		1.0
+	) * tilt_limit
 
 	var target_basis := Basis.from_euler(
-		Vector3(target_pitch, rotation.y, target_roll)
+		Vector3(
+			target_pitch,
+			global_rotation.y,
+			target_roll
+		)
 	)
 
 	var correction := (
-		global_transform.basis.y.cross(target_basis.y)
+		global_transform.basis.y.cross(
+			target_basis.y
+		)
 	)
 
 	var damping := Vector3(
 		angular_velocity.x,
 		0.0,
 		angular_velocity.z
-	) * 4.0
+	) * angular_damping
 
-	apply_torque(correction * stabilization - damping)
+	apply_torque(
+		correction * stabilization - damping
+	)
 
-	# Visual rotor rotation.
-	$Rotor1.rotate_y(rotor_speed * delta)
-	$Rotor2.rotate_y(-rotor_speed * delta)
-	$Rotor3.rotate_y(-rotor_speed * delta)
-	$Rotor4.rotate_y(rotor_speed * delta)
+	var target_yaw_rate := yaw_input * yaw_speed
+
+	var yaw_error := (
+		target_yaw_rate - angular_velocity.y
+	)
+
+	apply_torque(
+		Vector3.UP * yaw_error * yaw_gain
+	)
+
+func get_max_speed() -> float:
+	if flight_mode == FlightMode.SPORT:
+		return sport_speed
+
+	return normal_speed
+
+func get_acceleration() -> float:
+	if flight_mode == FlightMode.SPORT:
+		return sport_acceleration
+
+	return normal_acceleration
+
+func get_max_tilt() -> float:
+	if flight_mode == FlightMode.SPORT:
+		return sport_tilt
+
+	return normal_tilt
+
+func get_flight_mode() -> String:
+	if flight_mode == FlightMode.SPORT:
+		return "SPORT"
+
+	return "NORMAL"
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		if not event.pressed or event.echo:
+			return
+
+		match event.physical_keycode:
+			KEY_M:
+				toggle_flight_mode()
+				get_viewport().set_input_as_handled()
+
+			KEY_T:
+				reset_requested = true
+				get_viewport().set_input_as_handled()
+
+func toggle_flight_mode() -> void:
+	if flight_mode == FlightMode.NORMAL:
+		flight_mode = FlightMode.SPORT
+	else:
+		flight_mode = FlightMode.NORMAL
+
+	print("Flight mode: ", get_flight_mode())
+
+func _integrate_forces(
+	state: PhysicsDirectBodyState3D
+) -> void:
+	if not reset_requested:
+		return
+
+	state.transform = spawn_transform
+	state.linear_velocity = Vector3.ZERO
+	state.angular_velocity = Vector3.ZERO
+
+	desired_velocity = Vector3.ZERO
+	target_altitude = spawn_transform.origin.y
+
+	reset_requested = false

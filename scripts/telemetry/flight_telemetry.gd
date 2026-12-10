@@ -43,3 +43,12 @@ func get_cardinal_direction() -> String:
 	var index := int(round(heading / 45.0)) % 8
 
 	return directions[index]
+
+func get_flight_mode() -> String:
+	if not is_instance_valid(drone):
+		return "OFFLINE"
+
+	if drone.has_method("get_flight_mode"):
+		return str(drone.call("get_flight_mode"))
+
+	return "UNKNOWN"
