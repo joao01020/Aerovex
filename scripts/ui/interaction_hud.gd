@@ -74,10 +74,7 @@ func _process(_delta: float) -> void:
 
     var message: String = interaction.interaction_message
 
-    if message in [
-        "[E] Recolher drone",
-        "[E] Posicionar drone"
-    ]:
+    if message.begins_with("[E] "):
         prompt.text = message
     else:
         prompt.text = ""

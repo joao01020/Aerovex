@@ -41,6 +41,9 @@ func _physics_process(_delta: float) -> void:
     if inventory.inventory_open:
         return
 
+    if process_interactable(requested):
+        return
+
     if inventory.has_drone():
         if inventory.is_drone_selected():
             process_deployment(requested)
@@ -157,3 +160,34 @@ func placement_is_clear(
     )
 
     return hits.is_empty()
+
+
+func process_interactable(requested: bool) -> bool:
+    var hit := cast_interaction_ray(interaction_distance)
+
+    if hit.is_empty():
+        return false
+
+    var target = hit["collider"]
+
+    if not is_instance_valid(target):
+        return false
+
+    if not target.has_method("get_interaction_prompt"):
+        return false
+
+    if not target.has_method("can_interact"):
+        return false
+
+    if not target.has_method("interact"):
+        return false
+
+    if not target.can_interact():
+        return true
+
+    interaction_message = target.get_interaction_prompt()
+
+    if requested:
+        target.interact()
+
+    return true

@@ -14,6 +14,7 @@ func _ready() -> void:
     create_structure()
     create_furniture()
     create_drone_station()
+    create_entrance_door()
 
     print("[Residence] Initialized")
 
@@ -261,3 +262,65 @@ func create_drone_station() -> void:
         Color("#303c40"),
         false
     )
+
+
+func create_entrance_door() -> void:
+    var door := AnimatableBody3D.new()
+
+    door.name = "EntranceDoor"
+
+    door.set_script(
+        preload(
+            "res://scripts/interaction/interactive_door.gd"
+        )
+    )
+
+    door.position = Vector3(-0.77, 0.1, 3.9)
+
+    var panel := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+
+    mesh.size = Vector3(1.54, 2.16, 0.09)
+
+    panel.mesh = mesh
+    panel.position = Vector3(0.77, 1.08, 0)
+    panel.material_override = get_material(
+        Color("#695344")
+    )
+
+    panel.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
+
+    door.add_child(panel)
+
+    var collider := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+
+    shape.size = mesh.size
+    collider.shape = shape
+    collider.position = panel.position
+
+    door.add_child(collider)
+
+    for side in [-1.0, 1.0]:
+        var handle := MeshInstance3D.new()
+        var handle_mesh := BoxMesh.new()
+
+        handle_mesh.size = Vector3(0.18, 0.05, 0.08)
+
+        handle.mesh = handle_mesh
+
+        handle.position = Vector3(
+            1.35,
+            1.05,
+            side * 0.08
+        )
+
+        handle.material_override = get_material(METAL)
+
+        door.add_child(handle)
+
+    add_child(door)
+
+    print("[Residence] Interactive door created")
