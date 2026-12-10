@@ -32,7 +32,8 @@ func _physics_process(delta: float) -> void:
 	pitch = rad_to_deg(drone.global_rotation.x)
 	roll = rad_to_deg(drone.global_rotation.z)
 
-	flight_time += delta
+	if drone.call("is_flying"):
+		flight_time += delta
 
 func get_cardinal_direction() -> String:
 	var directions := [

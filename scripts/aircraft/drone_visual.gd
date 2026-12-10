@@ -269,11 +269,13 @@ func create_landing_gear() -> void:
 			)
 
 func _process(delta: float) -> void:
+	var power: float = get_parent().get_rotor_power()
+
 	for i in range(rotors.size()):
 		var direction := 1.0 if i == 0 or i == 3 else -1.0
 
 		rotors[i].rotate_y(
-			rotor_speed * direction * delta * rotor_health[i] / 100.0
+			rotor_speed * direction * delta * rotor_health[i] / 100.0 * power
 		)
 
 func make_material(

@@ -144,8 +144,9 @@ func _process(_delta: float) -> void:
 	]
 
 	status_label.text = (
-		"MODE: %s  |  VERTICAL: %+.1f M/S"
+		"%s  |  MODE: %s  |  VERTICAL: %+.1f M/S"
 		% [
+			telemetry.drone.call("get_aircraft_status"),
 			telemetry.get_flight_mode(),
 			telemetry.vertical_speed
 		]

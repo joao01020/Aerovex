@@ -32,7 +32,7 @@ script = ExtResource("2_camera")
 target = NodePath("../Drone")
 
 [node name="Drone" parent="." instance=ExtResource("1_drone")]
-position = Vector3(0, 1, 0)
+position = Vector3(0, 0.45, 0)
 
 [node name="City" type="Node3D" parent="."]
 script = ExtResource("3_city")
