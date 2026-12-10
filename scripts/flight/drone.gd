@@ -1,0 +1,422 @@
+extends RigidBody3D
+
+enum FlightMode {
+	NORMAL,
+	SPORT
+}
+
+@export var flight_mode: FlightMode = FlightMode.NORMAL
+
+@export var normal_speed: float = 8.0
+@export var sport_speed: float = 18.0
+
+@export var normal_acceleration: float = 4.0
+@export var sport_acceleration: float = 10.0
+
+@export var normal_tilt: float = 20.0
+@export var sport_tilt: float = 35.0
+
+@export var climb_speed: float = 4.0
+@export var descent_speed: float = 3.0
+
+@export var altitude_gain: float = 2.0
+@export var vertical_gain: float = 5.0
+@export var velocity_gain: float = 3.0
+
+@export var stabilization: float = 15.0
+@export var angular_damping: float = 5.0
+@export var yaw_speed: float = 1.5
+@export var yaw_gain: float = 5.0
+
+var target_altitude: float = 0.0
+var desired_velocity := Vector3.ZERO
+
+var spawn_transform: Transform3D
+var reset_requested: bool = false
+
+@onready var damage_system = $DamageSystem
+@onready var drone_visual = $DroneVisual
+@onready var crash_effects = $CrashEffects
+
+func _ready() -> void:
+	spawn_transform = global_transform
+	target_altitude = global_position.y
+
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp = 0.0
+
+	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	angular_damp = 1.0
+
+	can_sleep = false
+	continuous_cd = true
+	contact_monitor = true
+	max_contacts_reported = 8
+
+func _physics_process(delta: float) -> void:
+	if reset_requested or damage_system.destroyed:
+		return
+
+	var input_direction := Vector3.ZERO
+	var vertical_input := 0.0
+	var yaw_input := 0.0
+
+	if Input.is_physical_key_pressed(KEY_W):
+		input_direction.z -= 1.0
+
+	if Input.is_physical_key_pressed(KEY_S):
+		input_direction.z += 1.0
+
+	if Input.is_physical_key_pressed(KEY_A):
+		input_direction.x -= 1.0
+
+	if Input.is_physical_key_pressed(KEY_D):
+		input_direction.x += 1.0
+
+	if Input.is_physical_key_pressed(KEY_SPACE):
+		vertical_input += 1.0
+
+	if Input.is_physical_key_pressed(KEY_SHIFT):
+		vertical_input -= 1.0
+
+	if Input.is_physical_key_pressed(KEY_Q):
+		yaw_input += 1.0
+
+	if Input.is_physical_key_pressed(KEY_E):
+		yaw_input -= 1.0
+
+	input_direction = input_direction.normalized()
+
+	update_horizontal(
+		input_direction,
+		delta
+	)
+
+	update_altitude(
+		vertical_input,
+		delta
+	)
+
+	update_attitude(yaw_input)
+	apply_motor_imbalance()
+
+func update_horizontal(
+	input_direction: Vector3,
+	delta: float
+) -> void:
+	var speed := get_max_speed()
+	var acceleration := get_acceleration()
+
+	var heading := Basis(
+		Vector3.UP,
+		global_rotation.y
+	)
+
+	var target_velocity := (
+		heading * input_direction * speed
+	)
+
+	desired_velocity = desired_velocity.move_toward(
+		target_velocity,
+		acceleration * delta
+	)
+
+	var horizontal_velocity := Vector3(
+		linear_velocity.x,
+		0.0,
+		linear_velocity.z
+	)
+
+	var velocity_error := (
+		desired_velocity - horizontal_velocity
+	)
+
+	var correction := (
+		velocity_error * velocity_gain
+	)
+
+	correction = correction.limit_length(
+		acceleration
+	)
+
+	apply_central_force(
+		correction * mass * damage_system.get_power_factor()
+	)
+
+func update_altitude(
+	vertical_input: float,
+	delta: float
+) -> void:
+	var vertical_limit := (
+		climb_speed if vertical_input >= 0.0
+		else descent_speed
+	)
+
+	target_altitude += (
+		vertical_input * vertical_limit * delta
+	)
+
+	target_altitude = clampf(
+		target_altitude,
+		0.15,
+		150.0
+	)
+
+	# Prevent excessive accumulated altitude error.
+	target_altitude = clampf(
+		target_altitude,
+		global_position.y - 2.0,
+		global_position.y + 2.0
+	)
+
+	var altitude_error := (
+		target_altitude - global_position.y
+	)
+
+	var target_vertical_speed := clampf(
+		altitude_error * altitude_gain,
+		-descent_speed,
+		climb_speed
+	)
+
+	var velocity_error := (
+		target_vertical_speed - linear_velocity.y
+	)
+
+	var gravity: float = ProjectSettings.get_setting(
+		"physics/3d/default_gravity"
+	)
+
+	var lift := mass * (
+		gravity + velocity_error * vertical_gain
+	)
+
+	lift = clampf(
+		lift,
+		0.0,
+		mass * gravity * 2.5
+	)
+
+	apply_central_force(
+		Vector3.UP * lift * damage_system.get_power_factor()
+	)
+
+func update_attitude(yaw_input: float) -> void:
+	var heading := Basis(
+		Vector3.UP,
+		global_rotation.y
+	)
+
+	var horizontal_velocity := Vector3(
+		linear_velocity.x,
+		0.0,
+		linear_velocity.z
+	)
+
+	var acceleration_request := (
+		desired_velocity - horizontal_velocity
+	) * velocity_gain
+
+	var local_acceleration := (
+		heading.inverse() * acceleration_request
+	)
+
+	var tilt_limit := deg_to_rad(
+		get_max_tilt()
+	)
+
+	var target_pitch := clampf(
+		local_acceleration.z / get_acceleration(),
+		-1.0,
+		1.0
+	) * tilt_limit
+
+	var target_roll := -clampf(
+		local_acceleration.x / get_acceleration(),
+		-1.0,
+		1.0
+	) * tilt_limit
+
+	var target_basis := Basis.from_euler(
+		Vector3(
+			target_pitch,
+			global_rotation.y,
+			target_roll
+		)
+	)
+
+	var correction := (
+		global_transform.basis.y.cross(
+			target_basis.y
+		)
+	)
+
+	var damping := Vector3(
+		angular_velocity.x,
+		0.0,
+		angular_velocity.z
+	) * angular_damping
+
+	apply_torque(
+		correction * stabilization - damping
+	)
+
+	var target_yaw_rate := yaw_input * yaw_speed
+
+	var yaw_error := (
+		target_yaw_rate - angular_velocity.y
+	)
+
+	apply_torque(
+		Vector3.UP * yaw_error * yaw_gain
+	)
+
+func get_max_speed() -> float:
+	if flight_mode == FlightMode.SPORT:
+		return sport_speed
+
+	return normal_speed
+
+func get_acceleration() -> float:
+	if flight_mode == FlightMode.SPORT:
+		return sport_acceleration
+
+	return normal_acceleration
+
+func get_max_tilt() -> float:
+	if flight_mode == FlightMode.SPORT:
+		return sport_tilt
+
+	return normal_tilt
+
+func get_flight_mode() -> String:
+	if flight_mode == FlightMode.SPORT:
+		return "SPORT"
+
+	return "NORMAL"
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		if not event.pressed or event.echo:
+			return
+
+		match event.physical_keycode:
+			KEY_M:
+				toggle_flight_mode()
+				get_viewport().set_input_as_handled()
+
+			KEY_T:
+				reset_requested = true
+				get_viewport().set_input_as_handled()
+
+func toggle_flight_mode() -> void:
+	if flight_mode == FlightMode.NORMAL:
+		flight_mode = FlightMode.SPORT
+	else:
+		flight_mode = FlightMode.NORMAL
+
+	print("Flight mode: ", get_flight_mode())
+
+func _integrate_forces(
+	state: PhysicsDirectBodyState3D
+) -> void:
+	if not reset_requested:
+		detect_impacts(state)
+		return
+
+	damage_system.repair()
+	crash_effects.repair()
+	drone_visual.repair_visual()
+
+	state.transform = spawn_transform
+	state.linear_velocity = Vector3.ZERO
+	state.angular_velocity = Vector3.ZERO
+
+	desired_velocity = Vector3.ZERO
+	target_altitude = spawn_transform.origin.y
+
+	reset_requested = false
+
+	reset_physics_interpolation.call_deferred()
+
+
+func detect_impacts(
+	state: PhysicsDirectBodyState3D
+) -> void:
+	var strongest := 0.0
+	var impact_position := Vector3.ZERO
+
+	for i in range(state.get_contact_count()):
+		var impulse := state.get_contact_impulse(i)
+		var intensity := impulse.length() / mass
+
+		if intensity > strongest:
+			strongest = intensity
+
+			impact_position = state.transform.affine_inverse() * (
+				state.get_contact_local_position(i)
+			)
+
+	if strongest <= damage_system.impact_threshold:
+		return
+
+	var previous_count: int = damage_system.impact_count
+
+	damage_system.register_impact(
+		strongest,
+		impact_position
+	)
+
+	if damage_system.impact_count != previous_count:
+		crash_effects.call_deferred(
+			"register_crash",
+			strongest,
+			state.transform * impact_position
+		)
+
+		crash_effects.call_deferred(
+			"update_motors",
+			damage_system.motor_health.duplicate()
+		)
+
+		drone_visual.call_deferred(
+			"update_damage",
+			damage_system.integrity,
+			damage_system.motor_health
+		)
+
+func get_integrity() -> float:
+	return damage_system.integrity
+
+func get_damage_status() -> String:
+	return damage_system.get_status()
+
+func get_motor_health() -> Array:
+	return damage_system.motor_health
+
+
+func apply_motor_imbalance() -> void:
+	var motors: Array = damage_system.motor_health
+
+	var positions: Array[Vector3] = [
+		Vector3(-0.73, 0, -0.67),
+		Vector3(0.73, 0, -0.67),
+		Vector3(-0.73, 0, 0.67),
+		Vector3(0.73, 0, 0.67)
+	]
+
+	var imbalance := Vector3.ZERO
+
+	for i in range(4):
+		var loss := 1.0 - float(motors[i]) / 100.0
+
+		imbalance += positions[i].cross(
+			Vector3.DOWN * loss * 12.0
+		)
+
+	apply_torque(
+		global_transform.basis * imbalance
+	)
+
+func get_camera_shake() -> float:
+	return crash_effects.get_shake_strength()

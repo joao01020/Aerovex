@@ -1,0 +1,61 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/environment/streetlight_generator.gd" id="11_streetlights"]
+[ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
+[ext_resource type="Script" path="res://scripts/environment/terrain_generator.gd" id="9_terrain"]
+[ext_resource type="Script" path="res://scripts/effects/fpv_signal.gd" id="8_fpv_signal"]
+[ext_resource type="Script" path="res://scripts/controllers/camera_manager.gd" id="7_camera_manager"]
+[ext_resource type="Script" path="res://scripts/ui/flight_hud.gd" id="6_hud"]
+[ext_resource type="Script" path="res://scripts/telemetry/flight_telemetry.gd" id="5_telemetry"]
+[ext_resource type="Script" path="res://scripts/environment/atmosphere.gd" id="4_atmosphere"]
+[ext_resource type="Script" path="res://scripts/environment/city_generator.gd" id="3_city"]
+[ext_resource type="Script" path="res://scripts/controllers/follow_camera.gd" id="2_camera"]
+[ext_resource type="PackedScene" path="res://scenes/aircraft/drone.tscn" id="1_drone"]
+[node name="World" type="Node3D"]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-45, -30, 0)
+shadow_enabled = false
+
+[node name="Terrain" type="Node3D" parent="."]
+script = ExtResource("9_terrain")
+
+[node name="Camera" type="Camera3D" parent="." node_paths=PackedStringArray("target")]
+position = Vector3(0, 12, 20)
+rotation_degrees = Vector3(-30, 0, 0)
+current = true
+script = ExtResource("2_camera")
+target = NodePath("../Drone")
+
+[node name="Drone" parent="." instance=ExtResource("1_drone")]
+position = Vector3(0, 1, 0)
+
+[node name="City" type="Node3D" parent="."]
+script = ExtResource("3_city")
+
+[node name="Atmosphere" type="WorldEnvironment" parent="."]
+script = ExtResource("4_atmosphere")
+
+[node name="Telemetry" type="Node" parent="." node_paths=PackedStringArray("drone")]
+script = ExtResource("5_telemetry")
+drone = NodePath("../Drone")
+
+[node name="HUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("telemetry")]
+script = ExtResource("6_hud")
+telemetry = NodePath("../Telemetry")
+
+[node name="CameraManager" type="Node" parent="." node_paths=PackedStringArray("third_person_camera", "fpv_camera")]
+script = ExtResource("7_camera_manager")
+third_person_camera = NodePath("../Camera")
+fpv_camera = NodePath("../Drone/FPVCamera")
+
+[node name="FPVSignal" type="CanvasLayer" parent="."]
+script = ExtResource("8_fpv_signal")
+
+
+[node name="CommunicationTower" type="Node3D" parent="."]
+script = ExtResource("10_tower")
+
+
+[node name="Streetlights" type="Node3D" parent="."]
+script = ExtResource("11_streetlights")
