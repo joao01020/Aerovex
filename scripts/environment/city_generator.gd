@@ -4,7 +4,7 @@ extends Node3D
 @export var blocks: int = 5
 @export var block_size: float = 28.0
 @export var road_width: float = 8.0
-@export var min_height: float = 5.0
+@export var min_height: float = 12.0
 @export var max_height: float = 30.0
 
 var rng := RandomNumberGenerator.new()
@@ -53,15 +53,190 @@ func generate_city() -> void:
 			if x == middle and z == middle:
 				continue
 
-			for bx in range(2):
-				for bz in range(2):
-					var offset := Vector3(
-						(float(bx) - 0.5) * 13.0,
-						0.0,
-						(float(bz) - 0.5) * 13.0
-					)
+			if z == 0:
+				create_industrial_block(origin)
+			elif z == blocks - 1:
+				create_park_block(origin)
+			elif x > middle:
+				create_residential_block(origin)
+			else:
+				create_commercial_block(origin)
 
-					create_building(origin + offset)
+
+func create_commercial_block(origin: Vector3) -> void:
+	for bx in range(2):
+		for bz in range(2):
+			var offset := Vector3(
+				(float(bx) - 0.5) * 13.0,
+				0.0,
+				(float(bz) - 0.5) * 13.0
+			)
+
+			create_building(origin + offset)
+
+
+func create_residential_block(origin: Vector3) -> void:
+	for bx in range(2):
+		for bz in range(2):
+			var offset := Vector3(
+				(float(bx) - 0.5) * 13.0,
+				0.0,
+				(float(bz) - 0.5) * 13.0
+			)
+
+			create_house(origin + offset)
+
+
+func create_house(origin: Vector3) -> void:
+	var width := rng.randf_range(7.0, 9.0)
+	var depth := rng.randf_range(7.0, 9.0)
+	var height := rng.randf_range(3.0, 4.5)
+
+	var colors: Array[Color] = [
+		Color("#d5c3a5"),
+		Color("#d9d6ce"),
+		Color("#b9c5bd"),
+		Color("#c9a99b")
+	]
+
+	var color := colors[
+		rng.randi_range(0, colors.size() - 1)
+	]
+
+	create_box(
+		origin + Vector3(0, height / 2.0 + 0.2, 0),
+		Vector3(width, height, depth),
+		color,
+		true
+	)
+
+	create_box(
+		origin + Vector3(0, height + 0.45, 0),
+		Vector3(width + 0.6, 0.5, depth + 0.6),
+		Color("#805347"),
+		true
+	)
+
+	create_box(
+		origin + Vector3(0, 1.3, -depth / 2.0 - 0.03),
+		Vector3(1.2, 2.2, 0.06),
+		Color("#51483e"),
+		false
+	)
+
+	for side in [-1.0, 1.0]:
+		add_window(
+			origin + Vector3(
+				side * width * 0.28,
+				1.9,
+				-depth / 2.0 - 0.02
+			),
+			PI
+		)
+
+		add_window(
+			origin + Vector3(
+				side * width * 0.28,
+				1.9,
+				depth / 2.0 + 0.02
+			),
+			0.0
+		)
+
+
+func create_industrial_block(origin: Vector3) -> void:
+	var height := rng.randf_range(5.0, 8.0)
+
+	create_box(
+		origin + Vector3(0, height / 2.0 + 0.2, 0),
+		Vector3(22, height, 19),
+		Color("#858e96"),
+		true
+	)
+
+	create_box(
+		origin + Vector3(0, height + 0.45, 0),
+		Vector3(23, 0.5, 20),
+		Color("#535d66"),
+		true
+	)
+
+	for i in range(3):
+		var x := (float(i) - 1.0) * 6.0
+
+		create_box(
+			origin + Vector3(x, 2.2, -9.54),
+			Vector3(4.5, 4.0, 0.08),
+			Color("#414a52"),
+			false
+		)
+
+		for row in range(8):
+			create_box(
+				origin + Vector3(
+					x,
+					0.5 + float(row) * 0.5,
+					-9.59
+				),
+				Vector3(4.4, 0.04, 0.03),
+				Color("#68747e"),
+				false
+			)
+
+
+func create_park_block(origin: Vector3) -> void:
+	create_box(
+		origin + Vector3(0, 0.23, 0),
+		Vector3(26, 0.06, 26),
+		Color("#64834d"),
+		false
+	)
+
+	var path_color := Color("#c4b8a1")
+
+	create_box(
+		origin + Vector3(0, 0.28, 0),
+		Vector3(2.5, 0.04, 26),
+		path_color,
+		false
+	)
+
+	create_box(
+		origin + Vector3(0, 0.28, 0),
+		Vector3(26, 0.04, 2.5),
+		path_color,
+		false
+	)
+
+	for x in [-8.0, 8.0]:
+		for z in [-8.0, 8.0]:
+			create_tree(origin + Vector3(x, 0, z))
+
+
+func create_tree(origin: Vector3) -> void:
+	var height := rng.randf_range(2.5, 3.5)
+
+	create_box(
+		origin + Vector3(0, height / 2.0 + 0.2, 0),
+		Vector3(0.45, height, 0.45),
+		Color("#6b5037"),
+		true
+	)
+
+	create_box(
+		origin + Vector3(0, height + 0.5, 0),
+		Vector3(3.0, 2.5, 3.0),
+		Color("#416b38"),
+		true
+	)
+
+	create_box(
+		origin + Vector3(0, height + 2.0, 0),
+		Vector3(2.0, 1.5, 2.0),
+		Color("#527e42"),
+		true
+	)
+
 
 func create_building(origin: Vector3) -> void:
 	var height := rng.randf_range(min_height, max_height)
