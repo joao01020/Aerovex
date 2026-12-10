@@ -65,11 +65,19 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-    root.visible = player.controls_enabled
+    root.visible = (
+        player.controls_enabled
+        and not inventory.inventory_open
+    )
 
-    prompt.text = interaction.interaction_message
+    inventory_label.hide()
 
-    if inventory.has_drone():
-        inventory_label.text = "DRONE: GUARDADO"
+    var message: String = interaction.interaction_message
+
+    if message in [
+        "[E] Recolher drone",
+        "[E] Posicionar drone"
+    ]:
+        prompt.text = message
     else:
-        inventory_label.text = "DRONE: NO MUNDO"
+        prompt.text = ""

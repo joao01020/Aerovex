@@ -38,8 +38,12 @@ func _physics_process(_delta: float) -> void:
     if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
         return
 
+    if inventory.inventory_open:
+        return
+
     if inventory.has_drone():
-        process_deployment(requested)
+        if inventory.is_drone_selected():
+            process_deployment(requested)
     else:
         process_collection(requested)
 
