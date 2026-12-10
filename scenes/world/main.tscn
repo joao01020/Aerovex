@@ -1,5 +1,6 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
+[ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
 [ext_resource type="Script" path="res://scripts/environment/terrain_generator.gd" id="9_terrain"]
 [ext_resource type="Script" path="res://scripts/effects/fpv_signal.gd" id="8_fpv_signal"]
 [ext_resource type="Script" path="res://scripts/controllers/camera_manager.gd" id="7_camera_manager"]
@@ -49,3 +50,7 @@ fpv_camera = NodePath("../Drone/FPVCamera")
 
 [node name="FPVSignal" type="CanvasLayer" parent="."]
 script = ExtResource("8_fpv_signal")
+
+
+[node name="CommunicationTower" type="Node3D" parent="."]
+script = ExtResource("10_tower")
