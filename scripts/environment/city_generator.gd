@@ -1,5 +1,9 @@
 extends Node3D
 
+const CityMapData = preload(
+	"res://scripts/navigation/city_map_data.gd"
+)
+
 const BuildingGenerator = preload(
 	"res://scripts/environment/buildings/building_generator.gd"
 )
@@ -474,3 +478,11 @@ func create_glass_batch() -> void:
 
 	glass_transforms.clear()
 	glass_colors.clear()
+
+
+func get_map_data() -> CityMapData:
+	return CityMapData.new(
+		blocks,
+		block_size,
+		road_width
+	)
