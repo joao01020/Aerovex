@@ -1,5 +1,17 @@
 extends RigidBody3D
 
+const AircraftState = preload(
+    "res://scripts/aircraft/aircraft_state.gd"
+)
+
+var aircraft_state := AircraftState.new()
+var grounded: bool = false
+
+var stored: bool = false
+var saved_collision_layer: int = 1
+var saved_collision_mask: int = 1
+
+
 enum FlightMode {
 	NORMAL,
 	SPORT
@@ -55,9 +67,35 @@ func _ready() -> void:
 	contact_monitor = true
 	max_contacts_reported = 8
 
+	damage_system.drone_destroyed.connect(
+		on_aircraft_destroyed
+	)
+
 func _physics_process(delta: float) -> void:
-	if reset_requested or damage_system.destroyed:
+	if stored or reset_requested or damage_system.destroyed:
 		return
+
+	if aircraft_state.current == AircraftState.State.DISARMED:
+		return
+
+	if aircraft_state.current == AircraftState.State.ARMED:
+		if not controls_enabled:
+			return
+
+		if not Input.is_physical_key_pressed(KEY_SPACE):
+			return
+
+		if not grounded:
+			return
+
+		target_altitude = global_position.y + 0.5
+		desired_velocity = Vector3.ZERO
+
+		aircraft_state.transition_to(
+			AircraftState.State.FLYING
+		)
+
+		print("[Aircraft] Takeoff")
 
 	var input_direction := Vector3.ZERO
 	var vertical_input := 0.0
@@ -86,6 +124,17 @@ func _physics_process(delta: float) -> void:
 
 	if controls_enabled and Input.is_physical_key_pressed(KEY_E):
 		yaw_input -= 1.0
+
+	if grounded and vertical_input < 0.0:
+		aircraft_state.transition_to(
+			AircraftState.State.ARMED
+		)
+
+		desired_velocity = Vector3.ZERO
+		target_altitude = global_position.y
+
+		print("[Aircraft] Landed")
+		return
 
 	input_direction = input_direction.normalized()
 
@@ -306,6 +355,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			return
 
 		match event.physical_keycode:
+			KEY_F:
+				toggle_arming()
+				get_viewport().set_input_as_handled()
+
 			KEY_M:
 				toggle_flight_mode()
 				get_viewport().set_input_as_handled()
@@ -325,10 +378,17 @@ func toggle_flight_mode() -> void:
 func _integrate_forces(
 	state: PhysicsDirectBodyState3D
 ) -> void:
+	if stored:
+		return
+
+	update_ground_contact(state)
+
 	if not reset_requested:
 		detect_impacts(state)
 		return
 
+	aircraft_state.reset()
+	grounded = false
 	damage_system.repair()
 	crash_effects.repair()
 	drone_visual.repair_visual()
@@ -429,3 +489,150 @@ func get_camera_shake() -> float:
 
 func set_controls_enabled(enabled: bool) -> void:
 	controls_enabled = enabled
+
+
+func update_ground_contact(
+	state: PhysicsDirectBodyState3D
+) -> void:
+	grounded = false
+
+	if state.linear_velocity.length() > 0.8:
+		return
+
+	if state.transform.basis.y.dot(Vector3.UP) < 0.95:
+		return
+
+	for i in range(state.get_contact_count()):
+		var normal := state.get_contact_local_normal(i)
+
+		if normal.dot(Vector3.UP) > 0.8:
+			grounded = true
+			return
+
+
+func toggle_arming() -> void:
+	if damage_system.destroyed:
+		print("[Aircraft] Cannot arm: destroyed")
+		return
+
+	match aircraft_state.current:
+		AircraftState.State.DISARMED:
+			if not grounded:
+				print("[Aircraft] Cannot arm: not grounded")
+				return
+
+			aircraft_state.transition_to(
+				AircraftState.State.ARMED
+			)
+
+			print("[Aircraft] Motors armed")
+
+		AircraftState.State.ARMED:
+			if not grounded:
+				return
+
+			aircraft_state.transition_to(
+				AircraftState.State.DISARMED
+			)
+
+			print("[Aircraft] Motors disarmed")
+
+		AircraftState.State.FLYING:
+			print("[Aircraft] Land before disarming")
+
+
+func on_aircraft_destroyed() -> void:
+	aircraft_state.transition_to(
+		AircraftState.State.DESTROYED
+	)
+
+	print("[Aircraft] Destroyed")
+
+
+func get_aircraft_status() -> String:
+	return aircraft_state.get_status()
+
+
+func is_flying() -> bool:
+	return aircraft_state.is_flying()
+
+
+func get_rotor_power() -> float:
+	match aircraft_state.current:
+		AircraftState.State.ARMED:
+			return 0.15
+
+		AircraftState.State.FLYING:
+			return 1.0
+
+	return 0.0
+
+
+
+func can_be_collected() -> bool:
+	return (
+		not stored
+		and not reset_requested
+		and aircraft_state.current == AircraftState.State.DISARMED
+		and grounded
+		and linear_velocity.length() < 0.5
+		and angular_velocity.length() < 0.5
+	)
+
+
+func store_equipment() -> bool:
+	if not can_be_collected():
+		return false
+
+	stored = true
+	controls_enabled = false
+
+	saved_collision_layer = collision_layer
+	saved_collision_mask = collision_mask
+
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	desired_velocity = Vector3.ZERO
+
+	freeze = true
+	collision_layer = 0
+	collision_mask = 0
+
+	grounded = false
+	hide()
+
+	print("[Aircraft] Stored")
+
+	return true
+
+
+func deploy_equipment(pose: Transform3D) -> bool:
+	if not stored:
+		return false
+
+	global_transform = pose
+
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	desired_velocity = Vector3.ZERO
+
+	target_altitude = pose.origin.y
+	grounded = false
+
+	collision_layer = saved_collision_layer
+	collision_mask = saved_collision_mask
+
+	stored = false
+	freeze = false
+	sleeping = false
+
+	reset_physics_interpolation()
+	show()
+
+	print("[Aircraft] Deployed")
+
+	return true
+
+
+func is_stored() -> bool:
+	return stored

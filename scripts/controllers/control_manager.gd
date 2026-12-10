@@ -46,6 +46,13 @@ func activate_player() -> void:
 
 
 func activate_drone() -> void:
+    if $"../PlayerInventory".inventory_open:
+        return
+
+    if drone.is_stored():
+        print("[Controls] Deploy the drone first")
+        return
+
     current_mode = ControlMode.DRONE
 
     player.set_controls_enabled(false)

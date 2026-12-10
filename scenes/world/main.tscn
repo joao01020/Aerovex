@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/streetlight_generator.gd" id="11_streetlights"]
 [ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
@@ -14,6 +14,13 @@
 
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="12_player"]
 [ext_resource type="Script" path="res://scripts/controllers/control_manager.gd" id="13_controls"]
+
+
+[ext_resource type="Script" path="res://scripts/inventory/player_inventory.gd" id="14_inventory"]
+[ext_resource type="Script" path="res://scripts/controllers/interaction_controller.gd" id="15_interaction"]
+[ext_resource type="Script" path="res://scripts/ui/interaction_hud.gd" id="16_interaction_hud"]
+
+[ext_resource type="Script" path="res://scripts/ui/inventory_hud.gd" id="17_inventory_hud"]
 
 [node name="World" type="Node3D"]
 
@@ -32,7 +39,7 @@ script = ExtResource("2_camera")
 target = NodePath("../Drone")
 
 [node name="Drone" parent="." instance=ExtResource("1_drone")]
-position = Vector3(0, 1, 0)
+position = Vector3(0, 0.45, 0)
 
 [node name="City" type="Node3D" parent="."]
 script = ExtResource("3_city")
@@ -70,3 +77,19 @@ position = Vector3(0, 0.5, 5)
 
 [node name="ControlManager" type="Node" parent="."]
 script = ExtResource("13_controls")
+
+
+[node name="PlayerInventory" type="Node" parent="."]
+script = ExtResource("14_inventory")
+
+[node name="InteractionController" type="Node" parent="."]
+script = ExtResource("15_interaction")
+
+[node name="InteractionHUD" type="CanvasLayer" parent="."]
+layer = 2
+script = ExtResource("16_interaction_hud")
+
+
+[node name="InventoryHUD" type="CanvasLayer" parent="."]
+layer = 3
+script = ExtResource("17_inventory_hud")

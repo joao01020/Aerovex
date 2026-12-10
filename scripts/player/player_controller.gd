@@ -8,6 +8,8 @@ extends CharacterBody3D
 
 var controls_enabled: bool = false
 
+@onready var inventory = $"../PlayerInventory"
+
 var gravity: float = ProjectSettings.get_setting(
     "physics/3d/default_gravity"
 )
@@ -27,6 +29,9 @@ func set_controls_enabled(enabled: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+    if inventory.inventory_open:
+        return
+
     if not controls_enabled:
         return
 

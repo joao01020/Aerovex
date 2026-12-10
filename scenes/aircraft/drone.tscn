@@ -14,7 +14,7 @@ material = SubResource("BodyMaterial")
 size = Vector3(0.8, 0.2, 0.8)
 
 [sub_resource type="BoxShape3D" id="BodyShape"]
-size = Vector3(2, 0.3, 2)
+size = Vector3(2, 0.46, 2)
 
 [sub_resource type="BoxMesh" id="ArmMesh"]
 material = SubResource("BodyMaterial")
