@@ -91,9 +91,28 @@ func create_furniture() -> void:
     create_table(computer, 2.6, 0.9)
     create_table(workbench, 2.6, 1.1)
 
-    box("Monitor",
+    var monitor := box("Monitor",
         computer + Vector3(0, 1.32, -0.25),
-        Vector3(0.85, 0.48, 0.09), FRAME)
+        Vector3(0.85, 0.48, 0.09), FRAME, false)
+
+    var computer_body := AnimatableBody3D.new()
+
+    computer_body.name = "InteractiveComputer"
+
+    computer_body.set_script(
+        preload(
+            "res://scripts/interaction/interactive_computer.gd"
+        )
+    )
+
+    var computer_collider := CollisionShape3D.new()
+    var computer_shape := BoxShape3D.new()
+
+    computer_shape.size = Vector3(0.85, 0.48, 0.09)
+    computer_collider.shape = computer_shape
+
+    computer_body.add_child(computer_collider)
+    monitor.add_child(computer_body)
 
     var screen := box(
         "Screen",
