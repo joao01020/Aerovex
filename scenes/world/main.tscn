@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/streetlight_generator.gd" id="11_streetlights"]
 [ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
@@ -21,6 +21,8 @@
 [ext_resource type="Script" path="res://scripts/ui/interaction_hud.gd" id="16_interaction_hud"]
 
 [ext_resource type="Script" path="res://scripts/ui/inventory_hud.gd" id="17_inventory_hud"]
+
+[ext_resource type="PackedScene" path="res://scenes/buildings/player_residence.tscn" id="18_residence"]
 
 [node name="World" type="Node3D"]
 
@@ -93,3 +95,7 @@ script = ExtResource("16_interaction_hud")
 [node name="InventoryHUD" type="CanvasLayer" parent="."]
 layer = 3
 script = ExtResource("17_inventory_hud")
+
+
+[node name="PlayerResidence" parent="." instance=ExtResource("18_residence")]
+position = Vector3(0, 0.2, -9)

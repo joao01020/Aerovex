@@ -1,0 +1,248 @@
+extends Node3D
+
+const WALL := Color("#b9bcb8")
+const FLOOR := Color("#777b80")
+const ROOF := Color("#343b42")
+const FRAME := Color("#333b43")
+const WOOD := Color("#806b53")
+const METAL := Color("#414950")
+
+var materials: Dictionary = {}
+
+
+func _ready() -> void:
+    create_structure()
+    create_furniture()
+
+    print("[Residence] Initialized")
+
+
+func create_structure() -> void:
+    box("Floor", Vector3(0, 0.05, 0),
+        Vector3(10, 0.1, 8), FLOOR)
+
+    box("RearWall", Vector3(0, 1.6, -3.9),
+        Vector3(10, 3, 0.2), WALL)
+
+    for side in [-1.0, 1.0]:
+        box("SideWall",
+            Vector3(side * 4.9, 1.6, 0),
+            Vector3(0.2, 3, 8), WALL)
+
+        box("FrontInner",
+            Vector3(side * 1.3, 1.6, 3.9),
+            Vector3(1, 3, 0.2), WALL)
+
+        box("FrontOuter",
+            Vector3(side * 4.4, 1.6, 3.9),
+            Vector3(1.2, 3, 0.2), WALL)
+
+        box("WindowBase",
+            Vector3(side * 2.8, 0.6, 3.9),
+            Vector3(2, 1, 0.2), WALL)
+
+        box("WindowHeader",
+            Vector3(side * 2.8, 2.7, 3.9),
+            Vector3(2, 0.8, 0.2), WALL)
+
+        create_window(side * 2.8)
+
+    box("DoorHeader",
+        Vector3(0, 2.7, 3.9),
+        Vector3(1.6, 0.8, 0.2), WALL)
+
+    box("Roof",
+        Vector3(0, 3.25, 0),
+        Vector3(10.4, 0.3, 8.4), ROOF)
+
+    box("Entrance",
+        Vector3(0, 0.05, 4.5),
+        Vector3(2.4, 0.1, 1.2), FLOOR)
+
+
+func create_window(x: float) -> void:
+    var glass := box(
+        "Window",
+        Vector3(x, 1.7, 3.9),
+        Vector3(2, 1.2, 0.04),
+        Color("#a8c9df")
+    )
+
+    var material := StandardMaterial3D.new()
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    material.albedo_color = Color(0.55, 0.75, 0.85, 0.25)
+    material.roughness = 0.2
+
+    glass.material_override = material
+
+    box("WindowFrame",
+        Vector3(x, 1.7, 3.9),
+        Vector3(0.06, 1.2, 0.22),
+        FRAME, false)
+
+
+func create_furniture() -> void:
+    var computer := Vector3(-3, 0, -2.7)
+    var workbench := Vector3(3, 0, -2.7)
+
+    create_table(computer, 2.6, 0.9)
+    create_table(workbench, 2.6, 1.1)
+
+    box("Monitor",
+        computer + Vector3(0, 1.32, -0.25),
+        Vector3(0.85, 0.48, 0.09), FRAME)
+
+    var screen := box(
+        "Screen",
+        computer + Vector3(0, 1.32, -0.198),
+        Vector3(0.77, 0.4, 0.01),
+        Color("#18384a"), false
+    )
+
+    var screen_material := StandardMaterial3D.new()
+    screen_material.albedo_color = Color("#18384a")
+    screen_material.emission_enabled = true
+    screen_material.emission = Color("#28556c")
+    screen.material_override = screen_material
+
+    box("MonitorStand",
+        computer + Vector3(0, 1.0, -0.25),
+        Vector3(0.08, 0.2, 0.08), METAL)
+
+    box("Keyboard",
+        computer + Vector3(0, 0.94, 0.2),
+        Vector3(0.5, 0.04, 0.18), FRAME, false)
+
+    box("ComputerCase",
+        computer + Vector3(1, 1.17, -0.1),
+        Vector3(0.24, 0.5, 0.45), FRAME)
+
+    box("WorkbenchMat",
+        workbench + Vector3(0, 0.92, 0),
+        Vector3(1.5, 0.02, 0.75),
+        Color("#315f50"), false)
+
+    box("PowerSupply",
+        workbench + Vector3(-0.95, 1.06, -0.3),
+        Vector3(0.45, 0.3, 0.4), METAL)
+
+    box("CircuitBoard",
+        workbench + Vector3(0, 0.95, 0.1),
+        Vector3(0.3, 0.03, 0.22),
+        Color("#286f43"), false)
+
+    create_storage()
+    create_bed()
+
+
+func create_storage() -> void:
+    var origin := Vector3(-4.25, 0, 0.5)
+
+    for y in [0.3, 0.9, 1.5, 2.1]:
+        box("Shelf",
+            origin + Vector3(0, y, 0),
+            Vector3(0.7, 0.08, 2.2), WOOD)
+
+    for x in [-0.3, 0.3]:
+        for z in [-1.05, 1.05]:
+            box("ShelfSupport",
+                origin + Vector3(x, 1.15, z),
+                Vector3(0.06, 2.1, 0.06), METAL)
+
+    for i in range(3):
+        box("StorageBox",
+            origin + Vector3(0, 1.1, -0.7 + i * 0.7),
+            Vector3(0.5, 0.3, 0.5),
+            Color("#596b7a"))
+
+
+func create_bed() -> void:
+    var origin := Vector3(3.8, 0, 1.6)
+
+    box("BedFrame",
+        origin + Vector3(0, 0.25, 0),
+        Vector3(1.5, 0.3, 2.3), WOOD)
+
+    box("Mattress",
+        origin + Vector3(0, 0.49, 0),
+        Vector3(1.4, 0.2, 2.2),
+        Color("#c8cbd0"))
+
+    box("Blanket",
+        origin + Vector3(0, 0.61, 0.3),
+        Vector3(1.38, 0.06, 1.5),
+        Color("#526d83"), false)
+
+    box("Pillow",
+        origin + Vector3(0, 0.65, -0.75),
+        Vector3(0.8, 0.14, 0.4),
+        Color("#e0e0dc"), false)
+
+
+func create_table(
+    origin: Vector3,
+    width: float,
+    depth: float
+) -> void:
+    box("TableTop",
+        origin + Vector3(0, 0.85, 0),
+        Vector3(width, 0.12, depth), WOOD)
+
+    for x in [-1.0, 1.0]:
+        for z in [-1.0, 1.0]:
+            box("TableLeg",
+                origin + Vector3(
+                    x * (width / 2.0 - 0.1),
+                    0.45,
+                    z * (depth / 2.0 - 0.1)
+                ),
+                Vector3(0.08, 0.7, 0.08), METAL)
+
+
+func get_material(color: Color) -> StandardMaterial3D:
+    if materials.has(color):
+        return materials[color]
+
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.85
+
+    materials[color] = material
+
+    return material
+
+
+func box(
+    object_name: String,
+    location: Vector3,
+    dimensions: Vector3,
+    color: Color,
+    collision: bool = true
+) -> MeshInstance3D:
+    var visual := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+
+    mesh.size = dimensions
+    visual.name = object_name
+    visual.mesh = mesh
+    visual.position = location
+    visual.material_override = get_material(color)
+
+    visual.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
+
+    add_child(visual, true)
+
+    if collision:
+        var body := StaticBody3D.new()
+        var collider := CollisionShape3D.new()
+        var shape := BoxShape3D.new()
+
+        shape.size = dimensions
+        collider.shape = shape
+
+        visual.add_child(body)
+        body.add_child(collider)
+
+    return visual
