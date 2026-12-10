@@ -16,7 +16,14 @@ func _ready() -> void:
 	drone = get_parent() as Node3D
 	mount_position = position
 
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	top_level = true
+
+	if is_instance_valid(drone):
+		drone.get_global_transform_interpolated()
+
 func _process(delta: float) -> void:
+	apply_crash_shake()
 	if not is_instance_valid(drone):
 		return
 
@@ -31,7 +38,7 @@ func _process(delta: float) -> void:
 		weight
 	)
 
-	var mount := drone.global_transform
+	var mount := drone.get_global_transform_interpolated()
 	var camera_position := mount * mount_position
 
 	var pitch_basis := Basis(
@@ -97,3 +104,23 @@ func get_gimbal_mode() -> String:
 		return "STABILIZED"
 
 	return "FOLLOW"
+
+
+func apply_crash_shake() -> void:
+	if not is_instance_valid(drone):
+		return
+
+	if not drone.has_method("get_camera_shake"):
+		return
+
+	var strength: float = drone.call(
+		"get_camera_shake"
+	)
+
+	h_offset = randf_range(
+		-0.12, 0.12
+	) * strength
+
+	v_offset = randf_range(
+		-0.12, 0.12
+	) * strength

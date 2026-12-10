@@ -4,8 +4,9 @@ signal impact_detected(intensity: float, damage: float)
 signal component_damaged(index: int)
 signal drone_destroyed
 
-@export var impact_threshold: float = 2.0
-@export var damage_multiplier: float = 5.0
+@export var impact_threshold: float = 1.5
+@export var critical_impact: float = 15.0
+@export var damage_exponent: float = 2.0
 
 var integrity: float = 100.0
 
@@ -39,9 +40,7 @@ func register_impact(
 	last_impact = intensity
 	impact_count += 1
 
-	var damage := (
-		intensity - impact_threshold
-	) * damage_multiplier
+	var damage := calculate_damage(intensity)
 
 	integrity = maxf(
 		0.0,
@@ -52,10 +51,14 @@ func register_impact(
 		local_position
 	)
 
-	motor_health[motor_index] = maxf(
-		0.0,
-		motor_health[motor_index] - damage * 1.5
-	)
+	if integrity <= 0.0:
+		for i in range(motor_health.size()):
+			motor_health[i] = 0.0
+	else:
+		motor_health[motor_index] = maxf(
+			0.0,
+			motor_health[motor_index] - damage * 1.5
+		)
 
 	impact_detected.emit(intensity, damage)
 	component_damaged.emit(motor_index)
@@ -126,3 +129,28 @@ func repair() -> void:
 
 	for i in range(motor_health.size()):
 		motor_health[i] = 100.0
+
+
+func calculate_damage(intensity: float) -> float:
+	if intensity <= impact_threshold:
+		return 0.0
+
+	if intensity >= critical_impact:
+		return 100.0
+
+	var impact_range := maxf(
+		critical_impact - impact_threshold,
+		0.001
+	)
+
+	var normalized := clampf(
+		(intensity - impact_threshold) / impact_range,
+		0.0,
+		1.0
+	)
+
+	return clampf(
+		pow(normalized, damage_exponent) * 100.0,
+		0.0,
+		100.0
+	)

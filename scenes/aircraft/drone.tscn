@@ -1,5 +1,6 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
+[ext_resource type="Script" path="res://scripts/effects/crash_effects.gd" id="5_crash_effects"]
 [ext_resource type="Script" path="res://scripts/systems/damage_system.gd" id="4_damage"]
 [ext_resource type="Script" path="res://scripts/controllers/gimbal.gd" id="3_gimbal"]
 [ext_resource type="Script" path="res://scripts/flight/drone.gd" id="1"]
@@ -81,3 +82,6 @@ current = false
 
 [node name="DamageSystem" type="Node" parent="."]
 script = ExtResource("4_damage")
+
+[node name="CrashEffects" type="Node3D" parent="."]
+script = ExtResource("5_crash_effects")

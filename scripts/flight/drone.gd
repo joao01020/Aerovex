@@ -36,6 +36,7 @@ var reset_requested: bool = false
 
 @onready var damage_system = $DamageSystem
 @onready var drone_visual = $DroneVisual
+@onready var crash_effects = $CrashEffects
 
 func _ready() -> void:
 	spawn_transform = global_transform
@@ -97,6 +98,7 @@ func _physics_process(delta: float) -> void:
 	)
 
 	update_attitude(yaw_input)
+	apply_motor_imbalance()
 
 func update_horizontal(
 	input_direction: Vector3,
@@ -323,6 +325,7 @@ func _integrate_forces(
 		return
 
 	damage_system.repair()
+	crash_effects.repair()
 	drone_visual.repair_visual()
 
 	state.transform = spawn_transform
@@ -333,6 +336,8 @@ func _integrate_forces(
 	target_altitude = spawn_transform.origin.y
 
 	reset_requested = false
+
+	reset_physics_interpolation.call_deferred()
 
 
 func detect_impacts(
@@ -363,7 +368,19 @@ func detect_impacts(
 	)
 
 	if damage_system.impact_count != previous_count:
-		drone_visual.update_damage(
+		crash_effects.call_deferred(
+			"register_crash",
+			strongest,
+			state.transform * impact_position
+		)
+
+		crash_effects.call_deferred(
+			"update_motors",
+			damage_system.motor_health.duplicate()
+		)
+
+		drone_visual.call_deferred(
+			"update_damage",
 			damage_system.integrity,
 			damage_system.motor_health
 		)
@@ -376,3 +393,30 @@ func get_damage_status() -> String:
 
 func get_motor_health() -> Array:
 	return damage_system.motor_health
+
+
+func apply_motor_imbalance() -> void:
+	var motors: Array = damage_system.motor_health
+
+	var positions: Array[Vector3] = [
+		Vector3(-0.73, 0, -0.67),
+		Vector3(0.73, 0, -0.67),
+		Vector3(-0.73, 0, 0.67),
+		Vector3(0.73, 0, 0.67)
+	]
+
+	var imbalance := Vector3.ZERO
+
+	for i in range(4):
+		var loss := 1.0 - float(motors[i]) / 100.0
+
+		imbalance += positions[i].cross(
+			Vector3.DOWN * loss * 12.0
+		)
+
+	apply_torque(
+		global_transform.basis * imbalance
+	)
+
+func get_camera_shake() -> float:
+	return crash_effects.get_shake_strength()

@@ -367,11 +367,11 @@ func update_damage(
 		# Hub, blade, tip, blade, tip.
 
 		if rotor_health[i] <= 60.0:
-			rotor.get_child(1).hide()
+			detach_propeller_blade(rotor.get_child(1))
 			rotor.get_child(2).hide()
 
 		if rotor_health[i] <= 20.0:
-			rotor.get_child(3).hide()
+			detach_propeller_blade(rotor.get_child(3))
 			rotor.get_child(4).hide()
 
 func repair_visual() -> void:
@@ -383,3 +383,17 @@ func repair_visual() -> void:
 		for child in rotors[i].get_children():
 			if child is Node3D:
 				child.show()
+
+
+func detach_propeller_blade(blade: MeshInstance3D) -> void:
+	if not blade.visible:
+		return
+
+	var effects := get_parent().get_node_or_null(
+		"CrashEffects"
+	)
+
+	if is_instance_valid(effects):
+		effects.detach_blade(blade)
+
+	blade.hide()
