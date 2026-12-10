@@ -20,6 +20,24 @@ const BrowserApp = preload(
     "res://scripts/computer/applications/browser.gd"
 )
 
+const FileManagerApp = preload(
+    "res://scripts/computer/applications/file_manager.gd"
+)
+
+const DeviceManager = preload(
+    "res://scripts/computer/core/device_manager.gd"
+)
+
+const DevicesApp = preload(
+    "res://scripts/computer/applications/devices.gd"
+)
+
+const ESP32 = preload(
+    "res://scripts/electronics/microcontrollers/esp32.gd"
+)
+
+var device_manager = DeviceManager.new()
+
 var filesystem = VirtualFilesystem.new()
 var application_host: VBoxContainer
 var active_application: Control
@@ -45,6 +63,14 @@ var restore_rect: Rect2
 
 func _ready() -> void:
     add_to_group("computer_desktop")
+
+    device_manager.register_device(
+        ESP32.new("drone-001", "ESP32 - Drone")
+    )
+
+    device_manager.register_device(
+        ESP32.new("board-001", "ESP32 - DevKit")
+    )
 
     create_desktop()
 
@@ -643,6 +669,22 @@ func load_application_content(app: String) -> void:
             browser.initialize(filesystem)
 
             active_application = browser
+
+        "Arquivos":
+            var manager = FileManagerApp.new()
+
+            application_host.add_child(manager)
+            manager.initialize(filesystem)
+
+            active_application = manager
+
+        "Dispositivos":
+            var devices = DevicesApp.new()
+
+            application_host.add_child(devices)
+            devices.initialize(device_manager)
+
+            active_application = devices
 
         _:
             application_content.text = (
