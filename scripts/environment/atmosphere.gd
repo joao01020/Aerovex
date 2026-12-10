@@ -2,7 +2,7 @@ extends WorldEnvironment
 
 signal daylight_changed(value: float)
 
-@export var cycle_duration: float = 1800.0
+@export var cycle_duration: float = 86400.0
 @export var current_hour: float = 12.0
 @export var time_paused: bool = false
 
@@ -273,11 +273,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func get_world_time() -> String:
-	var total_minutes := int(floor(
-		fposmod(current_hour, 24.0) * 60.0
+	var total_seconds := int(floor(
+		fposmod(current_hour, 24.0) * 3600.0
 	))
 
-	var hours := int(total_minutes / 60.0)
-	var minutes := total_minutes % 60
+	var hours := int(total_seconds / 3600.0)
+	var minutes := int(total_seconds / 60.0) % 60
+	var seconds := total_seconds % 60
 
-	return "%02d:%02d" % [hours, minutes]
+	return "%02d:%02d:%02d" % [hours, minutes, seconds]
+
+

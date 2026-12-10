@@ -8,6 +8,18 @@ const Registry = preload(
     "res://scripts/computer/application_registry.gd"
 )
 
+const VirtualFilesystem = preload(
+    "res://scripts/computer/core/virtual_filesystem.gd"
+)
+
+const TerminalApp = preload(
+    "res://scripts/computer/applications/terminal.gd"
+)
+
+var filesystem = VirtualFilesystem.new()
+var application_host: VBoxContainer
+var active_application: Control
+
 var desktop_open: bool = false
 
 var root: Control
@@ -402,7 +414,14 @@ func create_application_window() -> void:
 
     application_content.modulate = Color("#8294a6")
 
-    layout.add_child(application_content)
+    application_host = VBoxContainer.new()
+
+    application_host.size_flags_vertical = (
+        Control.SIZE_EXPAND_FILL
+    )
+
+    layout.add_child(application_host)
+    application_host.add_child(application_content)
 
     application_window.hide()
 
@@ -453,9 +472,7 @@ func open_application(app: String) -> void:
 
     application_title.text = app
 
-    application_content.text = (
-        app + "\n\nAplicativo em desenvolvimento."
-    )
+    load_application_content(app)
 
     application_window.show()
     application_window.move_to_front()
@@ -542,7 +559,7 @@ func _input(event: InputEvent) -> void:
                 else:
                     close_desktop()
 
-        get_viewport().set_input_as_handled()
+                get_viewport().set_input_as_handled()
 
 
 func on_wallpaper_input(event: InputEvent) -> void:
@@ -596,3 +613,33 @@ func make_top_bar_button(
     )
 
     return button
+
+
+func load_application_content(app: String) -> void:
+    if is_instance_valid(active_application):
+        application_host.remove_child(active_application)
+        active_application.queue_free()
+        active_application = null
+
+    application_content.hide()
+
+    match app:
+        "Terminal":
+            var terminal = TerminalApp.new()
+
+            application_host.add_child(terminal)
+            terminal.initialize(filesystem, atmosphere)
+
+            active_application = terminal
+
+        _:
+            application_content.text = (
+                app + "\n\nAplicativo em desenvolvimento."
+            )
+
+            application_content.show()
+
+
+func _unhandled_key_input(_event: InputEvent) -> void:
+    if desktop_open:
+        get_viewport().set_input_as_handled()
