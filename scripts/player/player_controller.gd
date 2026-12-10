@@ -1,0 +1,103 @@
+extends CharacterBody3D
+
+@export var walk_speed: float = 4.5
+@export var sprint_speed: float = 7.0
+@export var jump_velocity: float = 4.5
+@export var acceleration: float = 20.0
+@export var mouse_sensitivity: float = 0.002
+
+var controls_enabled: bool = false
+
+var gravity: float = ProjectSettings.get_setting(
+    "physics/3d/default_gravity"
+)
+
+@onready var head: Node3D = $Head
+@onready var camera: Camera3D = $Head/PlayerCamera
+
+
+func set_controls_enabled(enabled: bool) -> void:
+    controls_enabled = enabled
+
+    if enabled:
+        camera.make_current()
+        Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+    else:
+        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _unhandled_input(event: InputEvent) -> void:
+    if not controls_enabled:
+        return
+
+    if event is InputEventMouseMotion:
+        if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+            return
+
+        rotate_y(
+            -event.relative.x * mouse_sensitivity
+        )
+
+        head.rotate_x(
+            -event.relative.y * mouse_sensitivity
+        )
+
+        head.rotation.x = clampf(
+            head.rotation.x,
+            deg_to_rad(-89.0),
+            deg_to_rad(89.0)
+        )
+
+    if event is InputEventMouseButton:
+        if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+            Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+    if event is InputEventKey:
+        if event.pressed and event.keycode == KEY_ESCAPE:
+            Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _physics_process(delta: float) -> void:
+    if not is_on_floor():
+        velocity.y -= gravity * delta
+
+    var direction := Vector3.ZERO
+
+    if controls_enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+        if Input.is_physical_key_pressed(KEY_W):
+            direction.z -= 1.0
+
+        if Input.is_physical_key_pressed(KEY_S):
+            direction.z += 1.0
+
+        if Input.is_physical_key_pressed(KEY_A):
+            direction.x -= 1.0
+
+        if Input.is_physical_key_pressed(KEY_D):
+            direction.x += 1.0
+
+        if is_on_floor() and Input.is_physical_key_pressed(KEY_SPACE):
+            velocity.y = jump_velocity
+
+    direction = (
+        global_transform.basis * direction.normalized()
+    )
+
+    var speed := walk_speed
+
+    if controls_enabled and Input.is_physical_key_pressed(KEY_SHIFT):
+        speed = sprint_speed
+
+    velocity.x = move_toward(
+        velocity.x,
+        direction.x * speed,
+        acceleration * delta
+    )
+
+    velocity.z = move_toward(
+        velocity.z,
+        direction.z * speed,
+        acceleration * delta
+    )
+
+    move_and_slide()
