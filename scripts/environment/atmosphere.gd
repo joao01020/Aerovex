@@ -3,7 +3,7 @@ extends WorldEnvironment
 signal daylight_changed(value: float)
 
 @export var cycle_duration: float = 86400.0
-@export var current_hour: float = 12.0
+@export var current_hour: float = 23.0
 @export var time_paused: bool = false
 
 var daylight: float = 1.0
