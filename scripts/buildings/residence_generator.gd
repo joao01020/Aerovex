@@ -13,6 +13,7 @@ var materials: Dictionary = {}
 func _ready() -> void:
     create_structure()
     create_furniture()
+    create_drone_station()
 
     print("[Residence] Initialized")
 
@@ -246,3 +247,17 @@ func box(
         body.add_child(collider)
 
     return visual
+
+
+func create_drone_station() -> void:
+    var origin := Vector3(0, 0, -1.7)
+
+    create_table(origin, 2.6, 2.6)
+
+    box(
+        "DroneStationMat",
+        origin + Vector3(0, 0.92, 0),
+        Vector3(2.4, 0.02, 2.4),
+        Color("#303c40"),
+        false
+    )

@@ -41,7 +41,7 @@ script = ExtResource("2_camera")
 target = NodePath("../Drone")
 
 [node name="Drone" parent="." instance=ExtResource("1_drone")]
-position = Vector3(0, 0.45, 0)
+position = Vector3(29.5, 1.38, -8.2)
 
 [node name="City" type="Node3D" parent="."]
 script = ExtResource("3_city")
@@ -75,7 +75,7 @@ script = ExtResource("11_streetlights")
 
 
 [node name="Player" parent="." instance=ExtResource("12_player")]
-position = Vector3(0, 0.5, 5)
+position = Vector3(29.5, 0.35, -4)
 
 [node name="ControlManager" type="Node" parent="."]
 script = ExtResource("13_controls")
@@ -98,4 +98,4 @@ script = ExtResource("17_inventory_hud")
 
 
 [node name="PlayerResidence" parent="." instance=ExtResource("18_residence")]
-position = Vector3(0, 0.2, -9)
+position = Vector3(29.5, 0.2, -6.5)

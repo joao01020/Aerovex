@@ -47,7 +47,6 @@ func _ready() -> void:
 	generate_city()
 	create_windows_batch()
 	create_roads()
-	create_helipad()
 	create_boxes_batch()
 	create_glass_batch()
 
@@ -105,7 +104,14 @@ func create_residential_block(origin: Vector3) -> void:
 				(float(bz) - 0.5) * 13.0
 			)
 
-			create_house(origin + offset)
+			var house_position := origin + offset
+
+			if house_position.distance_to(
+					Vector3(29.5, 0, -6.5)
+			) < 0.1:
+					continue
+
+			create_house(house_position)
 
 
 func create_house(origin: Vector3) -> void:
@@ -323,37 +329,6 @@ func create_roads() -> void:
 				Color("#e5cf75"),
 				false
 			)
-
-func create_helipad() -> void:
-	create_box(
-		Vector3(0, 0.21, 0),
-		Vector3(8, 0.02, 8),
-		Color("#303840"),
-		false
-	)
-
-	var white := Color("#eeeeee")
-
-	create_box(
-		Vector3(-1, 0.24, 0),
-		Vector3(0.35, 0.02, 3),
-		white,
-		false
-	)
-
-	create_box(
-		Vector3(1, 0.24, 0),
-		Vector3(0.35, 0.02, 3),
-		white,
-		false
-	)
-
-	create_box(
-		Vector3(0, 0.24, 0),
-		Vector3(2, 0.02, 0.35),
-		white,
-		false
-	)
 
 func create_box(
 	position_value: Vector3,
