@@ -28,6 +28,8 @@ enum FlightMode {
 @export var yaw_speed: float = 1.5
 @export var yaw_gain: float = 5.0
 
+var controls_enabled: bool = true
+
 var target_altitude: float = 0.0
 var desired_velocity := Vector3.ZERO
 
@@ -61,28 +63,28 @@ func _physics_process(delta: float) -> void:
 	var vertical_input := 0.0
 	var yaw_input := 0.0
 
-	if Input.is_physical_key_pressed(KEY_W):
+	if controls_enabled and Input.is_physical_key_pressed(KEY_W):
 		input_direction.z -= 1.0
 
-	if Input.is_physical_key_pressed(KEY_S):
+	if controls_enabled and Input.is_physical_key_pressed(KEY_S):
 		input_direction.z += 1.0
 
-	if Input.is_physical_key_pressed(KEY_A):
+	if controls_enabled and Input.is_physical_key_pressed(KEY_A):
 		input_direction.x -= 1.0
 
-	if Input.is_physical_key_pressed(KEY_D):
+	if controls_enabled and Input.is_physical_key_pressed(KEY_D):
 		input_direction.x += 1.0
 
-	if Input.is_physical_key_pressed(KEY_SPACE):
+	if controls_enabled and Input.is_physical_key_pressed(KEY_SPACE):
 		vertical_input += 1.0
 
-	if Input.is_physical_key_pressed(KEY_SHIFT):
+	if controls_enabled and Input.is_physical_key_pressed(KEY_SHIFT):
 		vertical_input -= 1.0
 
-	if Input.is_physical_key_pressed(KEY_Q):
+	if controls_enabled and Input.is_physical_key_pressed(KEY_Q):
 		yaw_input += 1.0
 
-	if Input.is_physical_key_pressed(KEY_E):
+	if controls_enabled and Input.is_physical_key_pressed(KEY_E):
 		yaw_input -= 1.0
 
 	input_direction = input_direction.normalized()
@@ -296,6 +298,9 @@ func get_flight_mode() -> String:
 	return "NORMAL"
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if not controls_enabled:
+		return
+
 	if event is InputEventKey:
 		if not event.pressed or event.echo:
 			return
@@ -420,3 +425,7 @@ func apply_motor_imbalance() -> void:
 
 func get_camera_shake() -> float:
 	return crash_effects.get_shake_strength()
+
+
+func set_controls_enabled(enabled: bool) -> void:
+	controls_enabled = enabled
