@@ -1,5 +1,6 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
+[ext_resource type="Script" path="res://scripts/systems/damage_system.gd" id="4_damage"]
 [ext_resource type="Script" path="res://scripts/controllers/gimbal.gd" id="3_gimbal"]
 [ext_resource type="Script" path="res://scripts/flight/drone.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/aircraft/drone_visual.gd" id="2_visual"]
@@ -77,3 +78,6 @@ fov = 90.0
 near = 0.02
 far = 1000.0
 current = false
+
+[node name="DamageSystem" type="Node" parent="."]
+script = ExtResource("4_damage")

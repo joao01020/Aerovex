@@ -4,6 +4,10 @@ extends Node3D
 
 var rotors: Array[Node3D] = []
 
+var rotor_health: Array[float] = [
+	100.0, 100.0, 100.0, 100.0
+]
+
 var graphite: StandardMaterial3D
 var dark: StandardMaterial3D
 var metal: StandardMaterial3D
@@ -269,7 +273,7 @@ func _process(delta: float) -> void:
 		var direction := 1.0 if i == 0 or i == 3 else -1.0
 
 		rotors[i].rotate_y(
-			rotor_speed * direction * delta
+			rotor_speed * direction * delta * rotor_health[i] / 100.0
 		)
 
 func make_material(
@@ -343,3 +347,39 @@ func add_mesh(
 	visual.position = pos
 
 	return visual
+
+
+func update_damage(
+	integrity: float,
+	motors: Array
+) -> void:
+	graphite.albedo_color = Color("#454b50").lerp(
+		Color("#181819"),
+		1.0 - integrity / 100.0
+	)
+
+	for i in range(rotors.size()):
+		rotor_health[i] = float(motors[i])
+
+		var rotor := rotors[i]
+
+		# Each rotor contains:
+		# Hub, blade, tip, blade, tip.
+
+		if rotor_health[i] <= 60.0:
+			rotor.get_child(1).hide()
+			rotor.get_child(2).hide()
+
+		if rotor_health[i] <= 20.0:
+			rotor.get_child(3).hide()
+			rotor.get_child(4).hide()
+
+func repair_visual() -> void:
+	graphite.albedo_color = Color("#454b50")
+
+	for i in range(rotors.size()):
+		rotor_health[i] = 100.0
+
+		for child in rotors[i].get_children():
+			if child is Node3D:
+				child.show()

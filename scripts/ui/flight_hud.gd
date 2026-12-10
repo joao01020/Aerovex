@@ -11,6 +11,8 @@ var heading_label: Label
 var status_label: Label
 var fps_label: Label
 var attitude_label: Label
+var damage_label: Label
+var motors_label: Label
 var gimbal_label: Label
 
 func _ready() -> void:
@@ -97,6 +99,25 @@ func _ready() -> void:
 		root, "", Vector2(20, 220), 16
 	)
 
+	var damage_panel := create_panel(
+		root, 1.0, 0.0, 1.0, 0.0,
+		-300, 225, -20, 345
+	)
+
+	damage_label = create_label(
+		damage_panel,
+		"INTEGRITY: 100%",
+		Vector2(12, 12),
+		20
+	)
+
+	motors_label = create_label(
+		damage_panel,
+		"",
+		Vector2(12, 48),
+		15
+	)
+
 	var crosshair := create_label(
 		root, "+", Vector2.ZERO, 28
 	)
@@ -111,6 +132,8 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if not is_instance_valid(telemetry):
 		return
+
+	update_damage_hud()
 
 	speed_label.text = "%.1f" % telemetry.speed_kmh
 	altitude_label.text = "%.1f" % telemetry.altitude
@@ -201,3 +224,39 @@ func create_label(
 	label.add_theme_font_size_override("font_size", font_size)
 
 	return label
+
+
+func update_damage_hud() -> void:
+	var aircraft = telemetry.drone
+
+	if not is_instance_valid(aircraft):
+		return
+
+	if not aircraft.has_method("get_integrity"):
+		return
+
+	var integrity: float = aircraft.get_integrity()
+	var motors: Array = aircraft.get_motor_health()
+
+	damage_label.text = "INTEGRITY: %.0f%%" % integrity
+
+	var color := ACCENT
+
+	if integrity <= 25.0:
+		color = Color("#ff4040")
+	elif integrity <= 70.0:
+		color = Color("#ffb347")
+
+	damage_label.add_theme_color_override(
+		"font_color",
+		color
+	)
+
+	motors_label.text = (
+		"M1: %.0f%%   M2: %.0f%%\n"
+		+ "M3: %.0f%%   M4: %.0f%%\n%s"
+	) % [
+		motors[0], motors[1],
+		motors[2], motors[3],
+		aircraft.get_damage_status()
+	]

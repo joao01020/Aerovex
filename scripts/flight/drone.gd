@@ -34,6 +34,9 @@ var desired_velocity := Vector3.ZERO
 var spawn_transform: Transform3D
 var reset_requested: bool = false
 
+@onready var damage_system = $DamageSystem
+@onready var drone_visual = $DroneVisual
+
 func _ready() -> void:
 	spawn_transform = global_transform
 	target_altitude = global_position.y
@@ -46,9 +49,11 @@ func _ready() -> void:
 
 	can_sleep = false
 	continuous_cd = true
+	contact_monitor = true
+	max_contacts_reported = 8
 
 func _physics_process(delta: float) -> void:
-	if reset_requested:
+	if reset_requested or damage_system.destroyed:
 		return
 
 	var input_direction := Vector3.ZERO
@@ -133,7 +138,7 @@ func update_horizontal(
 	)
 
 	apply_central_force(
-		correction * mass
+		correction * mass * damage_system.get_power_factor()
 	)
 
 func update_altitude(
@@ -191,7 +196,7 @@ func update_altitude(
 	)
 
 	apply_central_force(
-		Vector3.UP * lift
+		Vector3.UP * lift * damage_system.get_power_factor()
 	)
 
 func update_attitude(yaw_input: float) -> void:
@@ -314,7 +319,11 @@ func _integrate_forces(
 	state: PhysicsDirectBodyState3D
 ) -> void:
 	if not reset_requested:
+		detect_impacts(state)
 		return
+
+	damage_system.repair()
+	drone_visual.repair_visual()
 
 	state.transform = spawn_transform
 	state.linear_velocity = Vector3.ZERO
@@ -324,3 +333,46 @@ func _integrate_forces(
 	target_altitude = spawn_transform.origin.y
 
 	reset_requested = false
+
+
+func detect_impacts(
+	state: PhysicsDirectBodyState3D
+) -> void:
+	var strongest := 0.0
+	var impact_position := Vector3.ZERO
+
+	for i in range(state.get_contact_count()):
+		var impulse := state.get_contact_impulse(i)
+		var intensity := impulse.length() / mass
+
+		if intensity > strongest:
+			strongest = intensity
+
+			impact_position = state.transform.affine_inverse() * (
+				state.get_contact_local_position(i)
+			)
+
+	if strongest <= damage_system.impact_threshold:
+		return
+
+	var previous_count: int = damage_system.impact_count
+
+	damage_system.register_impact(
+		strongest,
+		impact_position
+	)
+
+	if damage_system.impact_count != previous_count:
+		drone_visual.update_damage(
+			damage_system.integrity,
+			damage_system.motor_health
+		)
+
+func get_integrity() -> float:
+	return damage_system.integrity
+
+func get_damage_status() -> String:
+	return damage_system.get_status()
+
+func get_motor_health() -> Array:
+	return damage_system.motor_health
