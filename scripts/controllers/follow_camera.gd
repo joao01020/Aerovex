@@ -1,8 +1,8 @@
 extends Camera3D
 
 @export var target: Node3D
-@export var distance: float = 7.0
-@export var height: float = 3.5
+@export var distance: float = 4.5
+@export var height: float = 2.0
 @export var smoothness: float = 5.0
 
 func _process(delta: float) -> void:
