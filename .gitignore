@@ -1,0 +1,12 @@
+
+# Godot 4
+.godot/
+/export/
+
+# PlatformIO
+.pio/
+
+# Temporary files
+*.tmp
+*.log
+*~
