@@ -16,6 +16,10 @@ const TerminalApp = preload(
     "res://scripts/computer/applications/terminal.gd"
 )
 
+const BrowserApp = preload(
+    "res://scripts/computer/applications/browser.gd"
+)
+
 var filesystem = VirtualFilesystem.new()
 var application_host: VBoxContainer
 var active_application: Control
@@ -631,6 +635,14 @@ func load_application_content(app: String) -> void:
             terminal.initialize(filesystem, atmosphere)
 
             active_application = terminal
+
+        "Navegador":
+            var browser = BrowserApp.new()
+
+            application_host.add_child(browser)
+            browser.initialize(filesystem)
+
+            active_application = browser
 
         _:
             application_content.text = (
