@@ -1,5 +1,6 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
+[ext_resource type="Script" path="res://scripts/controllers/camera_manager.gd" id="7_camera_manager"]
 [ext_resource type="Script" path="res://scripts/ui/flight_hud.gd" id="6_hud"]
 [ext_resource type="Script" path="res://scripts/telemetry/flight_telemetry.gd" id="5_telemetry"]
 [ext_resource type="Script" path="res://scripts/environment/atmosphere.gd" id="4_atmosphere"]
@@ -54,3 +55,8 @@ drone = NodePath("../Drone")
 [node name="HUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("telemetry")]
 script = ExtResource("6_hud")
 telemetry = NodePath("../Telemetry")
+
+[node name="CameraManager" type="Node" parent="." node_paths=PackedStringArray("third_person_camera", "fpv_camera")]
+script = ExtResource("7_camera_manager")
+third_person_camera = NodePath("../Camera")
+fpv_camera = NodePath("../Drone/FPVCamera")
