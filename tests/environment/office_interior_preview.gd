@@ -20,6 +20,12 @@ const GlassPartition = preload(
     "res://scripts/environment/props/glass_partition.gd"
 )
 
+const ModularCeiling = preload(
+    "res://scripts/environment/props/modular_ceiling.gd"
+)
+
+var ceiling: ModularCeiling
+
 var world: Node3D
 var camera: Camera3D
 
@@ -42,6 +48,7 @@ func create_preview() -> void:
     create_workstations()
     create_server_room()
     create_partitions()
+    create_ceiling()
 
     camera = Camera3D.new()
 
@@ -73,28 +80,18 @@ func create_environment() -> void:
         Color("#b8c9dc")
     )
 
-    environment.environment.ambient_light_energy = 0.5
+    environment.environment.ambient_light_energy = 0.18
 
     world.add_child(environment)
 
     var light := DirectionalLight3D.new()
 
     light.rotation_degrees = Vector3(-65, -30, 0)
-    light.light_energy = 0.8
+    light.light_energy = 0.25
     light.shadow_enabled = false
 
     world.add_child(light)
 
-    for x in [-2.5, 2.5]:
-        var office_light := OmniLight3D.new()
-
-        office_light.position = Vector3(x, 2.9, -1)
-        office_light.light_color = Color("#ffe3b0")
-        office_light.light_energy = 1.8
-        office_light.omni_range = 7.0
-        office_light.shadow_enabled = false
-
-        world.add_child(office_light)
 
 
 func box(
@@ -282,9 +279,36 @@ func _process(delta: float) -> bool:
             camera_height - delta * 3.0
         )
 
+    if Input.is_physical_key_pressed(KEY_1):
+        ceiling.set_power(true)
+
+    if Input.is_physical_key_pressed(KEY_2):
+        ceiling.set_power(false)
+
+    if Input.is_physical_key_pressed(KEY_3):
+        ceiling.restore_night_pattern()
+
+    if Input.is_physical_key_pressed(KEY_4):
+        ceiling.show()
+
+    if Input.is_physical_key_pressed(KEY_5):
+        ceiling.hide()
+
     if Input.is_physical_key_pressed(KEY_ESCAPE):
         quit()
 
     update_camera()
 
     return false
+
+
+func create_ceiling() -> void:
+    ceiling = ModularCeiling.new()
+
+    ceiling.width = 12.0
+    ceiling.depth = 10.0
+    ceiling.position.y = 3.0
+
+    ceiling.active_light_limit = 4
+
+    world.add_child(ceiling)
