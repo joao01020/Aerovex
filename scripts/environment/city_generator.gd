@@ -16,6 +16,9 @@ var building_generator: RefCounted
 var rng := RandomNumberGenerator.new()
 var window_transforms: Array[Transform3D] = []
 
+var glass_transforms: Array[Transform3D] = []
+var glass_colors: Array[Color] = []
+
 var box_transforms: Array[Transform3D] = []
 var box_colors: Array[Color] = []
 
@@ -46,6 +49,7 @@ func _ready() -> void:
 	create_roads()
 	create_helipad()
 	create_boxes_batch()
+	create_glass_batch()
 
 func generate_city() -> void:
 	var spacing := block_size + road_width
@@ -429,3 +433,69 @@ func create_boxes_batch() -> void:
 
 	box_transforms.clear()
 	box_colors.clear()
+
+
+func create_glass(
+	position_value: Vector3,
+	size_value: Vector3,
+	color: Color
+) -> void:
+	glass_transforms.append(
+		Transform3D(
+			Basis.IDENTITY.scaled(size_value),
+			position_value
+		)
+	)
+
+	glass_colors.append(color)
+
+
+func create_glass_batch() -> void:
+	if glass_transforms.is_empty():
+		return
+
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE
+
+	var material := ShaderMaterial.new()
+
+	material.shader = preload(
+		"res://assets/shaders/building_glass.gdshader"
+	)
+
+	mesh.material = material
+
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.mesh = mesh
+	batch.instance_count = glass_transforms.size()
+
+	for i in range(glass_transforms.size()):
+		batch.set_instance_transform(
+			i,
+			glass_transforms[i]
+		)
+
+		batch.set_instance_color(
+			i,
+			glass_colors[i]
+		)
+
+	var visual := MultiMeshInstance3D.new()
+	visual.name = "ReflectiveGlassBatch"
+	visual.multimesh = batch
+
+	visual.cast_shadow = (
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+
+	add_child(visual)
+
+	print(
+		"[Glass] Reflective instances: ",
+		glass_transforms.size()
+	)
+
+	glass_transforms.clear()
+	glass_colors.clear()

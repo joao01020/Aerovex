@@ -397,6 +397,19 @@ func box(
 	color: Color,
 	collision: bool = false
 ) -> void:
+	if color == GLASS or (
+		color.b > color.r * 1.25
+		and color.b > color.g * 1.1
+		and not collision
+	):
+		city.call(
+			"create_glass",
+			position_value,
+			size_value,
+			color
+		)
+		return
+
 	city.call(
 		"create_box",
 		position_value,
