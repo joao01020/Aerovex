@@ -1,5 +1,6 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
+[ext_resource type="Script" path="res://scripts/effects/fpv_signal.gd" id="8_fpv_signal"]
 [ext_resource type="Script" path="res://scripts/controllers/camera_manager.gd" id="7_camera_manager"]
 [ext_resource type="Script" path="res://scripts/ui/flight_hud.gd" id="6_hud"]
 [ext_resource type="Script" path="res://scripts/telemetry/flight_telemetry.gd" id="5_telemetry"]
@@ -21,7 +22,7 @@ size = Vector3(200, 1, 200)
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-45, -30, 0)
-shadow_enabled = true
+shadow_enabled = false
 
 [node name="Ground" type="StaticBody3D" parent="."]
 
@@ -60,3 +61,6 @@ telemetry = NodePath("../Telemetry")
 script = ExtResource("7_camera_manager")
 third_person_camera = NodePath("../Camera")
 fpv_camera = NodePath("../Drone/FPVCamera")
+
+[node name="FPVSignal" type="CanvasLayer" parent="."]
+script = ExtResource("8_fpv_signal")
