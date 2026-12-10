@@ -70,7 +70,7 @@ func search(query: String) -> PackedStringArray:
             + str(site["content"])
         ).to_lower()
 
-        if searchable.contains(query):
+        if query.is_empty() or searchable.contains(query):
             results.append(address)
 
     return results
