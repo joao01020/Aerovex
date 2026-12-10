@@ -7,6 +7,11 @@ const AircraftState = preload(
 var aircraft_state := AircraftState.new()
 var grounded: bool = false
 
+var stored: bool = false
+var saved_collision_layer: int = 1
+var saved_collision_mask: int = 1
+
+
 enum FlightMode {
 	NORMAL,
 	SPORT
@@ -67,7 +72,7 @@ func _ready() -> void:
 	)
 
 func _physics_process(delta: float) -> void:
-	if reset_requested or damage_system.destroyed:
+	if stored or reset_requested or damage_system.destroyed:
 		return
 
 	if aircraft_state.current == AircraftState.State.DISARMED:
@@ -373,6 +378,9 @@ func toggle_flight_mode() -> void:
 func _integrate_forces(
 	state: PhysicsDirectBodyState3D
 ) -> void:
+	if stored:
+		return
+
 	update_ground_contact(state)
 
 	if not reset_requested:
@@ -558,3 +566,73 @@ func get_rotor_power() -> float:
 			return 1.0
 
 	return 0.0
+
+
+
+func can_be_collected() -> bool:
+	return (
+		not stored
+		and not reset_requested
+		and aircraft_state.current == AircraftState.State.DISARMED
+		and grounded
+		and linear_velocity.length() < 0.5
+		and angular_velocity.length() < 0.5
+	)
+
+
+func store_equipment() -> bool:
+	if not can_be_collected():
+		return false
+
+	stored = true
+	controls_enabled = false
+
+	saved_collision_layer = collision_layer
+	saved_collision_mask = collision_mask
+
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	desired_velocity = Vector3.ZERO
+
+	freeze = true
+	collision_layer = 0
+	collision_mask = 0
+
+	grounded = false
+	hide()
+
+	print("[Aircraft] Stored")
+
+	return true
+
+
+func deploy_equipment(pose: Transform3D) -> bool:
+	if not stored:
+		return false
+
+	global_transform = pose
+
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	desired_velocity = Vector3.ZERO
+
+	target_altitude = pose.origin.y
+	grounded = false
+
+	collision_layer = saved_collision_layer
+	collision_mask = saved_collision_mask
+
+	stored = false
+	freeze = false
+	sleeping = false
+
+	reset_physics_interpolation()
+	show()
+
+	print("[Aircraft] Deployed")
+
+	return true
+
+
+func is_stored() -> bool:
+	return stored
