@@ -1,5 +1,6 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=10 format=3]
 
+[ext_resource type="Script" path="res://scripts/environment/terrain_generator.gd" id="9_terrain"]
 [ext_resource type="Script" path="res://scripts/effects/fpv_signal.gd" id="8_fpv_signal"]
 [ext_resource type="Script" path="res://scripts/controllers/camera_manager.gd" id="7_camera_manager"]
 [ext_resource type="Script" path="res://scripts/ui/flight_hud.gd" id="6_hud"]
@@ -8,30 +9,14 @@
 [ext_resource type="Script" path="res://scripts/environment/city_generator.gd" id="3_city"]
 [ext_resource type="Script" path="res://scripts/controllers/follow_camera.gd" id="2_camera"]
 [ext_resource type="PackedScene" path="res://scenes/aircraft/drone.tscn" id="1_drone"]
-[sub_resource type="StandardMaterial3D" id="Material_ground"]
-albedo_color = Color(0.12, 0.13, 0.15, 1)
-
-[sub_resource type="PlaneMesh" id="Mesh_ground"]
-material = SubResource("Material_ground")
-size = Vector2(200, 200)
-
-[sub_resource type="BoxShape3D" id="Shape_ground"]
-size = Vector3(200, 1, 200)
-
 [node name="World" type="Node3D"]
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-45, -30, 0)
 shadow_enabled = false
 
-[node name="Ground" type="StaticBody3D" parent="."]
-
-[node name="Mesh" type="MeshInstance3D" parent="Ground"]
-mesh = SubResource("Mesh_ground")
-
-[node name="Collision" type="CollisionShape3D" parent="Ground"]
-position = Vector3(0, -0.5, 0)
-shape = SubResource("Shape_ground")
+[node name="Terrain" type="Node3D" parent="."]
+script = ExtResource("9_terrain")
 
 [node name="Camera" type="Camera3D" parent="." node_paths=PackedStringArray("target")]
 position = Vector3(0, 12, 20)

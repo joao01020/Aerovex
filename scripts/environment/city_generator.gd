@@ -24,6 +24,13 @@ var building_colors: Array[Color] = [
 
 func _ready() -> void:
 	rng.seed = city_seed
+	create_box(
+		Vector3(0, -0.025, 0),
+		Vector3(172, 0.06, 172),
+		Color("#30343a"),
+		false
+	)
+
 	generate_city()
 	create_windows_batch()
 	create_roads()
