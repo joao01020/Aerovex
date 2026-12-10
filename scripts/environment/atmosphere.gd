@@ -270,3 +270,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		" | Paused: ",
 		time_paused
 	)
+
+
+func get_world_time() -> String:
+	var total_minutes := int(floor(
+		fposmod(current_hour, 24.0) * 60.0
+	))
+
+	var hours := int(total_minutes / 60.0)
+	var minutes := total_minutes % 60
+
+	return "%02d:%02d" % [hours, minutes]
