@@ -10,6 +10,10 @@ extends Node3D
 var rng := RandomNumberGenerator.new()
 var window_transforms: Array[Transform3D] = []
 
+var box_transforms: Array[Transform3D] = []
+var box_colors: Array[Color] = []
+
+
 var building_colors: Array[Color] = [
 	Color("#626973"),
 	Color("#8b9299"),
@@ -24,6 +28,7 @@ func _ready() -> void:
 	create_windows_batch()
 	create_roads()
 	create_helipad()
+	create_boxes_batch()
 
 func generate_city() -> void:
 	var spacing := block_size + road_width
@@ -117,13 +122,13 @@ func add_window(pos: Vector3, angle: float) -> void:
 	)
 
 func create_windows_batch() -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(1.1, 1.4, 0.04)
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(1.1, 1.4)
 
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color("#29465c")
-	material.metallic = 0.35
-	material.roughness = 0.25
+	material.metallic = 0.0
+	material.roughness = 0.8
 	mesh.material = material
 
 	var batch := MultiMesh.new()
@@ -136,6 +141,10 @@ func create_windows_batch() -> void:
 
 	var visual := MultiMeshInstance3D.new()
 	visual.multimesh = batch
+	visual.name = "CityWindowsBatch"
+	visual.cast_shadow = (
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
 	add_child(visual)
 
 func create_roads() -> void:
@@ -200,31 +209,75 @@ func create_box(
 	color: Color,
 	collision: bool
 ) -> void:
-	var root: Node3D
+	var transform_value := Transform3D(
+		Basis.IDENTITY.scaled(size_value),
+		position_value
+	)
 
-	if collision:
-		root = StaticBody3D.new()
-	else:
-		root = Node3D.new()
+	box_transforms.append(transform_value)
+	box_colors.append(color)
 
-	add_child(root)
-	root.position = position_value
+	if not collision:
+		return
+
+	var body := StaticBody3D.new()
+	add_child(body)
+	body.position = position_value
+
+	var shape := BoxShape3D.new()
+	shape.size = size_value
+
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	body.add_child(collider)
+
+
+func create_boxes_batch() -> void:
+	if box_transforms.is_empty():
+		return
 
 	var mesh := BoxMesh.new()
-	mesh.size = size_value
+	mesh.size = Vector3.ONE
 
 	var material := StandardMaterial3D.new()
-	material.albedo_color = color
+	material.albedo_color = Color.WHITE
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.85
+
 	mesh.material = material
 
-	var visual := MeshInstance3D.new()
-	visual.mesh = mesh
-	root.add_child(visual)
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.mesh = mesh
+	batch.instance_count = box_transforms.size()
 
-	if collision:
-		var shape := BoxShape3D.new()
-		shape.size = size_value
+	for i in range(box_transforms.size()):
+		batch.set_instance_transform(
+			i,
+			box_transforms[i]
+		)
 
-		var collider := CollisionShape3D.new()
-		collider.shape = shape
-		root.add_child(collider)
+		batch.set_instance_color(
+			i,
+			box_colors[i]
+		)
+
+	var visual := MultiMeshInstance3D.new()
+	visual.name = "CityGeometryBatch"
+	visual.multimesh = batch
+
+	visual.cast_shadow = (
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+
+	add_child(visual)
+
+	print(
+		"[City] Batched geometry: ",
+		box_transforms.size(),
+		" instances"
+	)
+
+	box_transforms.clear()
+	box_colors.clear()
