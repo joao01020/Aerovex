@@ -11,6 +11,7 @@ var heading_label: Label
 var status_label: Label
 var fps_label: Label
 var attitude_label: Label
+var gimbal_label: Label
 
 func _ready() -> void:
 	var root := Control.new()
@@ -92,6 +93,10 @@ func _ready() -> void:
 	fps_label.offset_left = -140
 	fps_label.offset_right = -10
 
+	gimbal_label = create_label(
+		root, "", Vector2(20, 220), 16
+	)
+
 	var crosshair := create_label(
 		root, "+", Vector2.ZERO, 28
 	)
@@ -130,6 +135,16 @@ func _process(_delta: float) -> void:
 	)
 
 	fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
+
+	var camera := get_viewport().get_camera_3d()
+
+	if is_instance_valid(camera) and camera.has_method("get_gimbal_angle"):
+		gimbal_label.text = "FPV | GIMBAL: %+.1f° | %s" % [
+			camera.call("get_gimbal_angle"),
+			camera.call("get_gimbal_mode")
+		]
+	else:
+		gimbal_label.text = "CAMERA: TPS"
 
 func create_panel(
 	parent: Control,

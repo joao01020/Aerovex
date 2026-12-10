@@ -1,5 +1,6 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
+[ext_resource type="Script" path="res://scripts/controllers/gimbal.gd" id="3_gimbal"]
 [ext_resource type="Script" path="res://scripts/flight/drone.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/aircraft/drone_visual.gd" id="2_visual"]
 
@@ -69,6 +70,7 @@ mesh = SubResource("RotorMesh")
 script = ExtResource("2_visual")
 
 [node name="FPVCamera" type="Camera3D" parent="."]
+script = ExtResource("3_gimbal")
 position = Vector3(0, -0.14, -0.65)
 rotation_degrees = Vector3(0, 0, 0)
 fov = 90.0
