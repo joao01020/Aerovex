@@ -1,9 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
+[ext_resource type="Script" path="res://scripts/environment/city_generator.gd" id="3_city"]
 [ext_resource type="Script" path="res://scripts/controllers/follow_camera.gd" id="2_camera"]
 [ext_resource type="PackedScene" path="res://scenes/aircraft/drone.tscn" id="1_drone"]
 [sub_resource type="StandardMaterial3D" id="Material_ground"]
-albedo_color = Color(0.22, 0.32, 0.24, 1)
+albedo_color = Color(0.12, 0.13, 0.15, 1)
 
 [sub_resource type="PlaneMesh" id="Mesh_ground"]
 material = SubResource("Material_ground")
@@ -36,3 +37,6 @@ target = NodePath("../Drone")
 
 [node name="Drone" parent="." instance=ExtResource("1_drone")]
 position = Vector3(0, 1, 0)
+
+[node name="City" type="Node3D" parent="."]
+script = ExtResource("3_city")
