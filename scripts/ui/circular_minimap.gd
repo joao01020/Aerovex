@@ -1,0 +1,145 @@
+extends Control
+
+const Minimap = preload(
+    "res://scripts/ui/minimap.gd"
+)
+
+const CityMapData = preload(
+    "res://scripts/navigation/city_map_data.gd"
+)
+
+const MASK_SHADER = preload(
+    "res://shaders/minimap_mask.gdshader"
+)
+
+var renderer: Minimap
+var map_viewport: SubViewport
+
+var distance_label: Label
+
+
+func initialize(city_map: CityMapData) -> void:
+    custom_minimum_size = Vector2(180, 180)
+    size = Vector2(180, 180)
+
+    mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    map_viewport = SubViewport.new()
+    map_viewport.size = Vector2i(180, 180)
+    map_viewport.disable_3d = true
+    map_viewport.transparent_bg = true
+
+    map_viewport.render_target_update_mode = (
+        SubViewport.UPDATE_DISABLED
+    )
+
+    add_child(map_viewport)
+
+    renderer = Minimap.new()
+    map_viewport.add_child(renderer)
+
+    renderer.initialize(city_map)
+
+    var texture := TextureRect.new()
+
+    texture.texture = map_viewport.get_texture()
+    texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+
+    texture.size = Vector2(180, 180)
+
+    var shader_material := ShaderMaterial.new()
+    shader_material.shader = MASK_SHADER
+
+    texture.material = shader_material
+
+    add_child(texture)
+
+    var north := Label.new()
+
+    north.text = "N"
+    north.position = Vector2(80, 2)
+    north.size = Vector2(20, 20)
+
+    north.horizontal_alignment = (
+        HORIZONTAL_ALIGNMENT_CENTER
+    )
+
+    north.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    add_child(north)
+
+    distance_label = Label.new()
+
+    distance_label.position = Vector2(40, 151)
+    distance_label.size = Vector2(100, 22)
+
+    distance_label.horizontal_alignment = (
+        HORIZONTAL_ALIGNMENT_CENTER
+    )
+
+    distance_label.add_theme_font_size_override(
+        "font_size", 13
+    )
+
+    distance_label.mouse_filter = (
+        Control.MOUSE_FILTER_IGNORE
+    )
+
+    add_child(distance_label)
+
+    visibility_changed.connect(update_rendering)
+
+    update_rendering()
+
+
+func update_rendering() -> void:
+    if map_viewport == null:
+        return
+
+    if is_visible_in_tree():
+        map_viewport.render_target_update_mode = (
+            SubViewport.UPDATE_ALWAYS
+        )
+    else:
+        map_viewport.render_target_update_mode = (
+            SubViewport.UPDATE_DISABLED
+        )
+
+
+func set_tracking(
+    world_position: Vector3,
+    heading: float
+) -> void:
+    renderer.set_tracking(
+        world_position,
+        heading
+    )
+
+
+func set_destination(
+    world_position: Vector3
+) -> void:
+    renderer.set_destination(world_position)
+
+
+func set_route(
+    new_route: PackedVector2Array
+) -> void:
+    renderer.set_route(new_route)
+
+
+func set_distance(distance: float) -> void:
+    if not is_finite(distance):
+        distance_label.text = "-- m"
+        return
+
+    distance_label.text = (
+        "%d m" % roundi(maxf(0.0, distance))
+    )
+
+
+func clear_destination() -> void:
+    renderer.clear_destination()
+    distance_label.text = ""
