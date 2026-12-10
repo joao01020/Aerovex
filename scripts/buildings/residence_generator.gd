@@ -15,6 +15,7 @@ func _ready() -> void:
     create_furniture()
     create_drone_station()
     create_entrance_door()
+    create_electrical_system()
 
     print("[Residence] Initialized")
 
@@ -324,3 +325,116 @@ func create_entrance_door() -> void:
     add_child(door)
 
     print("[Residence] Interactive door created")
+
+
+func create_electrical_system() -> void:
+    var light_switch := AnimatableBody3D.new()
+
+    light_switch.name = "LightSwitch"
+
+    light_switch.set_script(
+        preload(
+            "res://scripts/interaction/light_switch.gd"
+        )
+    )
+
+    light_switch.position = Vector3(
+        1.3, 1.35, 3.76
+    )
+
+    var switch_visual := MeshInstance3D.new()
+    var switch_mesh := BoxMesh.new()
+
+    switch_mesh.size = Vector3(0.12, 0.18, 0.06)
+
+    switch_visual.mesh = switch_mesh
+    switch_visual.material_override = get_material(
+        Color("#d8d8d5")
+    )
+
+    light_switch.add_child(switch_visual)
+
+    var collider := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+
+    shape.size = switch_mesh.size
+    collider.shape = shape
+
+    light_switch.add_child(collider)
+
+    var indicator := MeshInstance3D.new()
+    var indicator_mesh := BoxMesh.new()
+
+    indicator_mesh.size = Vector3(0.045, 0.075, 0.025)
+
+    indicator.mesh = indicator_mesh
+    indicator.position = Vector3(0, 0, -0.04)
+
+    var indicator_material := StandardMaterial3D.new()
+    indicator_material.albedo_color = Color("#454545")
+
+    indicator.material_override = indicator_material
+
+    light_switch.add_child(indicator)
+
+    light_switch.set("indicator", indicator)
+    light_switch.set(
+        "indicator_material",
+        indicator_material
+    )
+
+    var positions: Array[Vector3] = [
+        Vector3(-2.8, 2.98, -1.8),
+        Vector3(2.8, 2.98, -1.8),
+        Vector3(0, 2.98, 1.8)
+    ]
+
+    var lights: Array[OmniLight3D] = []
+    var lamp_materials: Array[StandardMaterial3D] = []
+
+    for location in positions:
+        box(
+            "CeilingFixture",
+            location,
+            Vector3(0.65, 0.1, 0.35),
+            FRAME,
+            false
+        )
+
+        var diffuser := box(
+            "LampDiffuser",
+            location - Vector3(0, 0.065, 0),
+            Vector3(0.58, 0.04, 0.28),
+            Color("#929292"),
+            false
+        )
+
+        var lamp_material := StandardMaterial3D.new()
+
+        lamp_material.albedo_color = Color("#929292")
+        lamp_material.emission = Color("#fff1cf")
+        lamp_material.emission_energy_multiplier = 1.5
+
+        diffuser.material_override = lamp_material
+
+        var light := OmniLight3D.new()
+
+        light.position = location - Vector3(0, 0.2, 0)
+        light.light_color = Color("#fff1dc")
+        light.light_energy = 1.5
+        light.omni_range = 5.5
+        light.omni_attenuation = 1.4
+        light.shadow_enabled = false
+        light.visible = false
+
+        add_child(light)
+
+        lights.append(light)
+        lamp_materials.append(lamp_material)
+
+    light_switch.set("lights", lights)
+    light_switch.set("lamp_materials", lamp_materials)
+
+    add_child(light_switch)
+
+    print("[Electrical] Residence system initialized")
