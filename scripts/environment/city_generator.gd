@@ -8,6 +8,7 @@ extends Node3D
 @export var max_height: float = 30.0
 
 var rng := RandomNumberGenerator.new()
+var window_transforms: Array[Transform3D] = []
 
 var building_colors: Array[Color] = [
 	Color("#626973"),
@@ -20,10 +21,14 @@ var building_colors: Array[Color] = [
 func _ready() -> void:
 	rng.seed = city_seed
 	generate_city()
+	create_windows_batch()
+	create_roads()
+	create_helipad()
 
 func generate_city() -> void:
 	var spacing := block_size + road_width
 	var center := float(blocks - 1) / 2.0
+	var middle := floori(float(blocks) / 2.0)
 
 	for x in range(blocks):
 		for z in range(blocks):
@@ -33,10 +38,14 @@ func generate_city() -> void:
 				(float(z) - center) * spacing
 			)
 
-			create_block(origin)
+			create_box(
+				origin + Vector3(0, 0.1, 0),
+				Vector3(block_size, 0.2, block_size),
+				Color("#92969a"),
+				true
+			)
 
-			# Preserve the central takeoff area.
-			if x == blocks / 2 and z == blocks / 2:
+			if x == middle and z == middle:
 				continue
 
 			for bx in range(2):
@@ -48,14 +57,6 @@ func generate_city() -> void:
 					)
 
 					create_building(origin + offset)
-
-func create_block(origin: Vector3) -> void:
-	create_box(
-		origin + Vector3(0, 0.1, 0),
-		Vector3(block_size, 0.2, block_size),
-		Color("#777c80"),
-		false
-	)
 
 func create_building(origin: Vector3) -> void:
 	var height := rng.randf_range(min_height, max_height)
@@ -71,6 +72,126 @@ func create_building(origin: Vector3) -> void:
 		Vector3(width, height, depth),
 		color,
 		true
+	)
+
+	# Rooftop structure.
+	create_box(
+		origin + Vector3(0, height + 0.7, 0),
+		Vector3(width * 0.35, 1.0, depth * 0.35),
+		color.darkened(0.25),
+		true
+	)
+
+	var floors := floori(height / 2.5)
+
+	for floor_index in range(floors):
+		var y := 1.5 + float(floor_index) * 2.5
+
+		for column in range(4):
+			var x := (float(column) - 1.5) * width / 4.5
+			var z := (float(column) - 1.5) * depth / 4.5
+
+			add_window(
+				origin + Vector3(x, y, depth / 2.0 + 0.02),
+				0.0
+			)
+
+			add_window(
+				origin + Vector3(x, y, -depth / 2.0 - 0.02),
+				PI
+			)
+
+			add_window(
+				origin + Vector3(width / 2.0 + 0.02, y, z),
+				PI / 2.0
+			)
+
+			add_window(
+				origin + Vector3(-width / 2.0 - 0.02, y, z),
+				-PI / 2.0
+			)
+
+func add_window(pos: Vector3, angle: float) -> void:
+	window_transforms.append(
+		Transform3D(Basis(Vector3.UP, angle), pos)
+	)
+
+func create_windows_batch() -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(1.1, 1.4, 0.04)
+
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("#29465c")
+	material.metallic = 0.35
+	material.roughness = 0.25
+	mesh.material = material
+
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = mesh
+	batch.instance_count = window_transforms.size()
+
+	for i in range(window_transforms.size()):
+		batch.set_instance_transform(i, window_transforms[i])
+
+	var visual := MultiMeshInstance3D.new()
+	visual.multimesh = batch
+	add_child(visual)
+
+func create_roads() -> void:
+	var spacing := block_size + road_width
+	var center := float(blocks - 1) / 2.0
+	var extent := center * spacing + block_size / 2.0
+
+	for i in range(blocks - 1):
+		var road := (float(i) - center + 0.5) * spacing
+
+		for j in range(-int(extent), int(extent), 6):
+			var p := float(j)
+
+			create_box(
+				Vector3(road, 0.015, p),
+				Vector3(0.15, 0.02, 3.0),
+				Color("#e5cf75"),
+				false
+			)
+
+			create_box(
+				Vector3(p, 0.015, road),
+				Vector3(3.0, 0.02, 0.15),
+				Color("#e5cf75"),
+				false
+			)
+
+func create_helipad() -> void:
+	create_box(
+		Vector3(0, 0.21, 0),
+		Vector3(8, 0.02, 8),
+		Color("#303840"),
+		false
+	)
+
+	var white := Color("#eeeeee")
+
+	create_box(
+		Vector3(-1, 0.24, 0),
+		Vector3(0.35, 0.02, 3),
+		white,
+		false
+	)
+
+	create_box(
+		Vector3(1, 0.24, 0),
+		Vector3(0.35, 0.02, 3),
+		white,
+		false
+	)
+
+	create_box(
+		Vector3(0, 0.24, 0),
+		Vector3(2, 0.02, 0.35),
+		white,
+		false
 	)
 
 func create_box(
