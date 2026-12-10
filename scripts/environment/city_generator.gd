@@ -1,5 +1,11 @@
 extends Node3D
 
+const BuildingGenerator = preload(
+	"res://scripts/environment/buildings/building_generator.gd"
+)
+
+var building_generator: RefCounted
+
 @export var city_seed: int = 2026
 @export var blocks: int = 5
 @export var block_size: float = 28.0
@@ -24,6 +30,10 @@ var building_colors: Array[Color] = [
 
 func _ready() -> void:
 	rng.seed = city_seed
+	building_generator = BuildingGenerator.new(
+		self,
+		city_seed
+	)
 	create_box(
 		Vector3(0, -0.025, 0),
 		Vector3(172, 0.06, 172),
@@ -246,57 +256,13 @@ func create_tree(origin: Vector3) -> void:
 
 
 func create_building(origin: Vector3) -> void:
-	var height := rng.randf_range(min_height, max_height)
-	var width := rng.randf_range(8.0, 11.0)
-	var depth := rng.randf_range(8.0, 11.0)
-
-	var color := building_colors[
-		rng.randi_range(0, building_colors.size() - 1)
-	]
-
-	create_box(
-		origin + Vector3(0, height / 2.0 + 0.2, 0),
-		Vector3(width, height, depth),
-		color,
-		true
+	building_generator.call(
+		"generate",
+		origin,
+		min_height,
+		max_height
 	)
 
-	# Rooftop structure.
-	create_box(
-		origin + Vector3(0, height + 0.7, 0),
-		Vector3(width * 0.35, 1.0, depth * 0.35),
-		color.darkened(0.25),
-		true
-	)
-
-	var floors := floori(height / 2.5)
-
-	for floor_index in range(floors):
-		var y := 1.5 + float(floor_index) * 2.5
-
-		for column in range(4):
-			var x := (float(column) - 1.5) * width / 4.5
-			var z := (float(column) - 1.5) * depth / 4.5
-
-			add_window(
-				origin + Vector3(x, y, depth / 2.0 + 0.02),
-				0.0
-			)
-
-			add_window(
-				origin + Vector3(x, y, -depth / 2.0 - 0.02),
-				PI
-			)
-
-			add_window(
-				origin + Vector3(width / 2.0 + 0.02, y, z),
-				PI / 2.0
-			)
-
-			add_window(
-				origin + Vector3(-width / 2.0 - 0.02, y, z),
-				-PI / 2.0
-			)
 
 func add_window(pos: Vector3, angle: float) -> void:
 	window_transforms.append(
