@@ -1,5 +1,7 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
+[ext_resource type="Script" path="res://scripts/ui/flight_hud.gd" id="6_hud"]
+[ext_resource type="Script" path="res://scripts/telemetry/flight_telemetry.gd" id="5_telemetry"]
 [ext_resource type="Script" path="res://scripts/environment/atmosphere.gd" id="4_atmosphere"]
 [ext_resource type="Script" path="res://scripts/environment/city_generator.gd" id="3_city"]
 [ext_resource type="Script" path="res://scripts/controllers/follow_camera.gd" id="2_camera"]
@@ -44,3 +46,11 @@ script = ExtResource("3_city")
 
 [node name="Atmosphere" type="WorldEnvironment" parent="."]
 script = ExtResource("4_atmosphere")
+
+[node name="Telemetry" type="Node" parent="." node_paths=PackedStringArray("drone")]
+script = ExtResource("5_telemetry")
+drone = NodePath("../Drone")
+
+[node name="HUD" type="CanvasLayer" parent="." node_paths=PackedStringArray("telemetry")]
+script = ExtResource("6_hud")
+telemetry = NodePath("../Telemetry")
