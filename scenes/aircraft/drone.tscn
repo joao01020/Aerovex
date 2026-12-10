@@ -1,0 +1,58 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/flight/drone.gd" id="1"]
+
+[sub_resource type="StandardMaterial3D" id="BodyMaterial"]
+albedo_color = Color(0.08, 0.09, 0.12, 1)
+
+[sub_resource type="BoxMesh" id="BodyMesh"]
+material = SubResource("BodyMaterial")
+size = Vector3(0.8, 0.2, 0.8)
+
+[sub_resource type="BoxShape3D" id="BodyShape"]
+size = Vector3(2, 0.3, 2)
+
+[sub_resource type="BoxMesh" id="ArmMesh"]
+material = SubResource("BodyMaterial")
+size = Vector3(2, 0.1, 0.12)
+
+[sub_resource type="CylinderMesh" id="RotorMesh"]
+top_radius = 0.35
+bottom_radius = 0.35
+height = 0.04
+
+[node name="Drone" type="RigidBody3D"]
+mass = 1.0
+linear_damp = 1.5
+angular_damp = 4.0
+script = ExtResource("1")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+mesh = SubResource("BodyMesh")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("BodyShape")
+
+[node name="Arm1" type="MeshInstance3D" parent="."]
+rotation_degrees = Vector3(0, 45, 0)
+mesh = SubResource("ArmMesh")
+
+[node name="Arm2" type="MeshInstance3D" parent="."]
+rotation_degrees = Vector3(0, -45, 0)
+mesh = SubResource("ArmMesh")
+
+[node name="Rotor1" type="MeshInstance3D" parent="."]
+position = Vector3(-0.7, 0.15, -0.7)
+mesh = SubResource("RotorMesh")
+
+[node name="Rotor2" type="MeshInstance3D" parent="."]
+position = Vector3(0.7, 0.15, -0.7)
+mesh = SubResource("RotorMesh")
+
+[node name="Rotor3" type="MeshInstance3D" parent="."]
+position = Vector3(-0.7, 0.15, 0.7)
+mesh = SubResource("RotorMesh")
+
+[node name="Rotor4" type="MeshInstance3D" parent="."]
+position = Vector3(0.7, 0.15, 0.7)
+mesh = SubResource("RotorMesh")
