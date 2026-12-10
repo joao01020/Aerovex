@@ -36,6 +36,8 @@ float noise(vec2 p) {
 	);
 }
 
+uniform float daylight : hint_range(0.0, 1.0) = 1.0;
+
 void fragment() {
 	vec3 normal = normalize(NORMAL);
 	vec3 view_direction = normalize(VIEW);
@@ -73,10 +75,11 @@ void fragment() {
 	sky = mix(
 		sky,
 		vec3(0.92, 0.95, 0.98),
-		clouds * cloud_strength
+		clouds * cloud_strength * daylight
 	);
 
-	vec3 ground = vec3(0.17, 0.21, 0.23);
+	vec3 ground = vec3(0.17, 0.21, 0.23)
+		* mix(0.12, 1.0, daylight);
 
 	vec3 reflected_color = mix(
 		ground,
@@ -96,7 +99,8 @@ void fragment() {
 	);
 
 	ALBEDO = mix(
-		glass_color.rgb * COLOR.rgb,
+		glass_color.rgb * COLOR.rgb
+			* mix(0.12, 1.0, daylight),
 		reflected_color,
 		reflection
 	);

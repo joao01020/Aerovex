@@ -1,5 +1,6 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
+[ext_resource type="Script" path="res://scripts/environment/streetlight_generator.gd" id="11_streetlights"]
 [ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
 [ext_resource type="Script" path="res://scripts/environment/terrain_generator.gd" id="9_terrain"]
 [ext_resource type="Script" path="res://scripts/effects/fpv_signal.gd" id="8_fpv_signal"]
@@ -54,3 +55,7 @@ script = ExtResource("8_fpv_signal")
 
 [node name="CommunicationTower" type="Node3D" parent="."]
 script = ExtResource("10_tower")
+
+
+[node name="Streetlights" type="Node3D" parent="."]
+script = ExtResource("11_streetlights")
