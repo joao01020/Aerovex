@@ -114,7 +114,12 @@ The project uses an experimental versioning convention:
 - Added SHA-256 verification for the Godot binary.
 - Added automated validation log artifacts.
 - Added continuous integration status badges.
-- Validated all 43 test suites in the remote Linux environment.
+- Added cross-platform continuous integration for Linux, Windows and macOS.
+- Added a portable Python test runner using the standard library.
+- Added a centralized Godot installer with platform-specific SHA-256 verification.
+- Preserved compatibility with the existing Bash test runner interface.
+- Added independent validation jobs and log artifacts for each platform.
+- Validated all three operating systems through GitHub Actions.
 
 ### Testing
 
