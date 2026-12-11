@@ -235,11 +235,40 @@ func create_interface() -> void:
         Control.SIZE_EXPAND_FILL
     )
 
-    create_button(
+    var close_button := create_button(
         top,
-        "X",
+        "×",
         close_terminal
     )
+
+    close_button.custom_minimum_size = Vector2(32, 32)
+
+    close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+    close_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+    close_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+    close_button.tooltip_text = "Fechar terminal"
+
+    close_button.add_theme_font_size_override(
+        "font_size", 24
+    )
+
+    for state in ["normal", "hover", "pressed", "disabled"]:
+        var close_style := (
+            close_button.get_theme_stylebox(state).duplicate()
+            as StyleBoxFlat
+        )
+
+        close_style.set_corner_radius_all(4)
+
+        close_style.content_margin_left = 0
+        close_style.content_margin_right = 0
+        close_style.content_margin_top = 0
+        close_style.content_margin_bottom = 0
+
+        close_button.add_theme_stylebox_override(
+            state, close_style
+        )
 
     layout.add_child(HSeparator.new())
 

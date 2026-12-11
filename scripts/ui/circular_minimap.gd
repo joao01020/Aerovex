@@ -180,3 +180,11 @@ func set_home_distance(distance: float) -> void:
     home_distance_label.text = (
         "Casa: %d m" % roundi(maxf(0.0, distance))
     )
+
+
+
+func set_surveillance(
+    cameras: Array[Dictionary],
+    altitude: float
+) -> void:
+    renderer.set_surveillance(cameras, altitude)

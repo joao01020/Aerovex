@@ -78,6 +78,9 @@ func is_completed() -> bool:
 
 
 func advance_to(step: Step) -> bool:
+    if mission_service.has_security_incident():
+        return false
+
     if step <= current_step:
         return false
 
@@ -547,8 +550,13 @@ func on_camera_changed(_fpv: bool) -> void:
 
 
 func _process(_delta: float) -> void:
+    if mission_service.has_security_incident():
+        return
+
     if is_completed():
         return
+
+    synchronize_recovery_progress()
 
     if is_delivery_step():
         update_delivery_tutorial()
@@ -953,3 +961,51 @@ func update_delivery_tutorial() -> void:
             if paid and is_application_open("Finanças"):
                 advance_to(Step.COMPLETED)
                 print("[Tutorial] First mission tutorial completed.")
+
+
+func synchronize_recovery_progress() -> void:
+    if current_step >= Step.RETURN_TO_COMPUTER:
+        return
+
+    var mission = (
+        mission_service.get_manager().get_active_mission()
+    )
+
+    if mission == null:
+        return
+
+    if mission.mission_id != NightReconnaissance.MISSION_ID:
+        return
+
+    var capture = mission.get_objective(
+        NightReconnaissance.CAPTURE_CREDENTIAL
+    )
+
+    var recovery = mission.get_objective(
+        NightReconnaissance.RECOVER_DRONE
+    )
+
+    if capture == null or recovery == null:
+        return
+
+    if not capture.is_completed():
+        return
+
+    if not recovery.is_completed():
+        return
+
+    if not hacking_service.operation.has_capture():
+        return
+
+    if not inventory.has_drone():
+        return
+
+    if inventory.stored_drone != drone:
+        return
+
+    if not drone.is_stored():
+        return
+
+    advance_to(Step.RETURN_TO_COMPUTER)
+
+    print("[Tutorial] Recovery progress synchronized.")

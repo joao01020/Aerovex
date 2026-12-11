@@ -621,11 +621,22 @@ func store_equipment() -> bool:
 	return true
 
 
+var last_launch_position: Vector3 = Vector3.ZERO
+var has_launch_position: bool = false
+
+
+func get_launch_position() -> Vector3:
+	return last_launch_position
+
+
 func deploy_equipment(pose: Transform3D) -> bool:
 	if not stored:
 		return false
 
 	global_transform = pose
+
+	last_launch_position = pose.origin
+	has_launch_position = true
 
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
@@ -693,56 +704,104 @@ func recover_upright(
 
 	var collision: CollisionShape3D = $Collision
 
-	var space := state.get_space_state()
-
-	var ray := PhysicsRayQueryParameters3D.create(
-		state.transform.origin + Vector3.UP * 0.1,
-		state.transform.origin + Vector3.DOWN * 2.0,
-		collision_mask,
-		[get_rid()]
-	)
-
-	var surface := space.intersect_ray(ray)
-
-	if surface.is_empty():
-		recovery_blocked = true
-		return false
-
-	var normal: Vector3 = surface["normal"]
-
-	if normal.dot(Vector3.UP) < 0.95:
-		recovery_blocked = true
-		return false
-
 	var box := collision.shape as BoxShape3D
 
 	if box == null:
 		recovery_blocked = true
 		return false
 
-	var surface_position: Vector3 = surface["position"]
+	var space := state.get_space_state()
+	var origin := state.transform.origin
+	var upright_basis := Basis(Vector3.UP, global_rotation.y)
 
-	var position := Vector3(
-		state.transform.origin.x,
-		surface_position.y + box.size.y * 0.5 + 0.08,
-		state.transform.origin.z
-	)
+	var offsets: Array[Vector3] = [Vector3.ZERO]
 
-	var pose := Transform3D(
-		Basis(Vector3.UP, global_rotation.y),
-		position
-	)
+	for radius in [0.25, 0.5, 0.75, 1.0]:
+		for direction in range(8):
+			var angle := float(direction) * TAU / 8.0
 
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = collision.shape
-	query.transform = pose * collision.transform
-	query.collision_mask = collision_mask
-	query.exclude = [get_rid()]
-	query.margin = 0.02
+			offsets.append(
+				Vector3(cos(angle), 0.0, sin(angle))
+				* float(radius)
+			)
 
-	if not space.intersect_shape(query, 1).is_empty():
+	var found := false
+	var position := origin
+	var pose := Transform3D(upright_basis, origin)
+
+	for offset in offsets:
+		var candidate := origin + offset
+
+		var ray := PhysicsRayQueryParameters3D.create(
+			candidate + Vector3.UP * 0.1,
+			candidate + Vector3.DOWN * 2.0,
+			collision_mask,
+			[get_rid()]
+		)
+
+		var surface := space.intersect_ray(ray)
+
+		if surface.is_empty():
+			continue
+
+		var normal: Vector3 = surface["normal"]
+
+		if normal.dot(Vector3.UP) < 0.95:
+			continue
+
+		var surface_position: Vector3 = surface["position"]
+
+		var candidate_position := Vector3(
+			candidate.x,
+			surface_position.y + box.size.y * 0.5 + 0.08,
+			candidate.z
+		)
+
+		var candidate_pose := Transform3D(
+			upright_basis,
+			candidate_position
+		)
+
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = collision.shape
+		query.transform = candidate_pose * collision.transform
+		query.collision_mask = collision_mask
+		query.exclude = [get_rid()]
+		query.margin = 0.02
+
+		var hits := space.intersect_shape(query, 1)
+
+		if not hits.is_empty():
+			if offset == Vector3.ZERO:
+				print(
+					"[Aircraft] Recovery obstacle: ",
+					hits[0].get("collider")
+				)
+
+			continue
+
+		if offset != Vector3.ZERO:
+			var movement_ray := PhysicsRayQueryParameters3D.create(
+				origin,
+				candidate,
+				collision_mask,
+				[get_rid()]
+			)
+
+			if not space.intersect_ray(movement_ray).is_empty():
+				continue
+
+		position = candidate_position
+		pose = candidate_pose
+		found = true
+
+		print("[Aircraft] Recovery offset: ", offset)
+
+		break
+
+	if not found:
 		recovery_blocked = true
-		print("[Aircraft] Recovery blocked by obstacle")
+		print("[Aircraft] No safe recovery position found")
 		return false
 
 	if aircraft_state.current == AircraftState.State.FLYING:

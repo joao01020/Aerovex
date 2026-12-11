@@ -1,4 +1,4 @@
-[gd_scene load_steps=33 format=3]
+[gd_scene load_steps=35 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/streetlight_generator.gd" id="11_streetlights"]
 [ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
@@ -48,6 +48,10 @@
 
 [ext_resource type="Script" path="res://scripts/tutorial/tutorial_service.gd" id="31_tutorial_service"]
 [ext_resource type="Script" path="res://scripts/ui/tutorial_hud.gd" id="32_tutorial_hud"]
+
+[ext_resource type="Script" path="res://scripts/environment/surveillance_generator.gd" id="33_surveillance"]
+
+[ext_resource type="Script" path="res://scripts/ui/surveillance_hud.gd" id="34_surveillance_hud"]
 
 [node name="World" type="Node3D"]
 
@@ -176,3 +180,11 @@ script = ExtResource("31_tutorial_service")
 [node name="TutorialHUD" type="CanvasLayer" parent="."]
 layer = 3
 script = ExtResource("32_tutorial_hud")
+
+
+[node name="SurveillanceGenerator" type="Node3D" parent="."]
+script = ExtResource("33_surveillance")
+
+[node name="SurveillanceHUD" type="CanvasLayer" parent="."]
+layer = 3
+script = ExtResource("34_surveillance_hud")

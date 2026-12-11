@@ -225,3 +225,69 @@ func update_mission(
         stage_label.text = "Objetivos concluídos"
 
     objective_list.add_child(stage_label)
+
+
+func update_incident(
+    stage: int,
+    instruction: String,
+    drone_mode: bool,
+    total_stages: int = 5
+) -> void:
+    var signature := "incident:%d:%s:%s:%d" % [
+        stage,
+        instruction,
+        drone_mode,
+        total_stages
+    ]
+
+    show()
+
+    if signature == last_signature:
+        return
+
+    last_signature = signature
+
+    title_label.text = "APAGANDO RASTROS"
+
+    title_label.add_theme_font_size_override(
+        "font_size", 13 if drone_mode else 14
+    )
+
+    var progress := (
+        float(stage) / float(maxi(total_stages, 1))
+    ) * 100.0
+
+    percentage_label.text = "%d%%" % roundi(progress)
+    progress_bar.value = progress
+
+    for child in objective_list.get_children():
+        objective_list.remove_child(child)
+        child.queue_free()
+
+    var instruction_label := create_label(
+        instruction,
+        13,
+        WARNING
+    )
+
+    instruction_label.autowrap_mode = (
+        TextServer.AUTOWRAP_WORD_SMART
+    )
+
+    objective_list.add_child(instruction_label)
+
+    objective_list.add_child(
+        create_label(
+            "Etapa %d de %d" % [mini(stage + 1, total_stages), total_stages],
+            11,
+            MUTED
+        )
+    )
+
+    objective_list.add_child(
+        create_label(
+            "Acesso silencioso — Suspensa",
+            11,
+            MUTED
+        )
+    )

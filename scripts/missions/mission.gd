@@ -15,7 +15,8 @@ enum State {
     READY_TO_SUBMIT,
     COMPLETED,
     DECLINED,
-    ABANDONED
+    ABANDONED,
+    SUSPENDED
 }
 
 var mission_id: String
@@ -25,6 +26,7 @@ var contractor: String
 var reward: int
 
 var state: State = State.AVAILABLE
+var _state_before_suspension: State = State.AVAILABLE
 
 var objectives: Dictionary = {}
 
@@ -283,3 +285,31 @@ func get_information() -> Dictionary:
         "objective_count": get_objective_count(),
         "objectives": objective_list
     }
+
+
+func suspend() -> bool:
+    if not is_active() and state != State.READY_TO_SUBMIT:
+        return false
+
+    _state_before_suspension = state
+
+    set_state(State.SUSPENDED)
+
+    return true
+
+
+func resume() -> bool:
+    if state != State.SUSPENDED:
+        return false
+
+    var previous_state := _state_before_suspension
+
+    _state_before_suspension = State.AVAILABLE
+
+    set_state(previous_state)
+
+    return true
+
+
+func is_suspended() -> bool:
+    return state == State.SUSPENDED

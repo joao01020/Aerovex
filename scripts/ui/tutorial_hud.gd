@@ -6,6 +6,7 @@ const DISPLAY_DURATION: float = 8.0
 const FADE_DURATION: float = 0.5
 
 var remaining_time: float = DISPLAY_DURATION
+var incident_tutorial_visible: bool = false
 
 @onready var tutorial = $"../TutorialService"
 @onready var desktop = $"../ComputerDesktop"
@@ -155,6 +156,17 @@ func refresh() -> void:
 
 
 func _process(_delta: float) -> void:
+    var mission_service = get_node_or_null("../MissionService")
+
+    if is_instance_valid(mission_service):
+        if mission_service.has_security_incident():
+            update_incident_tutorial()
+            return
+
+    if incident_tutorial_visible:
+        incident_tutorial_visible = false
+        refresh()
+
     var step: int = tutorial.get_current_step()
 
     var desktop_step: bool = (
@@ -252,3 +264,43 @@ func _process(_delta: float) -> void:
     panel.show()
 
     panel.modulate.a = 1.0
+
+
+func update_incident_tutorial() -> void:
+    var instruction: Dictionary = (
+        desktop.get_incident_tutorial_instruction()
+    )
+
+    if instruction.is_empty():
+        panel.hide()
+        return
+
+    incident_tutorial_visible = true
+
+    heading_label.text = "APAGANDO RASTROS"
+
+    title_label.text = str(
+        instruction.get("title", "")
+    )
+
+    description_label.text = str(
+        instruction.get("description", "")
+    )
+
+    var viewport_width: float = (
+        get_viewport().get_visible_rect().size.x
+    )
+
+    var tutorial_width: float = minf(
+        460.0,
+        viewport_width - 48.0
+    )
+
+    panel.offset_left = -tutorial_width / 2.0
+    panel.offset_right = tutorial_width / 2.0
+
+    panel.offset_top = 48.0
+    panel.offset_bottom = 134.0
+
+    panel.modulate.a = 1.0
+    panel.show()

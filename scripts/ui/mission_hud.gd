@@ -290,6 +290,8 @@ func _process(delta: float) -> void:
         heading
     )
 
+    update_surveillance_radar(drone_mode)
+
     var home_offset := (
         residence.global_position
         - tracked.global_position
@@ -301,6 +303,10 @@ func _process(delta: float) -> void:
             home_offset.z
         ).length()
     )
+
+    if mission_service.has_security_incident():
+        update_incident_interface(drone_mode, tracked)
+        return
 
     var manager = mission_service.get_manager()
     var mission: Mission = manager.get_active_mission()
@@ -403,3 +409,128 @@ func update_progress_layout(drone_mode: bool) -> void:
         mission_progress_panel.offset_right = 24 + panel_width
         mission_progress_panel.offset_top = 24
         mission_progress_panel.offset_bottom = 144
+
+
+
+var previous_radar_count: int = -1
+
+
+func update_surveillance_radar(drone_mode: bool) -> void:
+    var cameras: Array[Dictionary] = []
+
+    var generator = get_node_or_null(
+        "../SurveillanceGenerator"
+    )
+
+    if drone_mode and is_instance_valid(generator):
+        var service = generator.get_surveillance()
+
+        if is_instance_valid(service):
+            for camera_id in service.get_camera_ids():
+                var information: Dictionary = (
+                    service.get_camera_information(camera_id)
+                )
+
+                if not information.is_empty():
+                    cameras.append(information)
+
+    if previous_radar_count != cameras.size():
+        previous_radar_count = cameras.size()
+
+        print(
+            "[Radar] Drone mode: ", drone_mode,
+            " | Cameras: ", cameras.size()
+        )
+
+    minimap.set_surveillance(
+        cameras,
+        maxf(0.0, drone.global_position.y)
+    )
+
+
+func update_incident_interface(
+    drone_mode: bool,
+    tracked: Node3D
+) -> void:
+    var incident = mission_service.get_security_incident()
+
+    var state: int = incident.get_state()
+
+    var target: Vector3 = incident.get_launch_position()
+    var target_id: String = "incident_return"
+    var target_title: String = "Ponto de lançamento"
+    var instruction: String = ""
+    var stage: int = 0
+
+    match state:
+        incident.State.RETURN_TO_LAUNCH:
+            instruction = "Retorne ao ponto de lançamento."
+            stage = 0
+
+        incident.State.LAND_AND_DISARM:
+            instruction = "Pouse e desligue os motores."
+            stage = 1
+
+        incident.State.COLLECT_DRONE:
+            instruction = "Saia do controle remoto e recolha o drone."
+            target = drone.global_position
+            target_id = "incident_collection"
+            target_title = "Drone"
+            stage = 2
+
+        incident.State.RETURN_TO_COMPUTER:
+            instruction = "Retorne ao computador."
+            target = residence.global_position + Vector3(0, 0, 6)
+            target_id = "incident_computer"
+            target_title = "Residência"
+            stage = 3
+
+        incident.State.REMOVE_EVIDENCE:
+            instruction = "Verifique suas mensagens no computador."
+            stage = 4
+
+    mission_indicator.hide()
+
+    update_progress_layout(drone_mode)
+
+    var total_stages: int = 5
+
+    if not incident.requires_drone_recovery():
+        total_stages = 2
+        stage = 0 if state == incident.State.RETURN_TO_COMPUTER else 1
+
+    mission_progress_panel.update_incident(
+        stage,
+        instruction,
+        drone_mode,
+        total_stages
+    )
+
+    if state == incident.State.REMOVE_EVIDENCE:
+        clear_operation_waypoint()
+        update_visibility(true)
+        return
+
+    if (
+        waypoint == null
+        or waypoint.waypoint_id != target_id
+        or waypoint.position.distance_to(target) > 1.0
+    ):
+        waypoint = MissionWaypoint.new(
+            target_id,
+            target_title,
+            target,
+            MissionWaypoint.Type.RETURN_POINT
+        )
+
+        minimap.set_destination(target)
+
+    minimap.set_distance(
+        waypoint.get_horizontal_distance(
+            tracked.global_position
+        )
+    )
+
+    minimap.set_route(PackedVector2Array())
+
+    update_visibility(true)
