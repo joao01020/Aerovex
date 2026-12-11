@@ -8,6 +8,16 @@ const DesktopTheme = preload(
     "res://scripts/computer/desktop_theme.gd"
 )
 
+const LoginPage = preload(
+    "res://scripts/computer/web/login_page.gd"
+)
+
+const CCTV_DASHBOARD = preload(
+    "res://scripts/computer/web/cctv_dashboard.gd"
+)
+
+var web_runtime
+
 var network = Network.new()
 var filesystem
 
@@ -22,8 +32,9 @@ var forward_button: Button
 var status_label: Label
 
 
-func initialize(fs) -> void:
+func initialize(fs, runtime = null) -> void:
     filesystem = fs
+    web_runtime = runtime
 
     size_flags_vertical = Control.SIZE_EXPAND_FILL
     size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -188,7 +199,10 @@ func current_address() -> String:
 
 
 func navigate(address: String) -> void:
-    address = network.normalize(address)
+    if web_runtime != null and web_runtime.registry.has_server(address):
+        address = "http://" + web_runtime.registry.normalize_address(address)
+    else:
+        address = network.normalize(address)
 
     var tab: Dictionary = tabs[active_tab]
 
@@ -240,6 +254,12 @@ func render_tabs() -> void:
 
         var title: String = page.get("title", "Pagina")
 
+        if web_runtime != null:
+            var server: Dictionary = web_runtime.registry.resolve(address)
+
+            if not server.is_empty():
+                title = str(server.get("title", "Pagina"))
+
         if index == active_tab:
             title = "[" + title + "]"
 
@@ -280,6 +300,13 @@ func render_page() -> void:
     render_tabs()
 
     status_label.text = "Rede virtual conectada"
+
+    if web_runtime != null:
+        var server: Dictionary = web_runtime.registry.resolve(address)
+
+        if not server.is_empty():
+            render_virtual_server(server)
+            return
 
     if address == Network.HOME:
         render_home()
@@ -429,3 +456,81 @@ func download_file(filename: String) -> void:
         status_label.text = (
             "Download indisponivel ou arquivo existente."
         )
+
+
+func render_virtual_server(information: Dictionary) -> void:
+    var server_id := str(information["id"])
+
+    if not web_runtime.authentication.is_authenticated(server_id):
+        var login = LoginPage.new()
+
+        page_content.add_child(login)
+
+        login.initialize(
+            web_runtime.authentication,
+            information
+        )
+
+        var desktop = get_tree().get_first_node_in_group(
+            "computer_desktop"
+        )
+
+        if is_instance_valid(desktop):
+            if server_id == "cctv-server-001":
+                if desktop.is_authentication_guidance_active():
+                    login.configure_guidance()
+
+                    login.login_succeeded.connect(
+                        desktop.complete_authentication_guidance
+                    )
+
+        login.login_succeeded.connect(
+            render_page,
+            CONNECT_DEFERRED
+        )
+        return
+
+    if str(information.get("type", "")) == "surveillance":
+        var dashboard = CCTV_DASHBOARD.new()
+
+        page_content.add_child(dashboard)
+
+        dashboard.initialize(
+            information,
+            web_runtime.authentication.get_session_user(
+                server_id
+            ),
+            web_runtime.recordings,
+            filesystem
+        )
+
+        dashboard.logout_requested.connect(
+            logout_server.bind(server_id),
+            CONNECT_DEFERRED
+        )
+
+        return
+
+    page_content.add_child(
+        make_label(str(information["title"]), 28)
+    )
+
+    page_content.add_child(
+        make_label("Sessão autenticada.", 18)
+    )
+
+    page_content.add_child(
+        make_label(
+            "Usuário: " +
+            web_runtime.authentication.get_session_user(server_id)
+        )
+    )
+
+    page_content.add_child(
+        make_button("Sair", logout_server.bind(server_id))
+    )
+
+
+func logout_server(server_id: String) -> void:
+    web_runtime.authentication.logout(server_id)
+    render_page()

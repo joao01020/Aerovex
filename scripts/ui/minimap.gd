@@ -149,6 +149,7 @@ func _draw() -> void:
         return
 
     draw_city()
+    draw_surveillance()
     draw_route()
     draw_destination()
     draw_home_marker()
@@ -353,3 +354,157 @@ func draw_home_marker() -> void:
         false,
         1.2
     )
+
+
+var surveillance_cameras: Array[Dictionary] = []
+var surveillance_altitude: float = 0.0
+
+
+func set_surveillance(
+    cameras: Array[Dictionary],
+    altitude: float
+) -> void:
+    surveillance_cameras = cameras
+    surveillance_altitude = altitude
+    queue_redraw()
+
+
+func draw_surveillance() -> void:
+    for camera in surveillance_cameras:
+        var position: Vector3 = camera["position"]
+        var direction: Vector3 = camera["direction"]
+
+        var origin := world_to_screen(
+            Vector2(position.x, position.z)
+        )
+
+        var forward := Vector2(
+            direction.x,
+            direction.z
+        ).normalized()
+
+        if forward.is_zero_approx():
+            continue
+
+        var radius: float = (
+            camera["detection_range"] * get_map_scale()
+        )
+
+        var half_angle := deg_to_rad(
+            float(camera["field_of_view"]) / 2.0
+        )
+
+        var safe: bool = (
+            surveillance_altitude > camera["max_altitude"]
+            or not camera["powered"]
+        )
+
+        var color := Color("#ef4444")
+
+        if safe:
+            color = Color("#94a3b8")
+
+        var exposure: float = float(
+            camera.get("exposure_ratio", 0.0)
+        )
+
+        var cone_alpha := 0.24
+        var outline_alpha := 0.8
+
+        if exposure > 0.0:
+            var frequency := 2.0
+
+            if exposure >= 1.0:
+                frequency = 3.0
+                color = Color("#ef4444")
+            else:
+                color = Color("#fbbf24")
+
+            var time := (
+                float(Time.get_ticks_msec()) / 1000.0
+            )
+
+            var pulse := (
+                sin(time * TAU * frequency) + 1.0
+            ) * 0.5
+
+            cone_alpha = lerpf(0.10, 0.55, pulse)
+            outline_alpha = lerpf(0.35, 1.0, pulse)
+
+            draw_arc(
+                origin,
+                lerpf(9.0, 13.0, pulse),
+                0.0,
+                TAU,
+                24,
+                Color(color, outline_alpha),
+                2.0,
+                true
+            )
+
+        var polygon := PackedVector2Array()
+        polygon.append(origin)
+
+        for index in range(25):
+            var angle := lerpf(
+                -half_angle,
+                half_angle,
+                float(index) / 24.0
+            )
+
+            polygon.append(
+                origin + forward.rotated(angle) * radius
+            )
+
+        draw_colored_polygon(
+            polygon,
+            Color(color, cone_alpha)
+        )
+
+        polygon.append(origin)
+
+        draw_polyline(
+            polygon,
+            Color(color, outline_alpha),
+            1.0,
+            true
+        )
+
+        draw_camera_icon(origin, forward, Color(color, outline_alpha))
+
+
+func draw_camera_icon(
+    origin: Vector2,
+    forward: Vector2,
+    color: Color
+) -> void:
+    var angle := forward.angle()
+
+    var body := PackedVector2Array([
+        Vector2(-5, -3),
+        Vector2(2, -3),
+        Vector2(2, 3),
+        Vector2(-5, 3)
+    ])
+
+    var lens := PackedVector2Array([
+        Vector2(2, -2),
+        Vector2(6, -4),
+        Vector2(6, 4),
+        Vector2(2, 2)
+    ])
+
+    for index in range(body.size()):
+        body[index] = origin + body[index].rotated(angle)
+
+    for index in range(lens.size()):
+        lens[index] = origin + lens[index].rotated(angle)
+
+    draw_circle(
+        origin,
+        8.0,
+        Color("#14202a")
+    )
+
+    draw_colored_polygon(body, color)
+    draw_colored_polygon(lens, color)

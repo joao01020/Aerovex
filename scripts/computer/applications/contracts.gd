@@ -165,7 +165,8 @@ func matches_filter(state: int) -> bool:
             return state in [
                 Mission.State.ACCEPTED,
                 Mission.State.IN_PROGRESS,
-                Mission.State.READY_TO_SUBMIT
+                Mission.State.READY_TO_SUBMIT,
+                Mission.State.SUSPENDED
             ]
 
         2:
@@ -259,6 +260,9 @@ func get_state_label(state: int) -> String:
 
         Mission.State.ABANDONED:
             return "Abandonado"
+
+        Mission.State.SUSPENDED:
+            return "Suspenso"
 
         _:
             return "Desconhecido"
@@ -419,7 +423,10 @@ func render_actions(mission: Mission) -> void:
                 accept_contract.bind(id)
             )
 
-            accept.disabled = manager.has_active_mission()
+            accept.disabled = (
+                manager.has_active_mission()
+                or manager.has_suspended_mission()
+            )
 
             actions.add_child(accept)
 
@@ -480,6 +487,16 @@ func render_actions(mission: Mission) -> void:
                     retry_contract.bind(id)
                 )
             )
+
+        Mission.State.SUSPENDED:
+            var warning := make_label(
+                "Operação comprometida. Conclua Apagando rastros para continuar."
+            )
+
+            warning.modulate = Color("#fbbf24")
+            warning.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+            actions.add_child(warning)
 
         Mission.State.COMPLETED:
             var completed := make_label(

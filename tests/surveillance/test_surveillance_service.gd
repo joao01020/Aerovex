@@ -142,7 +142,7 @@ func run_tests() -> void:
         "Surveillance enabled"
     )
 
-    service.update_surveillance(target, 1.0)
+    service.update_surveillance(target, 0.5)
 
     check(
         is_equal_approx(
@@ -167,7 +167,7 @@ func run_tests() -> void:
 
     target.y = 6.0
 
-    service.update_surveillance(target, 1.0)
+    service.update_surveillance(target, 0.5)
 
     check(
         service.get_exposure_ratio("camera-001") == 0.0,
@@ -190,7 +190,7 @@ func run_tests() -> void:
         "Maximum exposure ratio"
     )
 
-    service.update_surveillance(target, 1.0)
+    service.update_surveillance(target, 0.5)
 
     check(
         service.is_drone_detected(),
@@ -237,7 +237,7 @@ func run_tests() -> void:
 
     first.set_power(false)
 
-    service.update_surveillance(target, 1.0)
+    service.update_surveillance(target, 0.5)
 
     check(
         service.get_exposure_ratio("camera-001") == 0.0,
@@ -251,7 +251,7 @@ func run_tests() -> void:
 
     first.set_power(true)
 
-    service.update_surveillance(target, 0.5)
+    service.update_surveillance(target, 0.25)
 
     check(
         service.get_exposure_ratio("camera-001") > 0.0,
@@ -265,7 +265,7 @@ func run_tests() -> void:
         "Unavailable target clears exposure"
     )
 
-    service.update_surveillance(target, 1.0)
+    service.update_surveillance(target, 0.5)
 
     service.set_enabled(false)
 
@@ -334,6 +334,8 @@ func run_tests() -> void:
     first.free()
     service.free()
 
+    test_multiple_targets()
+
     print("")
     print("===== SURVEILLANCE SERVICE TESTS =====")
     print("Passed: ", passed)
@@ -341,3 +343,185 @@ func run_tests() -> void:
     print("Total: ", total)
 
     quit(0 if passed == total else 1)
+
+
+func test_multiple_targets() -> void:
+    var service := SurveillanceService.new()
+    root.add_child(service)
+
+    var camera := create_camera(
+        "camera-multiple",
+        SecurityCamera.CameraType.BULLET
+    )
+
+    check(
+        service.register_camera(camera, 8.0),
+        "Register multiple target camera"
+    )
+
+    service.set_enabled(true)
+
+    var events: Array[String] = []
+
+    service.drone_detected.connect(
+        func(_camera_id: String) -> void:
+            events.append("drone")
+    )
+
+    service.player_detected.connect(
+        func(_camera_id: String) -> void:
+            events.append("player")
+    )
+
+    var target := Vector3(0, 1, -10)
+    var outside := Vector3(0, 1, 10)
+
+    check(
+        SurveillanceService.DRONE_DETECTION_TIME == 1.5,
+        "Drone detection duration"
+    )
+
+    check(
+        SurveillanceService.PLAYER_DETECTION_TIME == 3.0,
+        "Player detection duration"
+    )
+
+    service.update_targets(
+        target, true, outside, false, 1.0
+    )
+
+    check(
+        events.is_empty(),
+        "Drone not detected before threshold"
+    )
+
+    service.update_targets(
+        target, true, outside, false, 0.5
+    )
+
+    check(
+        events == ["drone"],
+        "Drone detected after 1.5 seconds"
+    )
+
+    service.reset_exposure()
+    events.clear()
+
+    check(
+        service.get_max_exposure_ratio() == 0.0,
+        "Drone exposure reset"
+    )
+
+    service.update_targets(
+        outside, false, target, true, 1.5
+    )
+
+    check(
+        events.is_empty(),
+        "Player not detected after 1.5 seconds"
+    )
+
+    check(
+        is_equal_approx(
+            service.get_max_exposure_ratio(), 0.5
+        ),
+        "Player exposure reaches 50 percent"
+    )
+
+    service.update_targets(
+        outside, false, target, true, 1.5
+    )
+
+    check(
+        events == ["player"],
+        "Player detected after 3 seconds"
+    )
+
+    service.reset_exposure()
+    events.clear()
+
+    check(
+        service.get_max_exposure_ratio() == 0.0,
+        "Player exposure reset"
+    )
+
+    service.update_targets(
+        target, true, outside, false, 1.0
+    )
+
+    service.update_targets(
+        outside, false, target, true, 1.0
+    )
+
+    check(
+        events.is_empty(),
+        "Target exposure counters remain independent"
+    )
+
+    check(
+        is_equal_approx(
+            service.get_max_exposure_ratio(),
+            1.0 / 3.0
+        ),
+        "Unavailable drone clears only drone exposure"
+    )
+
+    service.update_targets(
+        outside, false, target, true, 2.0
+    )
+
+    check(
+        events == ["player"],
+        "Player detection continues without drone"
+    )
+
+    service.reset_exposure()
+    events.clear()
+
+    service.update_targets(
+        outside, false, target, true, 2.0
+    )
+
+    service.update_targets(
+        outside, false, outside, true, 0.1
+    )
+
+    check(
+        service.get_max_exposure_ratio() == 0.0,
+        "Player escape clears exposure"
+    )
+
+    service.update_targets(
+        outside, false, target, true, 1.0
+    )
+
+    check(
+        events.is_empty(),
+        "Player exposure restarts after escape"
+    )
+
+    service.reset_exposure()
+
+    service.update_targets(
+        target, true, target, true, 1.5
+    )
+
+    check(
+        events == ["drone"],
+        "Drone detected first during simultaneous exposure"
+    )
+
+    service.reset_exposure()
+    events.clear()
+
+    service.update_targets(
+        outside, false, target, true, 3.0
+    )
+
+    check(
+        events == ["player"],
+        "New detection allowed after reset"
+    )
+
+    service.free()
+    camera.free()

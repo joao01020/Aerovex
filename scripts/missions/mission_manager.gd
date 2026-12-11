@@ -95,7 +95,7 @@ func has_active_mission() -> bool:
 
 
 func accept_mission(id: String) -> bool:
-    if has_active_mission():
+    if has_active_mission() or has_suspended_mission():
         return false
 
     var mission := get_mission(id)
@@ -182,3 +182,42 @@ func get_completed_missions() -> Array[Dictionary]:
     return get_missions_by_state(
         Mission.State.COMPLETED
     )
+
+
+func get_suspended_mission() -> Mission:
+    for mission in _missions.values():
+        if mission.is_suspended():
+            return mission
+
+    return null
+
+
+func has_suspended_mission() -> bool:
+    return get_suspended_mission() != null
+
+
+func suspend_mission(id: String) -> bool:
+    if has_suspended_mission():
+        return false
+
+    var mission := get_mission(id)
+
+    if mission == null:
+        return false
+
+    if mission != get_active_mission():
+        return false
+
+    return mission.suspend()
+
+
+func resume_mission(id: String) -> bool:
+    if has_active_mission():
+        return false
+
+    var mission := get_mission(id)
+
+    if mission == null:
+        return false
+
+    return mission.resume()

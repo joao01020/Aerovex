@@ -8,6 +8,13 @@ const ContractInbox = preload(
     "res://scripts/missions/contract_inbox.gd"
 )
 
+const MessageService = preload(
+    "res://scripts/computer/messaging/message_service.gd"
+)
+
+signal virtual_link_requested(address: String)
+
+var message_service: MessageService
 var inbox: ContractInbox
 
 var message_list: VBoxContainer
@@ -19,7 +26,14 @@ var pending_label: Label
 var selected_id: String = ""
 
 
-func initialize(contract_inbox: ContractInbox) -> void:
+var authentication_guidance_active: bool = false
+
+
+func initialize(
+    contract_inbox: ContractInbox,
+    messages: MessageService = null
+) -> void:
+    message_service = messages
     inbox = contract_inbox
 
     size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -65,7 +79,7 @@ func initialize(contract_inbox: ContractInbox) -> void:
     sidebar_layout.add_theme_constant_override("separation", 10)
     sidebar.add_child(sidebar_layout)
 
-    var sidebar_heading := make_label("PROPOSTAS", 12)
+    var sidebar_heading := make_label("MENSAGENS", 12)
     sidebar_heading.modulate = Color("#8294a6")
     sidebar_layout.add_child(sidebar_heading)
 
@@ -124,6 +138,9 @@ func initialize(contract_inbox: ContractInbox) -> void:
 
     inbox.changed.connect(refresh)
 
+    if message_service != null:
+        message_service.changed.connect(refresh)
+
     refresh()
 
 
@@ -180,30 +197,46 @@ func refresh() -> void:
         child.queue_free()
 
     var offers := inbox.get_all_offers()
+    var messages: Array[Dictionary] = []
 
-    if inbox.get_offer(selected_id).is_empty():
+    if message_service != null:
+        messages = message_service.get_all_messages()
+
+    var selected_message_exists: bool = (
+        message_service != null
+        and not message_service.get_message(selected_id).is_empty()
+    )
+
+    if (
+        not selected_message_exists
+        and inbox.get_offer(selected_id).is_empty()
+    ):
         selected_id = ""
 
         if not offers.is_empty():
             selected_id = str(offers[0]["id"])
+        elif not messages.is_empty():
+            selected_id = str(messages.back()["id"])
 
     message_buttons = ButtonGroup.new()
+
+    messages.reverse()
+
+    for message in messages:
+        create_received_message_card(message)
 
     for offer in offers:
         create_message_card(offer)
 
     var pending: int = inbox.get_pending_count()
 
-    pending_label.text = (
-        "%d pendente" % pending
-        if pending == 1
-        else "%d pendentes" % pending
-    )
+    if message_service != null:
+        pending += message_service.get_unread_count()
 
-    status_label.text = (
-        "%d mensagem" % offers.size()
-        if offers.size() == 1
-        else "%d mensagens" % offers.size()
+    pending_label.text = "%d pendente(s)" % pending
+
+    status_label.text = "%d mensagem(ns)" % (
+        offers.size() + messages.size()
     )
 
     render_message()
@@ -217,9 +250,9 @@ func create_message_card(offer: Dictionary) -> void:
 
     card.text = (
         str(offer["contractor"])
-        + "\\n"
+        + "\n"
         + str(offer["title"])
-        + "\\n"
+        + "\n"
         + get_state_label(state)
     )
 
@@ -272,6 +305,15 @@ func create_message_card(offer: Dictionary) -> void:
 
 func select_message(id: String) -> void:
     selected_id = id
+
+    if message_service != null:
+        if message_service.mark_as_read(id):
+            return
+
+    if authentication_guidance_active:
+        refresh()
+        return
+
     render_message()
 
 
@@ -279,6 +321,13 @@ func render_message() -> void:
     for child in details.get_children():
         details.remove_child(child)
         child.queue_free()
+
+    if message_service != null:
+        var message := message_service.get_message(selected_id)
+
+        if not message.is_empty():
+            render_received_message(message)
+            return
 
     var offer := inbox.get_offer(selected_id)
 
@@ -442,3 +491,268 @@ func decline_offer(id: String) -> void:
         status_label.text = (
             "Não foi possível recusar a proposta."
         )
+
+
+func create_received_message_card(message: Dictionary) -> void:
+    var id: String = str(message["id"])
+    var unread: bool = not message["read"]
+
+    var card := Button.new()
+
+    card.text = (
+        str(message["sender"])
+        + "\n"
+        + str(message["subject"])
+        + "\n"
+        + ("Nova mensagem" if unread else "Lida")
+    )
+
+    card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    card.custom_minimum_size.y = 88
+    card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    card.toggle_mode = true
+    card.button_group = message_buttons
+
+    card.add_theme_font_size_override("font_size", 13)
+
+    DesktopTheme.style_button(card)
+
+    card.add_theme_stylebox_override(
+        "normal",
+        DesktopTheme.panel_style(Color("#192432"), 8)
+    )
+
+    var selected := DesktopTheme.panel_style(
+        Color("#263b4d"), 8
+    )
+
+    selected.border_color = Color("#6288a8")
+
+    card.add_theme_stylebox_override("pressed", selected)
+    card.add_theme_stylebox_override("hover_pressed", selected)
+
+    var color := Color("#8bbdf1") if unread else Color("#cbd5e1")
+
+    card.add_theme_color_override("font_color", color)
+    card.add_theme_color_override("font_pressed_color", color)
+
+    card.button_pressed = id == selected_id
+    card.pressed.connect(select_message.bind(id))
+
+    message_list.add_child(card)
+
+    if id.begins_with("security-incident:") and (
+        unread or (
+            authentication_guidance_active
+            and id != selected_id
+        )
+    ):
+        add_guidance_pulse(card)
+
+
+func render_received_message(message: Dictionary) -> void:
+    var category := make_label("MENSAGEM RECEBIDA", 12)
+    category.modulate = Color("#8bbdf1")
+    details.add_child(category)
+
+    var title := make_label(str(message["subject"]), 23)
+    title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    details.add_child(title)
+
+    var sender := make_label(
+        "Remetente: " + str(message["sender"])
+    )
+
+    sender.modulate = Color("#8294a6")
+    details.add_child(sender)
+
+    details.add_child(HSeparator.new())
+
+    var body := make_label(str(message["body"]), 14)
+    body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    body.add_theme_constant_override("line_spacing", 5)
+
+    details.add_child(body)
+
+    var username: String = str(
+        message.get("username", "")
+    )
+
+    if not username.is_empty():
+        add_copyable_field("NOME DE USUÁRIO", username)
+
+    var address: String = str(message.get("link", ""))
+
+    if not address.is_empty():
+        details.add_child(HSeparator.new())
+
+        var heading := make_label("ENDEREÇO DO SERVIDOR", 12)
+        heading.modulate = Color("#8294a6")
+        details.add_child(heading)
+
+        var link := make_button(
+            address,
+            request_virtual_link.bind(address)
+        )
+
+        link.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+        link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+        link.custom_minimum_size.y = 38
+        link.tooltip_text = "Abrir no navegador"
+
+        link.add_theme_color_override(
+            "font_color", Color("#8bbdf1")
+        )
+
+        details.add_child(link)
+
+        if str(message["id"]).begins_with("security-incident:"):
+            add_guidance_pulse(link)
+
+
+func request_virtual_link(address: String) -> void:
+    virtual_link_requested.emit(address)
+
+
+func add_guidance_pulse(target: Control) -> void:
+    var highlight := Panel.new()
+
+    target.add_child(highlight)
+
+    highlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    highlight.set_anchors_and_offsets_preset(
+        Control.PRESET_FULL_RECT
+    )
+
+    highlight.offset_left = 1
+    highlight.offset_top = 1
+    highlight.offset_right = -1
+    highlight.offset_bottom = -1
+
+    var style := StyleBoxFlat.new()
+
+    style.bg_color = Color.TRANSPARENT
+    style.border_color = Color("#7fffd0")
+
+    style.set_border_width_all(2)
+    style.set_corner_radius_all(8)
+
+    highlight.add_theme_stylebox_override("panel", style)
+
+    var tween := highlight.create_tween()
+
+    tween.set_loops()
+    tween.set_trans(Tween.TRANS_SINE)
+    tween.set_ease(Tween.EASE_IN_OUT)
+
+    tween.tween_property(
+        highlight,
+        "modulate:a",
+        0.25,
+        0.8
+    )
+
+    tween.tween_property(
+        highlight,
+        "modulate:a",
+        1.0,
+        0.8
+    )
+
+
+func add_copyable_field(
+    heading: String,
+    value: String
+) -> void:
+    var label := make_label(heading, 12)
+    label.modulate = Color("#8294a6")
+
+    details.add_child(label)
+
+    var container := PanelContainer.new()
+
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color("#101722")
+    style.border_color = Color("#354453")
+
+    style.set_border_width_all(1)
+    style.set_corner_radius_all(6)
+
+    style.content_margin_left = 8
+    style.content_margin_right = 8
+    style.content_margin_top = 4
+    style.content_margin_bottom = 4
+
+    container.add_theme_stylebox_override(
+        "panel", style
+    )
+
+    details.add_child(container)
+
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", 8)
+
+    container.add_child(row)
+
+    var value_button := Button.new()
+
+    value_button.text = value
+    value_button.flat = true
+    value_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    value_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    value_button.custom_minimum_size.y = 34
+    value_button.mouse_default_cursor_shape = (
+        Control.CURSOR_POINTING_HAND
+    )
+
+    value_button.tooltip_text = "Clique para copiar"
+
+    value_button.add_theme_color_override(
+        "font_color", Color("#7fffd0")
+    )
+
+    row.add_child(value_button)
+
+    var copy_button := Button.new()
+
+    copy_button.text = "Copiar"
+    copy_button.custom_minimum_size = Vector2(90, 34)
+    copy_button.mouse_default_cursor_shape = (
+        Control.CURSOR_POINTING_HAND
+    )
+
+    row.add_child(copy_button)
+
+    value_button.pressed.connect(
+        copy_message_value.bind(value, copy_button)
+    )
+
+    copy_button.pressed.connect(
+        copy_message_value.bind(value, copy_button)
+    )
+
+
+func copy_message_value(
+    value: String,
+    button: Button
+) -> void:
+    DisplayServer.clipboard_set(value)
+
+    button.text = "Copiado!"
+
+    button.add_theme_color_override(
+        "font_color", Color("#79d5a4")
+    )
+
+    await get_tree().create_timer(1.5).timeout
+
+    if is_instance_valid(button):
+        button.text = "Copiar"
+        button.remove_theme_color_override("font_color")
+
+
+func configure_authentication_guidance() -> void:
+    authentication_guidance_active = true
+    refresh()

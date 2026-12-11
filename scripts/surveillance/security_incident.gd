@@ -12,6 +12,13 @@ enum State {
     RESOLVED
 }
 
+enum TargetType {
+    DRONE,
+    PLAYER
+}
+
+var _target_type: TargetType = TargetType.DRONE
+
 var _state: State = State.INACTIVE
 var _camera_id: String = ""
 var _launch_position: Vector3 = Vector3.ZERO
@@ -19,7 +26,8 @@ var _launch_position: Vector3 = Vector3.ZERO
 
 func begin(
     camera_id: String,
-    launch_position: Vector3
+    launch_position: Vector3,
+    target_type: TargetType = TargetType.DRONE
 ) -> bool:
     if is_active():
         return false
@@ -32,7 +40,12 @@ func begin(
 
     _camera_id = camera_id
     _launch_position = launch_position
-    _state = State.RETURN_TO_LAUNCH
+    _target_type = target_type
+
+    if _target_type == TargetType.PLAYER:
+        _state = State.RETURN_TO_COMPUTER
+    else:
+        _state = State.RETURN_TO_LAUNCH
 
     state_changed.emit(_state)
 
@@ -94,3 +107,11 @@ func get_camera_id() -> String:
 
 func get_launch_position() -> Vector3:
     return _launch_position
+
+
+func get_target_type() -> TargetType:
+    return _target_type
+
+
+func requires_drone_recovery() -> bool:
+    return _target_type == TargetType.DRONE

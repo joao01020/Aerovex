@@ -1,0 +1,245 @@
+extends Node3D
+
+const SecurityCamera = preload(
+    "res://scripts/environment/props/security_camera.gd"
+)
+
+const SurveillanceService = preload(
+    "res://scripts/surveillance/surveillance_service.gd"
+)
+
+const NightReconnaissance = preload(
+    "res://scripts/missions/contracts/night_reconnaissance.gd"
+)
+
+const SecurityIncident = preload(
+    "res://scripts/surveillance/security_incident.gd"
+)
+
+const CAMERA_RANGE := 18.0
+const CAMERA_FOV := 70.0
+const SCAN_SPEED := 0.25
+
+@onready var drone = $"../Drone"
+@onready var player: Node3D = $"../Player"
+@onready var tutorial = $"../TutorialService"
+@onready var mission_service = $"../MissionService"
+
+var surveillance: SurveillanceService
+var cameras: Array[SecurityCamera] = []
+
+var pole_material: StandardMaterial3D
+var operation_started: bool = false
+
+
+func _ready() -> void:
+    surveillance = SurveillanceService.new()
+    surveillance.name = "SurveillanceService"
+    add_child(surveillance)
+
+    pole_material = StandardMaterial3D.new()
+    pole_material.albedo_color = Color("#59636d")
+    pole_material.metallic = 0.3
+    pole_material.roughness = 0.8
+
+    generate_cameras()
+
+    surveillance.drone_detected.connect(
+        on_drone_detected
+    )
+
+    surveillance.player_detected.connect(
+        on_player_detected
+    )
+
+    mission_service.security_incident_resolved.connect(
+        on_security_incident_resolved
+    )
+
+    print(
+        "[Surveillance] Registered cameras: ",
+        surveillance.get_camera_count()
+    )
+
+
+func generate_cameras() -> void:
+    create_camera(
+        "camera-001",
+        Vector3(-13.5, 0.2, -24),
+        3.0, 90.0, 5.0,
+        SecurityCamera.CameraType.BULLET
+    )
+
+    create_camera(
+        "camera-002",
+        Vector3(13.5, 0.2, -24),
+        3.0, 90.0, 5.0,
+        SecurityCamera.CameraType.BULLET
+    )
+
+    create_camera(
+        "camera-003",
+        Vector3(-22.5, 0.2, -42),
+        4.0, 180.0, 8.0,
+        SecurityCamera.CameraType.DOME
+    )
+
+    create_camera(
+        "camera-004",
+        Vector3(-49.5, 0.2, -24),
+        4.0, -90.0, 8.0,
+        SecurityCamera.CameraType.BULLET
+    )
+
+    create_camera(
+        "camera-005",
+        Vector3(-49.5, 0.2, -42),
+        6.0, 0.0, 12.0,
+        SecurityCamera.CameraType.BULLET
+    )
+
+    create_camera(
+        "camera-006",
+        Vector3(-30, 0.2, -13.5),
+        6.0, 0.0, 15.0,
+        SecurityCamera.CameraType.DOME
+    )
+
+
+func create_camera(
+    camera_id: String,
+    base: Vector3,
+    height: float,
+    heading: float,
+    max_altitude: float,
+    model: SecurityCamera.CameraType
+) -> void:
+    var mount := Node3D.new()
+    mount.name = camera_id.replace("-", "_")
+    mount.position = base
+    mount.rotation_degrees.y = heading
+
+    add_child(mount)
+
+    var pole := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+
+    mesh.size = Vector3(0.16, height, 0.16)
+
+    pole.mesh = mesh
+    pole.position.y = height / 2.0
+    pole.material_override = pole_material
+
+    pole.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
+
+    mount.add_child(pole)
+
+    var camera := SecurityCamera.new()
+
+    camera.device_id = camera_id
+    camera.camera_type = model
+    camera.position = Vector3(0, height, -0.12)
+
+    camera.automatic_scan = true
+    camera.scan_angle = 45.0
+    camera.scan_speed = SCAN_SPEED
+    camera.detection_range = CAMERA_RANGE
+    camera.field_of_view = CAMERA_FOV
+
+    mount.add_child(camera)
+
+    if surveillance.register_camera(
+        camera, max_altitude
+    ):
+        cameras.append(camera)
+    else:
+        push_error(
+            "Camera registration failed: " + camera_id
+        )
+
+
+func should_enable_surveillance() -> bool:
+    return true
+
+
+func _physics_process(delta: float) -> void:
+    if not is_instance_valid(surveillance):
+        return
+
+    surveillance.set_enabled(
+        should_enable_surveillance()
+    )
+
+    var operation_active: bool = (
+        not tutorial.is_preparing_operation()
+    )
+
+    if operation_active and not operation_started:
+        surveillance.reset_exposure()
+
+    operation_started = operation_active
+
+    surveillance.update_targets(
+        drone.global_position,
+        not drone.is_stored()
+        and not drone.reset_requested
+        and drone.get_aircraft_status() != "DESTROYED",
+        player.global_position + Vector3(0, 1.0, 0),
+        true,
+        delta
+    )
+
+
+func get_surveillance() -> SurveillanceService:
+    return surveillance
+
+
+func on_drone_detected(camera_id: String) -> void:
+    print("[Surveillance] Drone detected by ", camera_id)
+
+    print("[Incident Debug] Tutorial step: ", tutorial.get_current_step())
+    print("[Incident Debug] Preparing: ", tutorial.is_preparing_operation())
+    print("[Incident Debug] Launch registered: ", drone.has_launch_position)
+    print("[Incident Debug] Launch position: ", drone.get_launch_position())
+    print("[Incident Debug] Active incident: ", mission_service.has_security_incident())
+
+    if not drone.has_launch_position:
+        print("[Incident Debug] Blocked: missing launch position")
+        return
+
+    if mission_service.has_security_incident():
+        print("[Incident Debug] Blocked: incident already active")
+        return
+
+    var started: bool = mission_service.begin_security_incident(
+        camera_id,
+        drone.get_launch_position()
+    )
+
+    print("[Incident Debug] Incident started: ", started)
+
+
+func on_security_incident_resolved() -> void:
+    surveillance.reset_exposure()
+
+    print("[Surveillance] Detection state reset.")
+
+
+func on_player_detected(camera_id: String) -> void:
+    print("[Surveillance] Player detected by ", camera_id)
+
+    if mission_service.has_security_incident():
+        return
+
+    var started: bool = mission_service.begin_security_incident(
+        camera_id,
+        player.global_position,
+        SecurityIncident.TargetType.PLAYER
+    )
+
+    if not started:
+        surveillance.reset_exposure()
+
+    print("[Incident] Player incident started: ", started)

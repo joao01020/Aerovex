@@ -64,6 +64,12 @@ var power_highlight_tween: Tween
 
 var device_manager = DeviceManager.new()
 
+const WebRuntime = preload(
+    "res://scripts/network/web/web_runtime.gd"
+)
+
+var web_runtime := WebRuntime.new()
+
 var filesystem = VirtualFilesystem.new()
 var application_host: VBoxContainer
 var active_application: Control
@@ -73,6 +79,11 @@ const TutorialHighlight = preload(
 )
 
 var dock_highlights: Dictionary = {}
+
+var brute_guidance_address: String = ""
+var authentication_guidance_active: bool = false
+var brute_launcher_highlight: Panel
+var brute_app_highlight: Panel
 
 var desktop_open: bool = false
 
@@ -97,6 +108,9 @@ var restore_rect: Rect2
 
 func _ready() -> void:
     add_to_group("computer_desktop")
+
+    if not web_runtime.initialize():
+        push_error("[Web] Runtime initialization failed.")
 
     device_manager.register_device(
         ESP32.new("drone-001", "ESP32 - Drone")
@@ -131,6 +145,7 @@ func _process(_delta: float) -> void:
         clock_label.text = atmosphere.get_world_time()
 
     update_dock_highlights()
+    update_brute_guidance()
 
 
 func create_desktop() -> void:
@@ -328,6 +343,9 @@ func create_dock() -> void:
 
     menu.pressed.connect(toggle_launcher)
 
+    brute_launcher_highlight = TutorialHighlight.new()
+    brute_launcher_highlight.attach_to(menu)
+
     layout.add_child(menu)
 
     layout.add_child(VSeparator.new())
@@ -365,8 +383,8 @@ func create_launcher() -> void:
         Control.PRESET_CENTER
     )
 
-    launcher.offset_left = -270
-    launcher.offset_right = 270
+    launcher.offset_left = -360
+    launcher.offset_right = 360
     launcher.offset_top = -210
     launcher.offset_bottom = 210
 
@@ -394,7 +412,7 @@ func create_launcher() -> void:
     layout.add_child(title)
 
     var grid := GridContainer.new()
-    grid.columns = 3
+    grid.columns = 4
 
     grid.add_theme_constant_override(
         "h_separation", 10
@@ -426,6 +444,10 @@ func create_launcher() -> void:
         )
 
         grid.add_child(button)
+
+        if app["id"] == "brute":
+            brute_app_highlight = TutorialHighlight.new()
+            brute_app_highlight.attach_to(button)
 
     launcher.hide()
 
@@ -729,6 +751,11 @@ func make_top_bar_button(
     return button
 
 
+const BruteApp = preload(
+    "res://scripts/computer/applications/brute.gd"
+)
+
+
 func load_application_content(app: String) -> void:
     if is_instance_valid(active_application):
         application_host.remove_child(active_application)
@@ -744,9 +771,20 @@ func load_application_content(app: String) -> void:
             var messages = MessagesApp.new()
 
             application_host.add_child(messages)
-            messages.initialize(mission_service.get_inbox())
+            messages.initialize(
+                mission_service.get_inbox(),
+                mission_service.get_message_service()
+            )
+
+            messages.virtual_link_requested.connect(
+                open_virtual_address,
+                CONNECT_DEFERRED
+            )
 
             active_application = messages
+
+            if authentication_guidance_active:
+                messages.configure_authentication_guidance()
 
         "Contratos":
             var contracts = ContractsApp.new()
@@ -772,11 +810,29 @@ func load_application_content(app: String) -> void:
 
             active_application = terminal
 
+        "Brute":
+            var brute = BruteApp.new()
+
+            application_host.add_child(brute)
+            brute.initialize(web_runtime)
+
+            if not brute_guidance_address.is_empty():
+                if mission_service.has_security_incident():
+                    brute.configure_guidance(
+                        brute_guidance_address
+                    )
+
+                    brute.guidance_completed.connect(
+                        complete_brute_guidance
+                    )
+
+            active_application = brute
+
         "Navegador":
             var browser = BrowserApp.new()
 
             application_host.add_child(browser)
-            browser.initialize(filesystem)
+            browser.initialize(filesystem, web_runtime)
 
             active_application = browser
 
@@ -840,6 +896,10 @@ func create_offer_popup() -> void:
         update_message_indicator
     )
 
+    mission_service.get_message_service().changed.connect(
+        update_message_indicator
+    )
+
     mission_service.get_inbox().offer_accepted.connect(
         on_tutorial_contract_accepted
     )
@@ -850,6 +910,7 @@ func create_offer_popup() -> void:
 func update_message_indicator() -> void:
     var count: int = (
         mission_service.get_inbox().get_pending_count()
+        + mission_service.get_message_service().get_unread_count()
     )
 
     messages_button.tooltip_text = (
@@ -860,6 +921,8 @@ func update_message_indicator() -> void:
         messages_button.modulate = Color("#8bbdf1")
     else:
         messages_button.modulate = Color.WHITE
+
+    update_messages_highlight()
 
 
 @onready var drone = $"../Drone"
@@ -1028,11 +1091,30 @@ func update_messages_highlight() -> void:
     if not is_instance_valid(messages_highlight):
         create_messages_highlight()
 
-    var enabled: bool = (
-        desktop_open
+    var has_unread_messages: bool = (
+        mission_service.get_message_service().get_unread_count() > 0
+    )
+
+    var tutorial_requires_messages: bool = (
+        not mission_service.has_security_incident()
         and tutorial_service.get_current_step()
             == tutorial_service.Step.CHECK_MESSAGES
     )
+
+    var enabled: bool = (
+        desktop_open
+        and (
+            has_unread_messages
+            or tutorial_requires_messages
+        )
+    )
+
+    if authentication_guidance_active:
+        if desktop_open and mission_service.has_security_incident():
+            enabled = (
+                not application_window.visible
+                or application_title.text != "Mensagens"
+            )
 
     if messages_highlight.visible == enabled:
         return
@@ -1101,3 +1183,145 @@ func update_dock_highlights() -> void:
 
         if is_instance_valid(highlight):
             highlight.set_active(app_name == target)
+
+
+func open_virtual_address(address: String) -> void:
+    if not desktop_open:
+        return
+
+    if not web_runtime.registry.has_server(address):
+        return
+
+    open_application("Navegador")
+
+    if is_instance_valid(active_application):
+        active_application.navigate(address)
+
+    if mission_service.has_security_incident():
+        var normalized: String = (
+            web_runtime.registry.normalize_address(address)
+        )
+
+        if normalized == "10.20.0.10":
+            if not web_runtime.authentication.is_authenticated(
+                "cctv-server-001"
+            ):
+                if not authentication_guidance_active:
+                    brute_guidance_address = normalized
+                update_brute_guidance()
+
+    print("[Computer] Virtual address opened: ", address)
+
+
+func update_brute_guidance() -> void:
+    var enabled: bool = (
+        desktop_open
+        and not brute_guidance_address.is_empty()
+        and mission_service.has_security_incident()
+    )
+
+    var brute_visible: bool = (
+        is_instance_valid(application_window)
+        and application_window.visible
+        and application_title.text == "Brute"
+    )
+
+    var launcher_visible: bool = (
+        is_instance_valid(launcher)
+        and launcher.visible
+    )
+
+    if is_instance_valid(brute_launcher_highlight):
+        brute_launcher_highlight.set_active(
+            enabled
+            and not launcher_visible
+            and not brute_visible
+        )
+
+    if is_instance_valid(brute_app_highlight):
+        brute_app_highlight.set_active(
+            enabled and launcher_visible
+        )
+
+
+func complete_brute_guidance() -> void:
+    authentication_guidance_active = true
+    brute_guidance_address = ""
+
+    update_messages_highlight()
+    update_brute_guidance()
+
+    print("[Tutorial] Brute guidance completed.")
+
+
+func is_authentication_guidance_active() -> bool:
+    return (
+        authentication_guidance_active
+        and mission_service.has_security_incident()
+    )
+
+
+func complete_authentication_guidance() -> void:
+    authentication_guidance_active = false
+    brute_guidance_address = ""
+
+    update_messages_highlight()
+    update_brute_guidance()
+
+    print("[Tutorial] Authentication guidance completed.")
+
+
+func get_incident_tutorial_instruction() -> Dictionary:
+    if not desktop_open:
+        return {}
+
+    if not mission_service.has_security_incident():
+        return {}
+
+    if (
+        is_instance_valid(active_application)
+        and application_window.visible
+        and application_title.text == "Brute"
+    ):
+        if active_application.is_waiting_for_password_copy():
+            return {
+                "title": "Senha encontrada",
+                "description": (
+                    "Desça até o final do aplicativo Brute "
+                    + "e copie a senha que encontramos."
+                )
+            }
+
+    if authentication_guidance_active:
+        if (
+            not application_window.visible
+            or application_title.text == "Brute"
+        ):
+            return {
+                "title": "Senha copiada",
+                "description": (
+                    "Abra novamente as mensagens clicando "
+                    + "no ícone que está pulsando no canto "
+                    + "superior direito da tela."
+                )
+            }
+
+        if application_title.text == "Mensagens":
+            return {
+                "title": "Acesse o servidor",
+                "description": (
+                    "Abra a mensagem do contratante "
+                    + "e clique no endereço do servidor."
+                )
+            }
+
+        if application_title.text == "Navegador":
+            return {
+                "title": "Autenticação",
+                "description": (
+                    "Informe o usuário recebido na mensagem "
+                    + "e cole a senha encontrada pelo Brute."
+                )
+            }
+
+    return {}
