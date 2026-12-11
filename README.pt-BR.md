@@ -1,5 +1,7 @@
 # Jogo de Tecnologia em Mundo Aberto
 
+[![Continuous Integration](https://github.com/joao01020/Aerovex/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/joao01020/Aerovex/actions/workflows/ci.yml)
+
 [English](README.md) | **Português (Brasil)**
 
 [Histórico de alterações](CHANGELOG.md)

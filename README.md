@@ -1,5 +1,7 @@
 # Open World Technology Game
 
+[![Continuous Integration](https://github.com/joao01020/Aerovex/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/joao01020/Aerovex/actions/workflows/ci.yml)
+
 **English** | [Português (Brasil)](README.pt-BR.md)
 
 [Changelog](CHANGELOG.md)

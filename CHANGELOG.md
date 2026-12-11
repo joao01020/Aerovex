@@ -104,6 +104,18 @@ The project uses an experimental versioning convention:
 - Extended mission interfaces to support security incidents.
 - Improved drone recovery and tutorial synchronization.
 
+### Infrastructure
+
+- Added continuous integration using GitHub Actions.
+- Added a reusable automated validation script.
+- Added automatic test suite discovery.
+- Added project import and headless startup validation.
+- Pinned external actions to immutable commit hashes.
+- Added SHA-256 verification for the Godot binary.
+- Added automated validation log artifacts.
+- Added continuous integration status badges.
+- Validated all 43 test suites in the remote Linux environment.
+
 ### Testing
 
 - Expanded automated coverage across gameplay systems.
