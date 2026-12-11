@@ -1,5 +1,7 @@
 # Open World Technology Game
 
+**English** | [Português (Brasil)](README.pt-BR.md)
+
 > An experimental first-person game focused on technology,
 > exploration, drones and simulated cybersecurity operations.
 
