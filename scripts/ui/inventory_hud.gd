@@ -1,8 +1,14 @@
 extends CanvasLayer
 
 var root: Control
-var drone_slot: Button
-var details: Label
+const RadialInventory = preload(
+    "res://scripts/ui/radial_inventory.gd"
+)
+
+var wheel: RadialInventory
+var animation: Tween
+
+@onready var tutorial = $"../TutorialService"
 var quick_slot: Label
 var previous_mouse_mode: int
 
@@ -33,84 +39,28 @@ func create_inventory() -> void:
     var background := ColorRect.new()
     root.add_child(background)
 
-    background.color = Color(0.02, 0.03, 0.05, 0.85)
+    background.color = Color(0.02, 0.03, 0.05, 0.32)
+    background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
     background.set_anchors_and_offsets_preset(
         Control.PRESET_FULL_RECT
     )
 
-    var panel := PanelContainer.new()
-    root.add_child(panel)
+    wheel = RadialInventory.new()
+    root.add_child(wheel)
 
-    panel.set_anchors_and_offsets_preset(
+    wheel.set_anchors_and_offsets_preset(
         Control.PRESET_CENTER
     )
 
-    panel.offset_left = -300
-    panel.offset_right = 300
-    panel.offset_top = -290
-    panel.offset_bottom = 290
+    wheel.offset_left = -180
+    wheel.offset_right = 180
+    wheel.offset_top = -180
+    wheel.offset_bottom = 180
 
-    var style := StyleBoxFlat.new()
-    style.bg_color = Color("#141a22")
-    style.border_color = Color("#394550")
-    style.set_border_width_all(1)
-    style.set_corner_radius_all(8)
-    style.content_margin_left = 24
-    style.content_margin_right = 24
-    style.content_margin_top = 20
-    style.content_margin_bottom = 20
+    wheel.pivot_offset = Vector2(180, 180)
 
-    panel.add_theme_stylebox_override("panel", style)
-
-    var layout := VBoxContainer.new()
-    panel.add_child(layout)
-
-    layout.add_theme_constant_override("separation", 12)
-
-    var heading := Label.new()
-    layout.add_child(heading)
-
-    heading.text = "INVENTORY"
-    heading.add_theme_font_size_override("font_size", 28)
-
-    var subtitle := Label.new()
-    layout.add_child(subtitle)
-    subtitle.text = "EQUIPMENT"
-
-    var grid := GridContainer.new()
-    layout.add_child(grid)
-
-    grid.columns = 4
-    grid.add_theme_constant_override("h_separation", 8)
-    grid.add_theme_constant_override("v_separation", 8)
-
-    for i in range(12):
-        var slot := Button.new()
-        grid.add_child(slot)
-
-        slot.custom_minimum_size = Vector2(128, 100)
-        slot.focus_mode = Control.FOCUS_NONE
-        slot.text = "%02d" % (i + 1)
-
-        if i == 0:
-            drone_slot = slot
-            slot.pressed.connect(on_drone_selected)
-        else:
-            slot.disabled = true
-
-    layout.add_child(HSeparator.new())
-
-    details = Label.new()
-    layout.add_child(details)
-
-    details.add_theme_font_size_override("font_size", 16)
-
-    var instructions := Label.new()
-    layout.add_child(instructions)
-
-    instructions.text = "TAB / ESC - Close inventory"
-    instructions.modulate = Color("#8c99a6")
+    wheel.drone_pressed.connect(on_drone_selected)
 
 
 func create_quick_slot() -> void:
@@ -150,8 +100,15 @@ func _input(event: InputEvent) -> void:
         return
 
     if inventory.inventory_open:
-        if event.physical_keycode == KEY_ESCAPE:
-            close_inventory()
+        match event.physical_keycode:
+            KEY_ESCAPE:
+                close_inventory()
+
+            KEY_1:
+                inventory.select_drone()
+
+            KEY_0:
+                inventory.clear_selection()
 
         get_viewport().set_input_as_handled()
         return
@@ -188,11 +145,32 @@ func open_inventory() -> void:
     root.show()
     refresh()
 
+    if animation != null and animation.is_valid():
+        animation.kill()
+
+    wheel.scale = Vector2(0.90, 0.90)
+    wheel.modulate.a = 0.0
+
+    animation = create_tween()
+    animation.set_parallel(true)
+
+    animation.tween_property(
+        wheel, "scale", Vector2.ONE, 0.15
+    )
+
+    animation.tween_property(
+        wheel, "modulate:a", 1.0, 0.15
+    )
+
 
 func close_inventory() -> void:
     inventory.inventory_open = false
 
+    if animation != null and animation.is_valid():
+        animation.kill()
+
     root.hide()
+    wheel.clear_hover()
 
     Input.mouse_mode = previous_mouse_mode
 
@@ -200,37 +178,35 @@ func close_inventory() -> void:
 
 
 func on_drone_selected() -> void:
-    inventory.toggle_drone_selection()
+    inventory.select_drone()
 
 
 func refresh() -> void:
-    drone_slot.disabled = not inventory.has_drone()
+    var integrity: float = 0.0
 
     if inventory.has_drone():
-        drone_slot.text = "01\nDRONE"
+        integrity = drone.get_integrity()
 
-        var integrity: float = drone.get_integrity()
+    wheel.update_equipment(
+        inventory.has_drone(),
+        inventory.is_drone_selected(),
+        integrity
+    )
 
-        details.text = (
-            "Quadcopter | Integrity: %.0f%%" % integrity
-        )
-
-        if inventory.is_drone_selected():
-            drone_slot.modulate = Color("#80d9ad")
-            details.text += "\nSELECTED"
-        else:
-            drone_slot.modulate = Color.WHITE
-            details.text += "\nSTORED"
-
-    else:
-        drone_slot.text = "01"
-        drone_slot.modulate = Color.WHITE
-        details.text = "No equipment stored"
-
-    quick_slot.text = "[1] DRONE  |  [0] Unequip"
+    quick_slot.text = "[1] Drone  |  [0] Desequipar"
 
 
 func _process(_delta: float) -> void:
+    var highlight: bool = (
+        inventory.inventory_open
+        and tutorial.get_current_step()
+            == tutorial.Step.SELECT_DRONE
+    )
+
+    if wheel.tutorial_highlight != highlight:
+        wheel.tutorial_highlight = highlight
+        wheel.queue_redraw()
+
     quick_slot.visible = (
         player.controls_enabled
         and not inventory.inventory_open

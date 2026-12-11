@@ -1,0 +1,405 @@
+extends CanvasLayer
+
+const CircularMinimap = preload(
+    "res://scripts/ui/circular_minimap.gd"
+)
+
+const NavigationService = preload(
+    "res://scripts/navigation/navigation_service.gd"
+)
+
+const MissionWaypoint = preload(
+    "res://scripts/navigation/mission_waypoint.gd"
+)
+
+const Mission = preload(
+    "res://scripts/missions/mission.gd"
+)
+
+const NightReconnaissance = preload(
+    "res://scripts/missions/contracts/night_reconnaissance.gd"
+)
+
+const ROUTE_UPDATE_INTERVAL: float = 0.25
+
+@onready var mission_building: Node3D = (
+    $"../City/ReconnaissanceBuilding"
+)
+
+@onready var city = $"../City"
+@onready var player: Node3D = $"../Player"
+@onready var drone: Node3D = $"../Drone"
+@onready var residence: Node3D = $"../PlayerResidence"
+@onready var controls = $"../ControlManager"
+@onready var mission_service = $"../MissionService"
+@onready var desktop = $"../ComputerDesktop"
+@onready var inventory = $"../PlayerInventory"
+@onready var tutorial = $"../TutorialService"
+
+var navigation: NavigationService
+var waypoint: MissionWaypoint
+var minimap: CircularMinimap
+
+var root: Control
+var mission_indicator: Label
+
+const MissionProgressPanel = preload(
+    "res://scripts/ui/mission_progress_panel.gd"
+)
+
+var mission_progress_panel: PanelContainer
+
+var animation: Tween
+var interface_visible: bool = false
+
+var route_elapsed: float = 0.0
+var previous_drone_mode: bool = false
+
+var current_mission_id: String = ""
+
+
+func _ready() -> void:
+    layer = 2
+
+    var city_map = city.get_map_data()
+
+    navigation = NavigationService.new(city_map)
+
+    create_interface()
+
+    mission_progress_panel = MissionProgressPanel.new()
+
+    root.add_child(mission_progress_panel)
+
+    minimap.initialize(city_map)
+
+    minimap.set_home_position(
+        residence.global_position
+    )
+    minimap.clear_destination()
+    mission_indicator.hide()
+
+    root.hide()
+
+    print("[Navigation] Mission HUD initialized")
+
+
+func create_interface() -> void:
+    root = Control.new()
+
+    add_child(root)
+
+    root.set_anchors_and_offsets_preset(
+        Control.PRESET_FULL_RECT
+    )
+
+    root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    minimap = CircularMinimap.new()
+
+    root.add_child(minimap)
+
+    minimap.set_anchors_and_offsets_preset(
+        Control.PRESET_BOTTOM_LEFT
+    )
+
+    minimap.offset_left = 24
+    minimap.offset_top = -204
+    minimap.offset_right = 204
+    minimap.offset_bottom = -24
+
+    mission_indicator = Label.new()
+
+    mission_indicator.text = "MISSÃO ATIVA"
+
+
+    mission_indicator.add_theme_font_size_override(
+        "font_size", 14
+    )
+
+    mission_indicator.add_theme_color_override(
+        "font_color", Color("#71c9ae")
+    )
+
+    mission_indicator.mouse_filter = (
+        Control.MOUSE_FILTER_IGNORE
+    )
+
+    root.add_child(mission_indicator)
+
+    mission_indicator.set_anchors_and_offsets_preset(
+        Control.PRESET_BOTTOM_LEFT
+    )
+
+    mission_indicator.offset_left = 220
+    mission_indicator.offset_top = -155
+    mission_indicator.offset_right = 540
+    mission_indicator.offset_bottom = -105
+
+
+func update_visibility(value: bool) -> void:
+    if interface_visible == value:
+        return
+
+    interface_visible = value
+
+    if animation != null and animation.is_valid():
+        animation.kill()
+
+    animation = create_tween()
+
+    if value:
+        root.modulate.a = 0.0
+        root.show()
+
+        animation.tween_property(
+            root, "modulate:a", 1.0, 0.4
+        )
+    else:
+        animation.tween_property(
+            root, "modulate:a", 0.0, 0.4
+        )
+
+        animation.tween_callback(root.hide)
+
+
+func clear_operation_waypoint() -> void:
+    waypoint = null
+    minimap.clear_destination()
+    minimap.set_route(PackedVector2Array())
+    route_elapsed = ROUTE_UPDATE_INTERVAL
+
+
+func update_preparation_waypoint() -> void:
+    if tutorial.get_current_step() != tutorial.Step.REACH_LAUNCH_AREA:
+        if waypoint != null:
+            clear_operation_waypoint()
+        return
+
+    var target_position: Vector3 = tutorial.get_launch_position()
+
+    if waypoint == null or waypoint.waypoint_id != "launch_area":
+        waypoint = MissionWaypoint.new(
+            "launch_area",
+            "Área de lançamento",
+            target_position,
+            MissionWaypoint.Type.CUSTOM,
+            2.0
+        )
+
+        minimap.set_destination(target_position)
+        route_elapsed = ROUTE_UPDATE_INTERVAL
+
+
+func update_waypoint(mission: Mission) -> void:
+    if tutorial.is_preparing_operation():
+        update_preparation_waypoint()
+        return
+
+    var monitoring = mission.get_objective(
+        NightReconnaissance.START_MONITORING
+    )
+
+    var capture = mission.get_objective(
+        NightReconnaissance.CAPTURE_CREDENTIAL
+    )
+
+    var recovery = mission.get_objective(
+        NightReconnaissance.RECOVER_DRONE
+    )
+
+    var target_id: String = "mission_target"
+    var target_title: String = "Destino"
+    var target_position: Vector3 = mission_building.global_position
+    var target_type = MissionWaypoint.Type.MISSION_TARGET
+
+    if monitoring != null and monitoring.is_completed():
+        target_id = "residence"
+        target_title = "Residência"
+        target_position = (
+            residence.global_position
+            + Vector3(0, 0, 6)
+        )
+        target_type = MissionWaypoint.Type.RETURN_POINT
+
+    if (
+        capture != null
+        and capture.is_completed()
+        and recovery != null
+        and not recovery.is_completed()
+    ):
+        target_id = "drone_recovery"
+        target_title = "Drone"
+        target_position = drone.global_position
+        target_type = MissionWaypoint.Type.MISSION_TARGET
+
+    if (
+        tutorial.get_current_step()
+            == tutorial.Step.RETURN_TO_LAUNCH_AREA
+        or tutorial.get_current_step()
+            == tutorial.Step.RECONNECT_DRONE
+        or tutorial.get_current_step()
+            == tutorial.Step.CHECK_CAPTURE
+        or tutorial.get_current_step()
+            == tutorial.Step.CLOSE_CAPTURE_TERMINAL
+        or tutorial.is_recovery_step()
+    ):
+        target_id = "launch_area"
+        target_title = "Área de lançamento"
+        target_position = tutorial.get_launch_position()
+        target_type = MissionWaypoint.Type.RETURN_POINT
+
+    if (
+        waypoint == null
+        or waypoint.waypoint_id != target_id
+        or waypoint.waypoint_type != target_type
+        or waypoint.position.distance_to(target_position) > 1.0
+    ):
+        waypoint = MissionWaypoint.new(
+            target_id,
+            target_title,
+            target_position,
+            target_type
+        )
+
+        minimap.set_destination(waypoint.position)
+
+        route_elapsed = ROUTE_UPDATE_INTERVAL
+
+
+func _process(delta: float) -> void:
+    if desktop.desktop_open or inventory.inventory_open:
+        update_visibility(false)
+        return
+
+    var drone_mode: bool = (
+        controls.current_mode == controls.ControlMode.DRONE
+    )
+
+    var tracked: Node3D = drone if drone_mode else player
+
+    var forward := -tracked.global_transform.basis.z
+
+    var heading := atan2(
+        forward.x,
+        -forward.z
+    )
+
+    minimap.set_tracking(
+        tracked.global_position,
+        heading
+    )
+
+    var home_offset := (
+        residence.global_position
+        - tracked.global_position
+    )
+
+    minimap.set_home_distance(
+        Vector2(
+            home_offset.x,
+            home_offset.z
+        ).length()
+    )
+
+    var manager = mission_service.get_manager()
+    var mission: Mission = manager.get_active_mission()
+
+    if (
+        mission == null
+        or mission.mission_id
+        != NightReconnaissance.MISSION_ID
+    ):
+        if waypoint != null:
+            waypoint = null
+            minimap.clear_destination()
+
+        mission_indicator.hide()
+        mission_progress_panel.update_mission(null, drone_mode)
+
+        current_mission_id = ""
+        route_elapsed = ROUTE_UPDATE_INTERVAL
+        previous_drone_mode = drone_mode
+
+        update_visibility(true)
+
+        return
+
+    if current_mission_id != mission.mission_id:
+        current_mission_id = mission.mission_id
+        waypoint = null
+
+    update_waypoint(mission)
+
+    mission_indicator.hide()
+
+    update_progress_layout(drone_mode)
+
+    mission_progress_panel.update_mission(
+        mission,
+        drone_mode,
+        tutorial.is_preparing_operation()
+    )
+
+    if waypoint == null:
+        previous_drone_mode = drone_mode
+        update_visibility(true)
+        return
+
+    minimap.set_distance(
+        waypoint.get_horizontal_distance(
+            tracked.global_position
+        )
+    )
+
+    route_elapsed += delta
+
+    if (
+        route_elapsed >= ROUTE_UPDATE_INTERVAL
+        or drone_mode != previous_drone_mode
+        or not interface_visible
+    ):
+        route_elapsed = 0.0
+
+        var route := navigation.calculate_world_route(
+            tracked.global_position,
+            waypoint.position,
+            drone_mode
+        )
+
+        minimap.set_route(route)
+
+    previous_drone_mode = drone_mode
+
+    update_visibility(true)
+
+
+func update_progress_layout(drone_mode: bool) -> void:
+    var viewport_width: float = (
+        get_viewport().get_visible_rect().size.x
+    )
+
+    var panel_width: float = minf(
+        350.0,
+        viewport_width - 48.0
+    )
+
+    if drone_mode:
+        mission_progress_panel.set_anchors_and_offsets_preset(
+            Control.PRESET_BOTTOM_LEFT
+        )
+
+        mission_progress_panel.offset_left = 220
+        mission_progress_panel.offset_right = 220 + panel_width
+        mission_progress_panel.offset_top = -144
+        mission_progress_panel.offset_bottom = -24
+
+    else:
+        mission_progress_panel.set_anchors_and_offsets_preset(
+            Control.PRESET_TOP_LEFT
+        )
+
+        mission_progress_panel.offset_left = 24
+        mission_progress_panel.offset_right = 24 + panel_width
+        mission_progress_panel.offset_top = 24
+        mission_progress_panel.offset_bottom = 144

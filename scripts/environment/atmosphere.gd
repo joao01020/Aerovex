@@ -2,12 +2,13 @@ extends WorldEnvironment
 
 signal daylight_changed(value: float)
 
-@export var cycle_duration: float = 1800.0
-@export var current_hour: float = 12.0
+@export var cycle_duration: float = 86400.0
+@export var current_hour: float = 23.0
 @export var time_paused: bool = false
 
 var daylight: float = 1.0
 var update_timer: float = 0.0
+var last_clock_tick: int = 0
 
 var sky_material: ShaderMaterial
 var glass_material: ShaderMaterial
@@ -77,16 +78,28 @@ func find_glass_material() -> void:
 	)
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_usec()
+
+	if last_clock_tick == 0:
+		last_clock_tick = now
+		return
+
+	var elapsed := float(
+		now - last_clock_tick
+	) / 1000000.0
+
+	last_clock_tick = now
+
 	if time_paused:
 		return
 
 	current_hour = fposmod(
-		current_hour + delta * 24.0 / cycle_duration,
+		current_hour + elapsed * 24.0 / cycle_duration,
 		24.0
 	)
 
-	update_timer += delta
+	update_timer += elapsed
 
 	if update_timer >= 0.1:
 		update_timer = 0.0
@@ -270,3 +283,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		" | Paused: ",
 		time_paused
 	)
+
+
+func get_world_time() -> String:
+	var total_seconds := int(floor(
+		fposmod(current_hour, 24.0) * 3600.0
+	))
+
+	var hours := int(total_seconds / 3600.0)
+	var minutes := int(total_seconds / 60.0) % 60
+	var seconds := total_seconds % 60
+
+	return "%02d:%02d:%02d" % [hours, minutes, seconds]

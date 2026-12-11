@@ -46,6 +46,14 @@ func activate_player() -> void:
 
 
 func activate_drone() -> void:
+    var desktop := get_tree().get_first_node_in_group(
+        "computer_desktop"
+    )
+
+    if is_instance_valid(desktop):
+        if desktop.get("desktop_open"):
+            return
+
     if $"../PlayerInventory".inventory_open:
         return
 

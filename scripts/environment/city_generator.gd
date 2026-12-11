@@ -1,8 +1,18 @@
 extends Node3D
 
+const CityMapData = preload(
+	"res://scripts/navigation/city_map_data.gd"
+)
+
 const BuildingGenerator = preload(
 	"res://scripts/environment/buildings/building_generator.gd"
 )
+
+const ReconnaissanceBuilding = preload(
+    "res://scripts/environment/buildings/reconnaissance_building.gd"
+)
+
+const RECONNAISSANCE_POSITION := Vector3(-42.5, 0, -29.5)
 
 var building_generator: RefCounted
 
@@ -47,7 +57,6 @@ func _ready() -> void:
 	generate_city()
 	create_windows_batch()
 	create_roads()
-	create_helipad()
 	create_boxes_batch()
 	create_glass_batch()
 
@@ -93,7 +102,13 @@ func create_commercial_block(origin: Vector3) -> void:
 				(float(bz) - 0.5) * 13.0
 			)
 
-			create_building(origin + offset)
+			var building_position := origin + offset
+
+			if building_position.distance_to(RECONNAISSANCE_POSITION) < 0.1:
+				create_reconnaissance_building(building_position)
+				continue
+
+			create_building(building_position)
 
 
 func create_residential_block(origin: Vector3) -> void:
@@ -105,7 +120,14 @@ func create_residential_block(origin: Vector3) -> void:
 				(float(bz) - 0.5) * 13.0
 			)
 
-			create_house(origin + offset)
+			var house_position := origin + offset
+
+			if house_position.distance_to(
+					Vector3(29.5, 0, -6.5)
+			) < 0.1:
+					continue
+
+			create_house(house_position)
 
 
 func create_house(origin: Vector3) -> void:
@@ -324,37 +346,6 @@ func create_roads() -> void:
 				false
 			)
 
-func create_helipad() -> void:
-	create_box(
-		Vector3(0, 0.21, 0),
-		Vector3(8, 0.02, 8),
-		Color("#303840"),
-		false
-	)
-
-	var white := Color("#eeeeee")
-
-	create_box(
-		Vector3(-1, 0.24, 0),
-		Vector3(0.35, 0.02, 3),
-		white,
-		false
-	)
-
-	create_box(
-		Vector3(1, 0.24, 0),
-		Vector3(0.35, 0.02, 3),
-		white,
-		false
-	)
-
-	create_box(
-		Vector3(0, 0.24, 0),
-		Vector3(2, 0.02, 0.35),
-		white,
-		false
-	)
-
 func create_box(
 	position_value: Vector3,
 	size_value: Vector3,
@@ -499,3 +490,35 @@ func create_glass_batch() -> void:
 
 	glass_transforms.clear()
 	glass_colors.clear()
+
+
+func get_map_data() -> CityMapData:
+	return CityMapData.new(
+		blocks,
+		block_size,
+		road_width
+	)
+
+
+func create_reconnaissance_building(origin: Vector3) -> void:
+	var box_count := box_transforms.size()
+	var glass_count := glass_transforms.size()
+	var child_count := get_child_count()
+
+	# Preserve the procedural generator sequence.
+	create_building(origin)
+
+	box_transforms.resize(box_count)
+	box_colors.resize(box_count)
+	glass_transforms.resize(glass_count)
+	glass_colors.resize(glass_count)
+
+	while get_child_count() > child_count:
+		var generated := get_child(child_count)
+		remove_child(generated)
+		generated.free()
+
+	var building := ReconnaissanceBuilding.new()
+	building.name = "ReconnaissanceBuilding"
+	building.position = origin + Vector3(0, 0.2, 0)
+	add_child(building)

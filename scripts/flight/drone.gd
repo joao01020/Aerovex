@@ -47,6 +47,9 @@ var desired_velocity := Vector3.ZERO
 
 var spawn_transform: Transform3D
 var reset_requested: bool = false
+var recovery_requested: bool = false
+var recovery_blocked: bool = false
+var recovery_supported: bool = false
 
 @onready var damage_system = $DamageSystem
 @onready var drone_visual = $DroneVisual
@@ -363,6 +366,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				toggle_flight_mode()
 				get_viewport().set_input_as_handled()
 
+			KEY_U:
+				if can_recover_upright():
+					recovery_requested = true
+				get_viewport().set_input_as_handled()
+
 			KEY_T:
 				reset_requested = true
 				get_viewport().set_input_as_handled()
@@ -382,6 +390,13 @@ func _integrate_forces(
 		return
 
 	update_ground_contact(state)
+	update_recovery_support(state)
+
+	if recovery_requested:
+		recovery_requested = false
+
+		if not reset_requested and recover_upright(state):
+			return
 
 	if not reset_requested:
 		detect_impacts(state)
@@ -636,3 +651,118 @@ func deploy_equipment(pose: Transform3D) -> bool:
 
 func is_stored() -> bool:
 	return stored
+
+
+func is_tipped_over() -> bool:
+	return (
+		not stored
+		and not damage_system.destroyed
+		and global_transform.basis.y.normalized().dot(Vector3.UP)
+			< 0.5
+	)
+
+
+func can_recover_upright() -> bool:
+	return (
+		is_tipped_over()
+		and not reset_requested
+		and recovery_supported
+		and linear_velocity.length() < 0.5
+		and angular_velocity.length() < 0.5
+	)
+
+
+func update_recovery_support(
+	state: PhysicsDirectBodyState3D
+) -> void:
+	recovery_supported = false
+
+	for i in range(state.get_contact_count()):
+		var normal := state.get_contact_local_normal(i)
+
+		if normal.dot(Vector3.UP) > 0.8:
+			recovery_supported = true
+			return
+
+
+func recover_upright(
+	state: PhysicsDirectBodyState3D
+) -> bool:
+	if not can_recover_upright():
+		return false
+
+	var collision: CollisionShape3D = $Collision
+
+	var space := state.get_space_state()
+
+	var ray := PhysicsRayQueryParameters3D.create(
+		state.transform.origin + Vector3.UP * 0.1,
+		state.transform.origin + Vector3.DOWN * 2.0,
+		collision_mask,
+		[get_rid()]
+	)
+
+	var surface := space.intersect_ray(ray)
+
+	if surface.is_empty():
+		recovery_blocked = true
+		return false
+
+	var normal: Vector3 = surface["normal"]
+
+	if normal.dot(Vector3.UP) < 0.95:
+		recovery_blocked = true
+		return false
+
+	var box := collision.shape as BoxShape3D
+
+	if box == null:
+		recovery_blocked = true
+		return false
+
+	var surface_position: Vector3 = surface["position"]
+
+	var position := Vector3(
+		state.transform.origin.x,
+		surface_position.y + box.size.y * 0.5 + 0.08,
+		state.transform.origin.z
+	)
+
+	var pose := Transform3D(
+		Basis(Vector3.UP, global_rotation.y),
+		position
+	)
+
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = collision.shape
+	query.transform = pose * collision.transform
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	query.margin = 0.02
+
+	if not space.intersect_shape(query, 1).is_empty():
+		recovery_blocked = true
+		print("[Aircraft] Recovery blocked by obstacle")
+		return false
+
+	if aircraft_state.current == AircraftState.State.FLYING:
+		aircraft_state.transition_to(AircraftState.State.ARMED)
+
+	if aircraft_state.current == AircraftState.State.ARMED:
+		aircraft_state.transition_to(AircraftState.State.DISARMED)
+
+	state.transform = pose
+	state.linear_velocity = Vector3.ZERO
+	state.angular_velocity = Vector3.ZERO
+
+	desired_velocity = Vector3.ZERO
+	target_altitude = position.y
+	grounded = false
+	recovery_supported = false
+	recovery_blocked = false
+
+	reset_physics_interpolation.call_deferred()
+
+	print("[Aircraft] Upright recovery completed")
+
+	return true

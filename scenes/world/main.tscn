@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=33 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/streetlight_generator.gd" id="11_streetlights"]
 [ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
@@ -22,6 +22,33 @@
 
 [ext_resource type="Script" path="res://scripts/ui/inventory_hud.gd" id="17_inventory_hud"]
 
+[ext_resource type="PackedScene" path="res://scenes/buildings/player_residence.tscn" id="18_residence"]
+
+[ext_resource type="Script" path="res://scripts/computer/desktop.gd" id="19_desktop"]
+
+[ext_resource type="Script" path="res://scripts/missions/mission_service.gd" id="20_mission_service"]
+
+
+[ext_resource type="Script" path="res://scripts/notifications/notification_service.gd" id="21_notification_service"]
+[ext_resource type="Script" path="res://scripts/notifications/notification_hud.gd" id="22_notification_hud"]
+[ext_resource type="Script" path="res://scripts/missions/contract_notification.gd" id="23_contract_notification"]
+
+[ext_resource type="Script" path="res://scripts/ui/mission_hud.gd" id="24_mission_hud"]
+
+[ext_resource type="Script" path="res://scripts/network/network_service.gd" id="25_network_service"]
+[ext_resource type="Script" path="res://scripts/ui/network_scanner_hud.gd" id="26_network_scanner"]
+
+[ext_resource type="Script" path="res://scripts/world/sleep_service.gd" id="27_sleep_service"]
+
+[ext_resource type="Script" path="res://scripts/ui/hacking_terminal_hud.gd" id="28_hacking_terminal"]
+
+[ext_resource type="Script" path="res://scripts/hacking/hacking_service.gd" id="29_hacking_service"]
+
+[ext_resource type="Script" path="res://scripts/finance/finance_service.gd" id="30_finance_service"]
+
+[ext_resource type="Script" path="res://scripts/tutorial/tutorial_service.gd" id="31_tutorial_service"]
+[ext_resource type="Script" path="res://scripts/ui/tutorial_hud.gd" id="32_tutorial_hud"]
+
 [node name="World" type="Node3D"]
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
@@ -39,7 +66,7 @@ script = ExtResource("2_camera")
 target = NodePath("../Drone")
 
 [node name="Drone" parent="." instance=ExtResource("1_drone")]
-position = Vector3(0, 0.45, 0)
+position = Vector3(29.5, 1.38, -8.2)
 
 [node name="City" type="Node3D" parent="."]
 script = ExtResource("3_city")
@@ -73,7 +100,7 @@ script = ExtResource("11_streetlights")
 
 
 [node name="Player" parent="." instance=ExtResource("12_player")]
-position = Vector3(0, 0.5, 5)
+position = Vector3(29.5, 0.35, -4)
 
 [node name="ControlManager" type="Node" parent="."]
 script = ExtResource("13_controls")
@@ -93,3 +120,59 @@ script = ExtResource("16_interaction_hud")
 [node name="InventoryHUD" type="CanvasLayer" parent="."]
 layer = 3
 script = ExtResource("17_inventory_hud")
+
+
+[node name="PlayerResidence" parent="." instance=ExtResource("18_residence")]
+position = Vector3(29.5, 0.2, -6.5)
+
+
+[node name="FinanceService" type="Node" parent="."]
+script = ExtResource("30_finance_service")
+
+[node name="MissionService" type="Node" parent="."]
+script = ExtResource("20_mission_service")
+
+[node name="ComputerDesktop" type="CanvasLayer" parent="."]
+layer = 4
+script = ExtResource("19_desktop")
+
+[node name="NotificationService" type="Node" parent="."]
+script = ExtResource("21_notification_service")
+
+[node name="NotificationHUD" type="CanvasLayer" parent="."]
+layer = 10
+script = ExtResource("22_notification_hud")
+
+[node name="ContractNotification" type="Node" parent="."]
+script = ExtResource("23_contract_notification")
+
+
+[node name="MissionHUD" type="CanvasLayer" parent="."]
+layer = 2
+script = ExtResource("24_mission_hud")
+
+[node name="NetworkService" type="Node" parent="."]
+script = ExtResource("25_network_service")
+
+[node name="NetworkScannerHUD" type="CanvasLayer" parent="."]
+layer = 2
+script = ExtResource("26_network_scanner")
+
+[node name="SleepService" type="CanvasLayer" parent="."]
+layer = 100
+script = ExtResource("27_sleep_service")
+
+[node name="HackingService" type="Node" parent="."]
+script = ExtResource("29_hacking_service")
+
+[node name="HackingTerminalHUD" type="CanvasLayer" parent="."]
+layer = 8
+script = ExtResource("28_hacking_terminal")
+
+
+[node name="TutorialService" type="Node" parent="."]
+script = ExtResource("31_tutorial_service")
+
+[node name="TutorialHUD" type="CanvasLayer" parent="."]
+layer = 3
+script = ExtResource("32_tutorial_hud")
