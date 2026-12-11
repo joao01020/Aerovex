@@ -1,0 +1,254 @@
+extends CanvasLayer
+
+const ACCENT := Color("#7fffd0")
+const MUTED := Color("#94a3b8")
+const DISPLAY_DURATION: float = 8.0
+const FADE_DURATION: float = 0.5
+
+var remaining_time: float = DISPLAY_DURATION
+
+@onready var tutorial = $"../TutorialService"
+@onready var desktop = $"../ComputerDesktop"
+@onready var inventory = $"../PlayerInventory"
+@onready var controls = $"../ControlManager"
+@onready var terminal_hud = $"../HackingTerminalHUD"
+@onready var mission_hud = $"../MissionHUD"
+
+var root: Control
+var panel: PanelContainer
+var heading_label: Label
+var title_label: Label
+var description_label: Label
+
+
+func _ready() -> void:
+    layer = 9
+
+    create_interface()
+
+    tutorial.step_changed.connect(on_step_changed)
+
+    refresh()
+
+    print("[Tutorial] Interface initialized.")
+
+
+func create_interface() -> void:
+    root = Control.new()
+    add_child(root)
+
+    root.set_anchors_and_offsets_preset(
+        Control.PRESET_FULL_RECT
+    )
+
+    root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    panel = PanelContainer.new()
+    root.add_child(panel)
+
+    panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    panel.set_anchors_and_offsets_preset(
+        Control.PRESET_CENTER_TOP
+    )
+
+    panel.offset_left = -230
+    panel.offset_right = 230
+    panel.offset_top = 24
+    panel.offset_bottom = 110
+
+    var style := StyleBoxFlat.new()
+
+    style.bg_color = Color(0.06, 0.09, 0.13, 0.94)
+    style.border_color = Color("#344c4b")
+
+    style.set_border_width_all(1)
+    style.set_corner_radius_all(8)
+
+    style.content_margin_left = 16
+    style.content_margin_right = 16
+    style.content_margin_top = 12
+    style.content_margin_bottom = 12
+
+    panel.add_theme_stylebox_override("panel", style)
+
+    var layout := VBoxContainer.new()
+    layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    layout.add_theme_constant_override("separation", 5)
+
+    panel.add_child(layout)
+
+    heading_label = make_label(
+        "PRIMEIROS PASSOS", 12, ACCENT
+    )
+
+    layout.add_child(heading_label)
+
+    title_label = make_label("", 17, Color.WHITE)
+    layout.add_child(title_label)
+
+    description_label = make_label("", 13, MUTED)
+    layout.add_child(description_label)
+
+
+func make_label(
+    text: String,
+    font_size: int,
+    color: Color
+) -> Label:
+    var label := Label.new()
+
+    label.text = text
+
+    label.autowrap_mode = (
+        TextServer.AUTOWRAP_WORD_SMART
+    )
+    label.modulate = color
+
+    label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    label.horizontal_alignment = (
+        HORIZONTAL_ALIGNMENT_CENTER
+    )
+
+    label.add_theme_font_size_override(
+        "font_size",
+        font_size
+    )
+
+    return label
+
+
+func on_step_changed(_step: int) -> void:
+    remaining_time = DISPLAY_DURATION
+    panel.modulate.a = 1.0
+    refresh()
+
+
+func refresh() -> void:
+    if tutorial.is_completed():
+        panel.hide()
+        return
+
+    var instruction: Dictionary = (
+        tutorial.get_instruction()
+    )
+
+    if tutorial.is_delivery_step():
+        heading_label.text = "ENTREGA DA OPERAÇÃO"
+    elif tutorial.is_recovery_step():
+        heading_label.text = "RECUPERAÇÃO"
+    elif tutorial.is_overnight_step():
+        heading_label.text = "MONITORAMENTO"
+    elif tutorial.is_reconnaissance_step():
+        heading_label.text = "RECONHECIMENTO"
+    elif tutorial.is_flight_step():
+        heading_label.text = "TREINAMENTO DE VOO"
+    else:
+        heading_label.text = "PRIMEIROS PASSOS"
+
+    title_label.text = instruction.get("title", "")
+    description_label.text = instruction.get(
+        "description", ""
+    )
+
+
+func _process(_delta: float) -> void:
+    var step: int = tutorial.get_current_step()
+
+    var desktop_step: bool = (
+        step == tutorial.Step.CHECK_MESSAGES
+        or step == tutorial.Step.REVIEW_CONTRACT
+        or step == tutorial.Step.EXIT_COMPUTER
+    )
+
+    var inventory_step: bool = (
+        step == tutorial.Step.SELECT_DRONE
+        or step == tutorial.Step.CLOSE_INVENTORY
+    )
+
+    var drone_mode: bool = (
+        controls.current_mode == controls.ControlMode.DRONE
+    )
+
+    var flight_step: bool = tutorial.is_flight_step()
+
+    var correct_mode: bool = (
+        drone_mode if flight_step else not drone_mode
+    )
+
+    var can_display: bool = (
+        not tutorial.is_completed()
+        and correct_mode
+        and (not desktop.desktop_open or desktop_step)
+        and (not inventory.inventory_open or inventory_step)
+    )
+
+    if tutorial.is_delivery_step():
+        can_display = (
+            not drone_mode
+            and not inventory.inventory_open
+        )
+
+    if drone_mode and tutorial.drone.is_tipped_over():
+        panel.hide()
+        return
+
+    if not can_display:
+        panel.hide()
+        return
+
+    var top_offset: float = 24.0
+
+    if terminal_hud.terminal_open:
+        top_offset = 12.0
+    elif drone_mode:
+        top_offset = 136.0
+    elif desktop.desktop_open:
+        top_offset = 48.0
+
+    var viewport_width: float = (
+        get_viewport().get_visible_rect().size.x
+    )
+
+    var tutorial_width: float = minf(
+        460.0,
+        viewport_width - 48.0
+    )
+
+    panel.offset_left = -tutorial_width / 2.0
+    panel.offset_right = tutorial_width / 2.0
+
+    if (
+        not drone_mode
+        and not desktop.desktop_open
+        and not inventory.inventory_open
+    ):
+        var mission_panel: Control = (
+            mission_hud.mission_progress_panel
+        )
+
+        if (
+            is_instance_valid(mission_panel)
+            and mission_panel.is_visible_in_tree()
+        ):
+            var mission_rect := mission_panel.get_global_rect()
+
+            var tutorial_left: float = (
+                viewport_width / 2.0
+                - tutorial_width / 2.0
+            )
+
+            if mission_rect.end.x + 16.0 > tutorial_left:
+                top_offset = maxf(
+                    top_offset,
+                    mission_rect.end.y + 16.0
+                )
+
+    panel.offset_top = top_offset
+    panel.offset_bottom = top_offset + 86.0
+
+    panel.show()
+
+    panel.modulate.a = 1.0

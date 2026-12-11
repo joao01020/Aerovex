@@ -16,6 +16,7 @@ var heading_label: Label
 var vertical_label: Label
 
 var status_label: Label
+var recovery_label: Label
 var mode_label: Label
 
 var pitch_label: Label
@@ -39,6 +40,29 @@ func _ready() -> void:
     root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
     create_header(root)
+
+    recovery_label = create_label(
+        root, "", Vector2.ZERO, 16
+    )
+
+    recovery_label.set_anchors_and_offsets_preset(
+        Control.PRESET_CENTER
+    )
+
+    recovery_label.offset_left = -230
+    recovery_label.offset_right = 230
+    recovery_label.offset_top = 40
+    recovery_label.offset_bottom = 85
+
+    recovery_label.horizontal_alignment = (
+        HORIZONTAL_ALIGNMENT_CENTER
+    )
+
+    recovery_label.add_theme_color_override(
+        "font_color", STATUS_ARMED
+    )
+
+    recovery_label.hide()
     create_speed_panel(root)
     create_altitude_panel(root)
     create_compass(root)
@@ -282,6 +306,7 @@ func _process(_delta: float) -> void:
     )
 
     update_flight_status()
+    update_recovery_hud()
     update_damage_hud()
     update_camera_hud()
 
@@ -490,3 +515,36 @@ func create_label(
     )
 
     return label
+
+
+func update_recovery_hud() -> void:
+    var aircraft = telemetry.drone
+
+    if not is_instance_valid(aircraft):
+        recovery_label.hide()
+        return
+
+    if not aircraft.is_tipped_over():
+        recovery_label.hide()
+        return
+
+    recovery_label.show()
+
+    status_label.text = "TOMBADO"
+
+    status_label.add_theme_color_override(
+        "font_color", STATUS_ARMED
+    )
+
+    if aircraft.recovery_blocked:
+        recovery_label.text = (
+            "Reposicionamento bloqueado por obstáculo."
+        )
+    elif aircraft.can_recover_upright():
+        recovery_label.text = (
+            "Drone tombado. Pressione U para reposicionar."
+        )
+    else:
+        recovery_label.text = (
+            "Drone tombado. Aguarde a estabilização."
+        )

@@ -8,6 +8,7 @@ signal daylight_changed(value: float)
 
 var daylight: float = 1.0
 var update_timer: float = 0.0
+var last_clock_tick: int = 0
 
 var sky_material: ShaderMaterial
 var glass_material: ShaderMaterial
@@ -77,16 +78,28 @@ func find_glass_material() -> void:
 	)
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_usec()
+
+	if last_clock_tick == 0:
+		last_clock_tick = now
+		return
+
+	var elapsed := float(
+		now - last_clock_tick
+	) / 1000000.0
+
+	last_clock_tick = now
+
 	if time_paused:
 		return
 
 	current_hour = fposmod(
-		current_hour + delta * 24.0 / cycle_duration,
+		current_hour + elapsed * 24.0 / cycle_duration,
 		24.0
 	)
 
-	update_timer += delta
+	update_timer += elapsed
 
 	if update_timer >= 0.1:
 		update_timer = 0.0

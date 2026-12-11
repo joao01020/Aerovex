@@ -185,10 +185,18 @@ func create_bed() -> void:
         origin + Vector3(0, 0.25, 0),
         Vector3(1.5, 0.3, 2.3), WOOD)
 
-    box("Mattress",
+    var mattress := box("Mattress",
         origin + Vector3(0, 0.49, 0),
         Vector3(1.4, 0.2, 2.2),
         Color("#c8cbd0"))
+
+    var bed_body := mattress.get_child(0) as StaticBody3D
+
+    bed_body.name = "InteractiveBed"
+
+    bed_body.set_script(
+        preload("res://scripts/interaction/interactive_bed.gd")
+    )
 
     box("Blanket",
         origin + Vector3(0, 0.61, 0.3),

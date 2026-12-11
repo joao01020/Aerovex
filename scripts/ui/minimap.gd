@@ -4,6 +4,12 @@ const CityMapData = preload(
     "res://scripts/navigation/city_map_data.gd"
 )
 
+const MapMarker = preload(
+    "res://scripts/navigation/map_marker.gd"
+)
+
+var home_marker: MapMarker
+
 const BACKGROUND_COLOR := Color("#14202a")
 const BLOCK_COLOR := Color("#2b3b46")
 const ROAD_COLOR := Color("#53636e")
@@ -145,6 +151,7 @@ func _draw() -> void:
     draw_city()
     draw_route()
     draw_destination()
+    draw_home_marker()
     draw_player()
     draw_border()
 
@@ -258,4 +265,91 @@ func draw_border() -> void:
         BORDER_COLOR,
         1.5,
         true
+    )
+
+
+func set_home_position(world_position: Vector3) -> void:
+    if not world_position.is_finite():
+        return
+
+    home_marker = MapMarker.new(
+        "player_residence",
+        "Casa",
+        world_position,
+        MapMarker.Type.RESIDENCE,
+        Color("#7fffd0"),
+        true
+    )
+
+    queue_redraw()
+
+
+func draw_home_marker() -> void:
+    if home_marker == null:
+        return
+
+    var center := Vector2.ONE * MAP_RADIUS
+
+    var marker := world_to_screen(
+        Vector2(
+            home_marker.position.x,
+            home_marker.position.z
+        )
+    )
+
+    var offset := marker - center
+    var outside := offset.length() > MAP_RADIUS - 16.0
+
+    if outside:
+        marker = center + offset.normalized() * (
+            MAP_RADIUS - 16.0
+        )
+
+    var color := home_marker.color
+
+    draw_circle(
+        marker,
+        11.0,
+        Color("#102820"),
+        true,
+        -1.0,
+        true
+    )
+
+    draw_arc(
+        marker,
+        11.0,
+        0.0,
+        TAU,
+        32,
+        color,
+        1.2,
+        true
+    )
+
+    var roof := PackedVector2Array([
+        marker + Vector2(-7, -1),
+        marker + Vector2(0, -7),
+        marker + Vector2(7, -1)
+    ])
+
+    draw_polyline(roof, color, 1.8, true)
+
+    var walls := PackedVector2Array([
+        marker + Vector2(-5, -2),
+        marker + Vector2(-5, 6),
+        marker + Vector2(5, 6),
+        marker + Vector2(5, -2)
+    ])
+
+    draw_polyline(walls, color, 1.5, true)
+
+    draw_rect(
+        Rect2(
+            marker + Vector2(-2, 1),
+            Vector2(4, 5)
+        ),
+        color,
+        false,
+        1.2
     )

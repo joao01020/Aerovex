@@ -1,0 +1,955 @@
+extends Node
+
+signal step_changed(step: int)
+
+enum Step {
+    ACCESS_COMPUTER,
+    CHECK_MESSAGES,
+    REVIEW_CONTRACT,
+    EXIT_COMPUTER,
+    COLLECT_DRONE,
+    REACH_LAUNCH_AREA,
+    OPEN_INVENTORY,
+    SELECT_DRONE,
+    CLOSE_INVENTORY,
+    DEPLOY_DRONE,
+    CONTROL_DRONE,
+    ARM_MOTORS,
+    TAKEOFF,
+    MOVE_DRONE,
+    ROTATE_DRONE,
+    CONTROL_ALTITUDE,
+    SWITCH_CAMERA,
+    NAVIGATE,
+    POSITION_ABOVE_ROOF,
+    LAND_ON_ROOF,
+    DISARM_MOTORS,
+    SCAN_NETWORKS,
+    OPEN_TERMINAL,
+    LAUNCH_PROGRAM,
+    START_MONITORING,
+    EXIT_DRONE,
+    SLEEP_AT_HOME,
+    RETURN_TO_LAUNCH_AREA,
+    RECONNECT_DRONE,
+    CHECK_CAPTURE,
+    CLOSE_CAPTURE_TERMINAL,
+    RECOVERY_ARM_MOTORS,
+    RECOVERY_TAKEOFF,
+    RECOVERY_NAVIGATE,
+    RECOVERY_LAND,
+    RECOVERY_DISARM,
+    RECOVERY_EXIT_DRONE,
+    RECOVERY_COLLECT_DRONE,
+    RETURN_TO_COMPUTER,
+    OPEN_DEVICES,
+    CONNECT_DRONE,
+    TRANSFER_CAPTURE,
+    OPEN_CONTRACTS,
+    SUBMIT_CONTRACT,
+    CHECK_PAYMENT,
+    COMPLETED
+}
+
+const LAUNCH_OFFSET := Vector3(7.5, 0, 0)
+const LAUNCH_RADIUS: float = 2.0
+
+const TAKEOFF_HEIGHT: float = 1.0
+const MOVEMENT_DISTANCE: float = 2.0
+const ROTATION_ANGLE: float = 30.0
+const ALTITUDE_DISTANCE: float = 1.0
+
+var reference_position: Vector3 = Vector3.ZERO
+var reference_heading: float = 0.0
+var altitude_climbed: bool = false
+var peak_altitude: float = 0.0
+
+var current_step: Step = Step.ACCESS_COMPUTER
+var offer_visible: bool = false
+var messages_opened: bool = false
+
+
+func get_current_step() -> Step:
+    return current_step
+
+
+func is_completed() -> bool:
+    return current_step == Step.COMPLETED
+
+
+func advance_to(step: Step) -> bool:
+    if step <= current_step:
+        return false
+
+    current_step = step
+    step_changed.emit(current_step)
+
+    return true
+
+
+func on_computer_opened() -> void:
+    if current_step == Step.ACCESS_COMPUTER:
+        advance_to(Step.CHECK_MESSAGES)
+
+
+func on_messages_opened() -> void:
+    messages_opened = true
+
+    if current_step == Step.CHECK_MESSAGES:
+        advance_to(Step.REVIEW_CONTRACT)
+    elif current_step == Step.REVIEW_CONTRACT:
+        step_changed.emit(current_step)
+
+
+func on_offer_visibility_changed(visible: bool) -> void:
+    offer_visible = visible
+
+    if current_step == Step.CHECK_MESSAGES and visible:
+        advance_to(Step.REVIEW_CONTRACT)
+    elif current_step == Step.REVIEW_CONTRACT:
+        step_changed.emit(current_step)
+
+
+func on_contract_accepted() -> void:
+    if current_step < Step.EXIT_COMPUTER:
+        advance_to(Step.EXIT_COMPUTER)
+
+
+func on_computer_closed() -> void:
+    if current_step == Step.EXIT_COMPUTER:
+        advance_to(Step.COLLECT_DRONE)
+
+
+func on_drone_collected() -> void:
+    if current_step == Step.COLLECT_DRONE:
+        advance_to(Step.REACH_LAUNCH_AREA)
+
+
+func get_launch_position() -> Vector3:
+    return residence.to_global(LAUNCH_OFFSET)
+
+
+func has_reached_launch_area() -> bool:
+    var offset := player.global_position - get_launch_position()
+    return (
+        Vector2(offset.x, offset.z).length() <= LAUNCH_RADIUS
+        and absf(offset.y) <= 2.0
+    )
+
+
+func is_preparing_operation() -> bool:
+    return current_step < Step.NAVIGATE
+
+
+func on_inventory_opened() -> void:
+    if current_step == Step.OPEN_INVENTORY:
+        advance_to(Step.SELECT_DRONE)
+
+
+func on_drone_selected() -> void:
+    if (
+        current_step == Step.OPEN_INVENTORY
+        or current_step == Step.SELECT_DRONE
+    ):
+        if inventory.inventory_open:
+            advance_to(Step.CLOSE_INVENTORY)
+        else:
+            advance_to(Step.DEPLOY_DRONE)
+
+
+func on_drone_deployed() -> void:
+    if current_step == Step.DEPLOY_DRONE:
+        advance_to(Step.CONTROL_DRONE)
+
+
+func on_drone_controlled() -> void:
+    if current_step == Step.CONTROL_DRONE:
+        advance_to(Step.ARM_MOTORS)
+
+
+func is_flight_step() -> bool:
+    return (
+        (
+            current_step >= Step.ARM_MOTORS
+            and current_step <= Step.EXIT_DRONE
+        )
+        or current_step == Step.CHECK_CAPTURE
+        or current_step == Step.CLOSE_CAPTURE_TERMINAL
+        or (
+            current_step >= Step.RECOVERY_ARM_MOTORS
+            and current_step <= Step.RECOVERY_EXIT_DRONE
+        )
+    )
+
+
+func on_navigation_instruction_finished() -> void:
+    pass
+
+
+func is_reconnaissance_step() -> bool:
+    return (
+        current_step >= Step.NAVIGATE
+        and current_step <= Step.START_MONITORING
+    )
+
+
+func is_overnight_step() -> bool:
+    return (
+        current_step >= Step.EXIT_DRONE
+        and current_step <= Step.CLOSE_CAPTURE_TERMINAL
+    )
+
+
+func is_recovery_step() -> bool:
+    return (
+        current_step >= Step.RECOVERY_ARM_MOTORS
+        and current_step <= Step.RECOVERY_COLLECT_DRONE
+    )
+
+
+func is_drone_near_launch_area() -> bool:
+    var offset: Vector3 = (
+        drone.global_position - get_launch_position()
+    )
+
+    return Vector2(offset.x, offset.z).length() <= 3.0
+
+
+func is_delivery_step() -> bool:
+    return (
+        current_step >= Step.RETURN_TO_COMPUTER
+        and current_step <= Step.CHECK_PAYMENT
+    )
+
+
+func is_application_open(title: String) -> bool:
+    return (
+        desktop.desktop_open
+        and desktop.application_window.visible
+        and desktop.application_title.text == title
+    )
+
+
+func get_instruction() -> Dictionary:
+    match current_step:
+        Step.ACCESS_COMPUTER:
+            return {
+                "title": "Acesse o computador da sua residência.",
+                "description": "Aproxime-se do computador e pressione E."
+            }
+
+        Step.CHECK_MESSAGES:
+            return {
+                "title": "Verifique suas mensagens.",
+                "description": "Clique no ícone de mensagens na barra superior."
+            }
+
+        Step.REVIEW_CONTRACT:
+            if offer_visible:
+                return {
+                    "title": "Aceite seu primeiro contrato.",
+                    "description": "Clique em Aceitar para iniciar sua primeira missão."
+                }
+
+            if messages_opened:
+                return {
+                    "title": "Analise a proposta de trabalho.",
+                    "description": "Aceite o contrato para iniciar sua primeira missão."
+                }
+
+            return {
+                "title": "Consulte suas propostas.",
+                "description": "Abra Mensagens para acessar o contrato."
+            }
+
+        Step.EXIT_COMPUTER:
+            return {
+                "title": "Saia do computador.",
+                "description": "Clique no botão destacado no canto superior direito."
+            }
+
+        Step.COLLECT_DRONE:
+            return {
+                "title": "Recolha seu drone.",
+                "description": "Aproxime-se do equipamento e pressione E."
+            }
+
+        Step.REACH_LAUNCH_AREA:
+            return {
+                "title": "Vá até a lateral da sua residência.",
+                "description": "Siga o marcador no minimapa."
+            }
+
+        Step.OPEN_INVENTORY:
+            return {
+                "title": "Abra seu inventário.",
+                "description": "Pressione TAB para acessar seus equipamentos."
+            }
+
+        Step.SELECT_DRONE:
+            return {
+                "title": "Selecione o drone.",
+                "description": "Clique no drone ou pressione 1."
+            }
+
+        Step.CLOSE_INVENTORY:
+            return {
+                "title": "Feche o inventário.",
+                "description": "Pressione TAB ou ESC para continuar."
+            }
+
+        Step.DEPLOY_DRONE:
+            return {
+                "title": "Posicione o drone.",
+                "description": "Olhe para uma superfície plana e pressione E."
+            }
+
+        Step.CONTROL_DRONE:
+            return {
+                "title": "Assuma o controle do drone.",
+                "description": "Pressione V para acessar a câmera do drone."
+            }
+
+        Step.ARM_MOTORS:
+            return {
+                "title": "Arme os motores.",
+                "description": "Pressione F para preparar o drone."
+            }
+
+        Step.TAKEOFF:
+            return {
+                "title": "Decole.",
+                "description": "Mantenha Espaço pressionado para subir."
+            }
+
+        Step.MOVE_DRONE:
+            return {
+                "title": "Movimente o drone.",
+                "description": "Utilize W, A, S e D para se deslocar."
+            }
+
+        Step.ROTATE_DRONE:
+            return {
+                "title": "Controle a direção.",
+                "description": "Utilize Q e E para girar o drone."
+            }
+
+        Step.CONTROL_ALTITUDE:
+            return {
+                "title": "Controle a altitude.",
+                "description": "Espaço para subir e Shift para descer."
+            }
+
+        Step.SWITCH_CAMERA:
+            return {
+                "title": "Alterne a câmera do drone.",
+                "description": "Pressione C para mudar a perspectiva."
+            }
+
+        Step.NAVIGATE:
+            return {
+                "title": "Conduza o drone até o edifício.",
+                "description": "O destino da operação foi marcado no minimapa."
+            }
+
+        Step.POSITION_ABOVE_ROOF:
+            return {
+                "title": "Posicione o drone.",
+                "description": "Sobrevoe uma área livre do telhado."
+            }
+
+        Step.LAND_ON_ROOF:
+            return {
+                "title": "Realize o pouso.",
+                "description": "Mantenha Shift pressionado para descer."
+            }
+
+        Step.DISARM_MOTORS:
+            return {
+                "title": "Desarme os motores.",
+                "description": "Após pousar, pressione F."
+            }
+
+        Step.SCAN_NETWORKS:
+            return {
+                "title": "Escaneie as redes.",
+                "description": "Pressione H para localizar as redes."
+            }
+
+        Step.OPEN_TERMINAL:
+            return {
+                "title": "Acesse o terminal remoto.",
+                "description": "Pressione J para abrir o terminal."
+            }
+
+        Step.LAUNCH_PROGRAM:
+            return {
+                "title": "Execute o JohnHacked.",
+                "description": "Execute o programa e leia a documentação."
+            }
+
+        Step.START_MONITORING:
+            return {
+                "title": "Inicie o monitoramento.",
+                "description": "Selecione CORP-NET-01 e inicie a operação."
+            }
+
+        Step.EXIT_DRONE:
+            return {
+                "title": "Deixe o drone monitorando.",
+                "description": "Feche o terminal com J e pressione V."
+            }
+
+        Step.SLEEP_AT_HOME:
+            return {
+                "title": "Descanse até a próxima noite.",
+                "description": "Vá até sua cama e pressione E para dormir."
+            }
+
+        Step.RETURN_TO_LAUNCH_AREA:
+            return {
+                "title": "Retorne à área de lançamento.",
+                "description": "Vá até a lateral da sua residência."
+            }
+
+        Step.RECONNECT_DRONE:
+            return {
+                "title": "Reconecte-se ao drone.",
+                "description": "Pressione V para assumir o controle."
+            }
+
+        Step.CHECK_CAPTURE:
+            return {
+                "title": "Verifique o resultado da captura.",
+                "description": "Pressione J e acesse o JohnHacked."
+            }
+
+        Step.CLOSE_CAPTURE_TERMINAL:
+            return {
+                "title": "Acesso capturado com sucesso.",
+                "description": "Pressione J para fechar o terminal."
+            }
+
+        Step.RECOVERY_ARM_MOTORS:
+            return {
+                "title": "Arme os motores novamente.",
+                "description": "Pressione F para preparar o drone."
+            }
+
+        Step.RECOVERY_TAKEOFF:
+            return {
+                "title": "Decole do telhado.",
+                "description": "Mantenha Espaço pressionado para subir."
+            }
+
+        Step.RECOVERY_NAVIGATE:
+            return {
+                "title": "Retorne à área de lançamento.",
+                "description": "Siga o marcador no minimapa."
+            }
+
+        Step.RECOVERY_LAND:
+            return {
+                "title": "Pouse próximo à sua residência.",
+                "description": "Mantenha Shift pressionado para descer."
+            }
+
+        Step.RECOVERY_DISARM:
+            return {
+                "title": "Desarme os motores.",
+                "description": "Pressione F após o pouso."
+            }
+
+        Step.RECOVERY_EXIT_DRONE:
+            return {
+                "title": "Retorne ao personagem.",
+                "description": "Pressione V para sair do controle do drone."
+            }
+
+        Step.RECOVERY_COLLECT_DRONE:
+            return {
+                "title": "Recolha seu equipamento.",
+                "description": "Olhe para o drone e pressione E."
+            }
+
+        Step.RETURN_TO_COMPUTER:
+            return {
+                "title": "Retorne ao computador.",
+                "description": "Entre em casa e pressione E junto ao computador."
+            }
+
+        Step.OPEN_DEVICES:
+            return {
+                "title": "Abra o aplicativo Dispositivos.",
+                "description": "Acesse o menu de aplicativos do computador."
+            }
+
+        Step.CONNECT_DRONE:
+            return {
+                "title": "Conecte seu drone.",
+                "description": "Selecione ESP32 - Drone e conecte-o via USB."
+            }
+
+        Step.TRANSFER_CAPTURE:
+            return {
+                "title": "Transfira o arquivo capturado.",
+                "description": "Utilize a opção de transferência do drone."
+            }
+
+        Step.OPEN_CONTRACTS:
+            return {
+                "title": "Abra o aplicativo Contratos.",
+                "description": "Localize o contrato Acesso silencioso."
+            }
+
+        Step.SUBMIT_CONTRACT:
+            return {
+                "title": "Entregue o resultado da operação.",
+                "description": "Envie o arquivo capturado ao contratante."
+            }
+
+        Step.CHECK_PAYMENT:
+            return {
+                "title": "Pagamento recebido!",
+                "description": "Abra Finanças para consultar seu saldo."
+            }
+
+    return {}
+
+
+@onready var player: Node3D = $"../Player"
+@onready var residence: Node3D = $"../PlayerResidence"
+@onready var inventory = $"../PlayerInventory"
+@onready var controls = $"../ControlManager"
+@onready var desktop = $"../ComputerDesktop"
+@onready var drone = $"../Drone"
+
+
+@onready var camera_manager = $"../CameraManager"
+@onready var sleep_service = $"../SleepService"
+
+var monitoring_night: int = 0
+
+
+func _ready() -> void:
+    add_to_group("tutorial_service")
+    camera_manager.camera_changed.connect(on_camera_changed)
+
+
+func on_camera_changed(_fpv: bool) -> void:
+    if current_step != Step.SWITCH_CAMERA:
+        return
+
+    if controls.current_mode != controls.ControlMode.DRONE:
+        return
+
+    advance_to(Step.NAVIGATE)
+
+
+func _process(_delta: float) -> void:
+    if is_completed():
+        return
+
+    if is_delivery_step():
+        update_delivery_tutorial()
+        return
+
+    if desktop.desktop_open:
+        return
+
+    match current_step:
+        Step.COLLECT_DRONE:
+            if inventory.has_drone():
+                on_drone_collected()
+
+        Step.REACH_LAUNCH_AREA:
+            if has_reached_launch_area():
+                advance_to(Step.OPEN_INVENTORY)
+
+        Step.OPEN_INVENTORY:
+            if inventory.is_drone_selected():
+                on_drone_selected()
+            elif inventory.inventory_open:
+                on_inventory_opened()
+
+        Step.SELECT_DRONE:
+            if inventory.is_drone_selected():
+                on_drone_selected()
+
+        Step.CLOSE_INVENTORY:
+            if not inventory.inventory_open:
+                if inventory.is_drone_selected():
+                    advance_to(Step.DEPLOY_DRONE)
+                else:
+                    current_step = Step.OPEN_INVENTORY
+                    step_changed.emit(current_step)
+
+        Step.DEPLOY_DRONE:
+            if not inventory.has_drone() and not drone.is_stored():
+                on_drone_deployed()
+
+        Step.CONTROL_DRONE:
+            if controls.current_mode == controls.ControlMode.DRONE:
+                on_drone_controlled()
+
+    if is_recovery_step():
+        update_recovery_tutorial()
+    elif is_overnight_step():
+        update_overnight_tutorial()
+    elif is_reconnaissance_step():
+        update_reconnaissance()
+    elif is_flight_step():
+        update_flight_training()
+
+
+func update_flight_training() -> void:
+    if controls.current_mode != controls.ControlMode.DRONE:
+        return
+
+    if drone.is_stored() or not drone.controls_enabled:
+        return
+
+    var status: String = drone.get_aircraft_status()
+    var position: Vector3 = drone.global_position
+
+    if status == "DESTROYED" or drone.reset_requested:
+        return
+
+    match current_step:
+        Step.ARM_MOTORS:
+            if status == "ARMED" or status == "FLYING":
+                reference_position = position
+                advance_to(Step.TAKEOFF)
+
+        Step.TAKEOFF:
+            if (
+                drone.is_flying()
+                and position.y - reference_position.y >= TAKEOFF_HEIGHT
+            ):
+                reference_position = position
+                advance_to(Step.MOVE_DRONE)
+
+        Step.MOVE_DRONE:
+            if not drone.is_flying():
+                return
+
+            var offset: Vector3 = position - reference_position
+            offset.y = 0.0
+
+            if offset.length() >= MOVEMENT_DISTANCE:
+                reference_heading = drone.global_rotation.y
+                advance_to(Step.ROTATE_DRONE)
+
+        Step.ROTATE_DRONE:
+            if not drone.is_flying():
+                return
+
+            var rotation_delta: float = absf(
+                angle_difference(
+                    reference_heading,
+                    drone.global_rotation.y
+                )
+            )
+
+            if rotation_delta >= deg_to_rad(ROTATION_ANGLE):
+                reference_position = position
+                altitude_climbed = false
+                peak_altitude = position.y
+
+                advance_to(Step.CONTROL_ALTITUDE)
+
+        Step.CONTROL_ALTITUDE:
+            if not drone.is_flying():
+                return
+
+            if not altitude_climbed:
+                if position.y - reference_position.y >= ALTITUDE_DISTANCE:
+                    altitude_climbed = true
+                    peak_altitude = position.y
+            else:
+                peak_altitude = maxf(
+                    peak_altitude,
+                    position.y
+                )
+
+                if peak_altitude - position.y >= ALTITUDE_DISTANCE:
+                    advance_to(Step.SWITCH_CAMERA)
+
+
+const Building = preload(
+    "res://scripts/environment/buildings/reconnaissance_building.gd"
+)
+
+const CorporateNetwork = preload(
+    "res://scripts/network/corporate_network.gd"
+)
+
+const NightReconnaissance = preload(
+    "res://scripts/missions/contracts/night_reconnaissance.gd"
+)
+
+const APPROACH_DISTANCE: float = 15.0
+
+@onready var mission_service = $"../MissionService"
+@onready var hacking_service = $"../HackingService"
+@onready var scanner_hud = $"../NetworkScannerHUD"
+@onready var terminal_hud = $"../HackingTerminalHUD"
+
+
+func update_reconnaissance() -> void:
+    var mission = (
+        mission_service.get_manager().get_active_mission()
+    )
+
+    if mission == null:
+        return
+
+    if mission.mission_id != NightReconnaissance.MISSION_ID:
+        return
+
+    if controls.current_mode != controls.ControlMode.DRONE:
+        return
+
+    if drone.is_stored():
+        return
+
+    var status: String = drone.get_aircraft_status()
+
+    if status == "DESTROYED" or drone.reset_requested:
+        return
+
+    var building: Node3D = hacking_service.building
+
+    var local_position: Vector3 = building.to_local(
+        drone.global_position
+    )
+
+    var horizontal_distance: float = Vector2(
+        local_position.x,
+        local_position.z
+    ).length()
+
+    var above_roof: bool = (
+        absf(local_position.x) <= Building.WIDTH / 2.0 - 1.0
+        and absf(local_position.z) <= Building.DEPTH / 2.0 - 1.0
+        and local_position.y >= Building.HEIGHT
+    )
+
+    var monitoring = mission.get_objective(
+        NightReconnaissance.START_MONITORING
+    )
+
+    if (
+        monitoring != null
+        and monitoring.is_completed()
+        and hacking_service.operation.is_monitoring()
+    ):
+        monitoring_night = sleep_service.get_current_night()
+        advance_to(Step.EXIT_DRONE)
+        return
+
+    match current_step:
+        Step.NAVIGATE:
+            if horizontal_distance <= APPROACH_DISTANCE:
+                advance_to(Step.POSITION_ABOVE_ROOF)
+
+        Step.POSITION_ABOVE_ROOF:
+            if above_roof:
+                advance_to(Step.LAND_ON_ROOF)
+
+        Step.LAND_ON_ROOF:
+            if hacking_service.is_on_rooftop() and drone.grounded:
+                advance_to(Step.DISARM_MOTORS)
+
+        Step.DISARM_MOTORS:
+            if (
+                hacking_service.is_on_rooftop()
+                and drone.can_be_collected()
+            ):
+                advance_to(Step.SCAN_NETWORKS)
+
+        Step.SCAN_NETWORKS:
+            if terminal_hud.terminal_open:
+                advance_to(Step.LAUNCH_PROGRAM)
+                return
+
+            if scanner_hud.scanner.active:
+                for network in scanner_hud.scanner.get_results():
+                    if network["id"] == CorporateNetwork.ROUTER_ID:
+                        advance_to(Step.OPEN_TERMINAL)
+                        break
+
+        Step.OPEN_TERMINAL:
+            if terminal_hud.terminal_open:
+                advance_to(Step.LAUNCH_PROGRAM)
+
+        Step.LAUNCH_PROGRAM:
+            if (
+                terminal_hud.terminal_open
+                and terminal_hud.introduction_read
+                and terminal_hud.header.text == "JOHNHACKED"
+            ):
+                advance_to(Step.START_MONITORING)
+
+
+func update_overnight_tutorial() -> void:
+    var drone_mode: bool = (
+        controls.current_mode == controls.ControlMode.DRONE
+    )
+
+    match current_step:
+        Step.EXIT_DRONE:
+            if not drone_mode and not terminal_hud.terminal_open:
+                advance_to(Step.SLEEP_AT_HOME)
+
+        Step.SLEEP_AT_HOME:
+            if (
+                not sleep_service.sleeping
+                and sleep_service.get_current_night() > monitoring_night
+            ):
+                advance_to(Step.RETURN_TO_LAUNCH_AREA)
+
+        Step.RETURN_TO_LAUNCH_AREA:
+            if not drone_mode and has_reached_launch_area():
+                advance_to(Step.RECONNECT_DRONE)
+
+        Step.RECONNECT_DRONE:
+            if drone_mode:
+                advance_to(Step.CHECK_CAPTURE)
+
+        Step.CHECK_CAPTURE:
+            if (
+                drone_mode
+                and terminal_hud.terminal_open
+                and terminal_hud.header.text == "JOHNHACKED"
+                and hacking_service.operation.has_capture()
+            ):
+                advance_to(Step.CLOSE_CAPTURE_TERMINAL)
+
+        Step.CLOSE_CAPTURE_TERMINAL:
+            if not terminal_hud.terminal_open:
+                advance_to(Step.RECOVERY_ARM_MOTORS)
+
+
+func update_recovery_tutorial() -> void:
+    var drone_mode: bool = (
+        controls.current_mode == controls.ControlMode.DRONE
+    )
+
+    var status: String = str(drone.get_aircraft_status())
+
+    match current_step:
+        Step.RECOVERY_ARM_MOTORS:
+            if drone_mode and status in ["ARMED", "FLYING"]:
+                reference_position = drone.global_position
+                advance_to(Step.RECOVERY_TAKEOFF)
+
+        Step.RECOVERY_TAKEOFF:
+            if (
+                drone_mode
+                and status == "FLYING"
+                and drone.global_position.y
+                    >= reference_position.y + TAKEOFF_HEIGHT
+            ):
+                advance_to(Step.RECOVERY_NAVIGATE)
+
+        Step.RECOVERY_NAVIGATE:
+            if drone_mode and is_drone_near_launch_area():
+                advance_to(Step.RECOVERY_LAND)
+
+        Step.RECOVERY_LAND:
+            if (
+                drone_mode
+                and is_drone_near_launch_area()
+                and drone.grounded
+                and absf(
+                    drone.global_position.y
+                    - get_launch_position().y
+                ) <= 2.0
+            ):
+                advance_to(Step.RECOVERY_DISARM)
+
+        Step.RECOVERY_DISARM:
+            if (
+                drone_mode
+                and is_drone_near_launch_area()
+                and drone.can_be_collected()
+            ):
+                advance_to(Step.RECOVERY_EXIT_DRONE)
+
+        Step.RECOVERY_EXIT_DRONE:
+            if not drone_mode:
+                advance_to(Step.RECOVERY_COLLECT_DRONE)
+
+        Step.RECOVERY_COLLECT_DRONE:
+            if (
+                inventory.has_drone()
+                and inventory.stored_drone == drone
+                and drone.is_stored()
+            ):
+                advance_to(Step.RETURN_TO_COMPUTER)
+
+
+@onready var finance_service = $"../FinanceService"
+
+
+func update_delivery_tutorial() -> void:
+    var manager = mission_service.get_manager()
+    var mission = manager.get_mission(
+        NightReconnaissance.MISSION_ID
+    )
+
+    if mission == null:
+        return
+
+    var transfer = mission.get_objective(
+        NightReconnaissance.TRANSFER_FILE
+    )
+
+    var paid: bool = finance_service.has_received_reward(
+        NightReconnaissance.MISSION_ID
+    )
+
+    if paid and current_step < Step.CHECK_PAYMENT:
+        advance_to(Step.CHECK_PAYMENT)
+        return
+
+    if (
+        current_step < Step.OPEN_CONTRACTS
+        and transfer != null
+        and transfer.is_completed()
+    ):
+        advance_to(Step.OPEN_CONTRACTS)
+        return
+
+    match current_step:
+        Step.RETURN_TO_COMPUTER:
+            if desktop.desktop_open:
+                advance_to(Step.OPEN_DEVICES)
+
+        Step.OPEN_DEVICES:
+            if is_application_open("Dispositivos"):
+                advance_to(Step.CONNECT_DRONE)
+
+        Step.CONNECT_DRONE:
+            var device = desktop.device_manager.get_device("drone-001")
+
+            if device != null and device.connected:
+                advance_to(Step.TRANSFER_CAPTURE)
+
+        Step.TRANSFER_CAPTURE:
+            if transfer != null and transfer.is_completed():
+                advance_to(Step.OPEN_CONTRACTS)
+
+        Step.OPEN_CONTRACTS:
+            if is_application_open("Contratos"):
+                advance_to(Step.SUBMIT_CONTRACT)
+
+        Step.SUBMIT_CONTRACT:
+            if paid:
+                advance_to(Step.CHECK_PAYMENT)
+
+        Step.CHECK_PAYMENT:
+            if paid and is_application_open("Finanças"):
+                advance_to(Step.COMPLETED)
+                print("[Tutorial] First mission tutorial completed.")

@@ -1,5 +1,7 @@
 extends Node
 
+signal camera_changed(fpv: bool)
+
 @export var third_person_camera: Camera3D
 @export var fpv_camera: Camera3D
 
@@ -31,3 +33,5 @@ func switch_camera() -> void:
 	else:
 		third_person_camera.make_current()
 		print("Camera: Third Person")
+
+	camera_changed.emit(fpv_enabled)

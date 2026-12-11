@@ -40,11 +40,39 @@ const ContractsApp = preload(
     "res://scripts/computer/applications/contracts.gd"
 )
 
+const MessagesApp = preload(
+    "res://scripts/computer/applications/messages.gd"
+)
+
+const ContractOfferPopup = preload(
+    "res://scripts/computer/contract_offer_popup.gd"
+)
+
+const FinanceApp = preload(
+    "res://scripts/computer/applications/finance.gd"
+)
+
+@onready var finance_service = $"../FinanceService"
+
+var offer_popup: ContractOfferPopup
+var messages_button: Button
+var messages_highlight: Panel
+var messages_highlight_tween: Tween
+var power_button: Button
+var power_highlight: Panel
+var power_highlight_tween: Tween
+
 var device_manager = DeviceManager.new()
 
 var filesystem = VirtualFilesystem.new()
 var application_host: VBoxContainer
 var active_application: Control
+
+const TutorialHighlight = preload(
+    "res://scripts/ui/tutorial_highlight.gd"
+)
+
+var dock_highlights: Dictionary = {}
 
 var desktop_open: bool = false
 
@@ -60,6 +88,7 @@ var dragging: bool = false
 var maximized: bool = false
 var restore_rect: Rect2
 
+@onready var tutorial_service = $"../TutorialService"
 @onready var player = $"../Player"
 @onready var inventory = $"../PlayerInventory"
 @onready var atmosphere = $"../Atmosphere"
@@ -77,7 +106,20 @@ func _ready() -> void:
         ESP32.new("board-001", "ESP32 - DevKit")
     )
 
+    device_manager.set_connection_guard(
+        "drone-001",
+        is_drone_available
+    )
+
+    inventory.inventory_changed.connect(
+        synchronize_drone_connection
+    )
+
     create_desktop()
+
+    tutorial_service.step_changed.connect(
+        on_tutorial_step_changed
+    )
 
     root.hide()
 
@@ -87,6 +129,8 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
     if desktop_open:
         clock_label.text = atmosphere.get_world_time()
+
+    update_dock_highlights()
 
 
 func create_desktop() -> void:
@@ -122,6 +166,7 @@ func create_desktop() -> void:
     create_launcher()
     create_top_bar()
     create_dock()
+    create_offer_popup()
 
 
 func make_icon_button(
@@ -208,7 +253,7 @@ func create_top_bar() -> void:
         Control.PRESET_TOP_RIGHT
     )
 
-    status.offset_left = -85
+    status.offset_left = -125
     status.offset_right = -8
 
     var wifi := TextureRect.new()
@@ -218,6 +263,16 @@ func create_top_bar() -> void:
     wifi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     wifi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     wifi.tooltip_text = "Rede simulada"
+
+    messages_button = make_top_bar_button(
+        "messages", "Mensagens"
+    )
+
+    messages_button.pressed.connect(
+        open_application.bind("Mensagens")
+    )
+
+    status.add_child(messages_button)
 
     status.add_child(wifi)
 
@@ -230,6 +285,9 @@ func create_top_bar() -> void:
     power.pressed.connect(close_desktop)
 
     status.add_child(power)
+
+    power_button = power
+    create_power_highlight()
 
 
 func create_dock() -> void:
@@ -286,6 +344,16 @@ func create_dock() -> void:
         )
 
         layout.add_child(button)
+
+        if app["name"] in [
+            "Dispositivos",
+            "Contratos",
+            "Finanças"
+        ]:
+            var highlight = TutorialHighlight.new()
+            highlight.attach_to(button)
+
+            dock_highlights[app["name"]] = highlight
 
 
 func create_launcher() -> void:
@@ -555,6 +623,12 @@ func open_desktop() -> void:
 
     root.show()
 
+    tutorial_service.on_computer_opened()
+
+    offer_popup.set_desktop_active(true)
+
+    update_power_highlight()
+
     print("[Computer] Desktop opened")
 
 
@@ -566,11 +640,16 @@ func close_desktop() -> void:
 
     close_application()
     launcher.hide()
+    offer_popup.set_desktop_active(false)
     root.hide()
 
     player.set_controls_enabled(true)
 
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+    tutorial_service.on_computer_closed()
+
+    update_power_highlight()
 
     print("[Computer] Desktop closed")
 
@@ -659,6 +738,16 @@ func load_application_content(app: String) -> void:
     application_content.hide()
 
     match app:
+        "Mensagens":
+            tutorial_service.on_messages_opened()
+
+            var messages = MessagesApp.new()
+
+            application_host.add_child(messages)
+            messages.initialize(mission_service.get_inbox())
+
+            active_application = messages
+
         "Contratos":
             var contracts = ContractsApp.new()
 
@@ -666,6 +755,14 @@ func load_application_content(app: String) -> void:
             contracts.initialize(mission_service.get_manager())
 
             active_application = contracts
+
+        "Finanças":
+            var finance = FinanceApp.new()
+
+            application_host.add_child(finance)
+            finance.initialize(finance_service)
+
+            active_application = finance
 
         "Terminal":
             var terminal = TerminalApp.new()
@@ -695,7 +792,12 @@ func load_application_content(app: String) -> void:
             var devices = DevicesApp.new()
 
             application_host.add_child(devices)
-            devices.initialize(device_manager)
+            devices.initialize(
+                device_manager,
+                filesystem,
+                mission_service,
+                hacking_service
+            )
 
             active_application = devices
 
@@ -710,3 +812,292 @@ func load_application_content(app: String) -> void:
 func _unhandled_key_input(_event: InputEvent) -> void:
     if desktop_open:
         get_viewport().set_input_as_handled()
+
+
+func create_offer_popup() -> void:
+    offer_popup = ContractOfferPopup.new()
+
+    root.add_child(offer_popup)
+
+    offer_popup.set_anchors_and_offsets_preset(
+        Control.PRESET_TOP_RIGHT
+    )
+
+    offer_popup.offset_left = -390
+    offer_popup.offset_right = -20
+    offer_popup.offset_top = 52
+    offer_popup.offset_bottom = 52
+
+    offer_popup.initialize(
+        mission_service.get_inbox()
+    )
+
+    offer_popup.visibility_changed.connect(
+        on_offer_visibility_changed
+    )
+
+    mission_service.get_inbox().changed.connect(
+        update_message_indicator
+    )
+
+    mission_service.get_inbox().offer_accepted.connect(
+        on_tutorial_contract_accepted
+    )
+
+    update_message_indicator()
+
+
+func update_message_indicator() -> void:
+    var count: int = (
+        mission_service.get_inbox().get_pending_count()
+    )
+
+    messages_button.tooltip_text = (
+        "Mensagens: %d pendente(s)" % count
+    )
+
+    if count > 0:
+        messages_button.modulate = Color("#8bbdf1")
+    else:
+        messages_button.modulate = Color.WHITE
+
+
+@onready var drone = $"../Drone"
+@onready var hacking_service = $"../HackingService"
+
+
+func is_drone_available() -> bool:
+    return (
+        inventory.has_drone()
+        and inventory.stored_drone == drone
+        and drone.is_stored()
+    )
+
+
+func synchronize_drone_connection() -> void:
+    if not is_drone_available():
+        device_manager.disconnect_device("drone-001")
+
+    device_manager.changed.emit()
+
+
+func on_tutorial_contract_accepted(
+    _mission_id: String
+) -> void:
+    tutorial_service.on_contract_accepted()
+
+
+
+func on_offer_visibility_changed() -> void:
+    var popup_visible: bool = (
+        desktop_open
+        and offer_popup.is_visible_in_tree()
+    )
+
+    tutorial_service.on_offer_visibility_changed(
+        popup_visible
+    )
+
+    var highlight: bool = (
+        popup_visible
+        and tutorial_service.get_current_step()
+            == tutorial_service.Step.REVIEW_CONTRACT
+    )
+
+    offer_popup.set_tutorial_highlight(highlight)
+
+
+
+func create_power_highlight() -> void:
+    power_highlight = Panel.new()
+
+    power_button.add_child(power_highlight)
+
+    power_highlight.mouse_filter = (
+        Control.MOUSE_FILTER_IGNORE
+    )
+
+    power_highlight.set_anchors_and_offsets_preset(
+        Control.PRESET_FULL_RECT
+    )
+
+    power_highlight.offset_left = 1
+    power_highlight.offset_top = 1
+    power_highlight.offset_right = -1
+    power_highlight.offset_bottom = -1
+
+    var style := StyleBoxFlat.new()
+
+    style.bg_color = Color.TRANSPARENT
+    style.border_color = Color("#7fffd0")
+
+    style.set_border_width_all(2)
+    style.set_corner_radius_all(24)
+
+    power_highlight.add_theme_stylebox_override(
+        "panel", style
+    )
+
+    power_highlight.hide()
+
+
+func on_tutorial_step_changed(_step: int) -> void:
+    update_power_highlight()
+
+
+func update_power_highlight() -> void:
+    update_messages_highlight()
+
+    if not is_instance_valid(power_highlight):
+        return
+
+    var enabled: bool = (
+        desktop_open
+        and tutorial_service.get_current_step()
+            == tutorial_service.Step.EXIT_COMPUTER
+    )
+
+    if power_highlight_tween != null:
+        if power_highlight_tween.is_valid():
+            power_highlight_tween.kill()
+
+    power_highlight_tween = null
+
+    power_highlight.visible = enabled
+
+    if not enabled:
+        return
+
+    power_highlight.modulate.a = 1.0
+
+    power_highlight_tween = create_tween()
+    power_highlight_tween.set_loops()
+
+    power_highlight_tween.tween_property(
+        power_highlight,
+        "modulate:a",
+        0.35,
+        0.8
+    )
+
+    power_highlight_tween.tween_property(
+        power_highlight,
+        "modulate:a",
+        1.0,
+        0.8
+    )
+
+
+
+func create_messages_highlight() -> void:
+    messages_highlight = Panel.new()
+    messages_button.add_child(messages_highlight)
+
+    messages_highlight.mouse_filter = (
+        Control.MOUSE_FILTER_IGNORE
+    )
+
+    messages_highlight.set_anchors_and_offsets_preset(
+        Control.PRESET_FULL_RECT
+    )
+
+    messages_highlight.offset_left = 1
+    messages_highlight.offset_top = 1
+    messages_highlight.offset_right = -1
+    messages_highlight.offset_bottom = -1
+
+    var style := StyleBoxFlat.new()
+
+    style.bg_color = Color.TRANSPARENT
+    style.border_color = Color("#7fffd0")
+
+    style.set_border_width_all(2)
+    style.set_corner_radius_all(24)
+
+    messages_highlight.add_theme_stylebox_override(
+        "panel", style
+    )
+
+    messages_highlight.hide()
+
+
+func update_messages_highlight() -> void:
+    if not is_instance_valid(messages_button):
+        return
+
+    if not is_instance_valid(messages_highlight):
+        create_messages_highlight()
+
+    var enabled: bool = (
+        desktop_open
+        and tutorial_service.get_current_step()
+            == tutorial_service.Step.CHECK_MESSAGES
+    )
+
+    if messages_highlight.visible == enabled:
+        return
+
+    if messages_highlight_tween != null:
+        if messages_highlight_tween.is_valid():
+            messages_highlight_tween.kill()
+
+    messages_highlight_tween = null
+    messages_highlight.visible = enabled
+
+    if not enabled:
+        return
+
+    messages_highlight.modulate.a = 1.0
+
+    messages_highlight_tween = create_tween()
+    messages_highlight_tween.set_loops()
+
+    messages_highlight_tween.set_trans(Tween.TRANS_SINE)
+    messages_highlight_tween.set_ease(Tween.EASE_IN_OUT)
+
+    messages_highlight_tween.tween_property(
+        messages_highlight,
+        "modulate:a",
+        0.35,
+        0.8
+    )
+
+    messages_highlight_tween.tween_property(
+        messages_highlight,
+        "modulate:a",
+        1.0,
+        0.8
+    )
+
+
+func update_dock_highlights() -> void:
+    var target: String = ""
+
+    if desktop_open:
+        var step: int = tutorial_service.get_current_step()
+
+        if step in [
+            tutorial_service.Step.OPEN_DEVICES,
+            tutorial_service.Step.CONNECT_DRONE,
+            tutorial_service.Step.TRANSFER_CAPTURE
+        ]:
+            target = "Dispositivos"
+
+        elif step in [
+            tutorial_service.Step.OPEN_CONTRACTS,
+            tutorial_service.Step.SUBMIT_CONTRACT
+        ]:
+            target = "Contratos"
+
+        elif step == tutorial_service.Step.CHECK_PAYMENT:
+            target = "Finanças"
+
+        if application_window.visible:
+            if application_title.text == target:
+                target = ""
+
+    for app_name in dock_highlights:
+        var highlight = dock_highlights[app_name]
+
+        if is_instance_valid(highlight):
+            highlight.set_active(app_name == target)

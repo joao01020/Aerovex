@@ -21,6 +21,19 @@ var filter: OptionButton
 
 var selected_id: String = ""
 
+const TutorialHighlight = preload(
+    "res://scripts/ui/tutorial_highlight.gd"
+)
+
+const NightReconnaissance = preload(
+    "res://scripts/missions/contracts/night_reconnaissance.gd"
+)
+
+var contract_highlight: Panel
+var submit_highlight: Panel
+var submit_button: Button
+var details_scroll: ScrollContainer
+
 
 func initialize(
     mission_manager: MissionManager
@@ -62,10 +75,8 @@ func initialize(
     filter = OptionButton.new()
 
     filter.add_item("Todos")
-    filter.add_item("Disponíveis")
     filter.add_item("Em andamento")
     filter.add_item("Concluídos")
-    filter.add_item("Recusados")
     filter.add_item("Abandonados")
 
     filter.item_selected.connect(on_filter_changed)
@@ -81,6 +92,7 @@ func initialize(
     body.add_child(VSeparator.new())
 
     var scroll := ScrollContainer.new()
+    details_scroll = scroll
     scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
     scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -99,6 +111,9 @@ func initialize(
     status_label.modulate = Color("#8294a6")
 
     add_child(status_label)
+
+    contract_highlight = TutorialHighlight.new()
+    contract_list.add_child(contract_highlight)
 
     manager.changed.connect(refresh)
 
@@ -142,24 +157,21 @@ func on_filter_changed(_index: int) -> void:
 
 
 func matches_filter(state: int) -> bool:
+    if state == Mission.State.DECLINED:
+        return false
+
     match filter.selected:
         1:
-            return state == Mission.State.AVAILABLE
-
-        2:
             return state in [
                 Mission.State.ACCEPTED,
                 Mission.State.IN_PROGRESS,
                 Mission.State.READY_TO_SUBMIT
             ]
 
-        3:
+        2:
             return state == Mission.State.COMPLETED
 
-        4:
-            return state == Mission.State.DECLINED
-
-        5:
+        3:
             return state == Mission.State.ABANDONED
 
         _:
@@ -193,7 +205,7 @@ func refresh() -> void:
             selected_index = index
 
     if selected_index == -1:
-        if contract_list.item_count > 0:
+        if contract_list.item_count > 0 and not is_delivery_guided():
             selected_index = 0
         else:
             selected_id = ""
@@ -253,6 +265,9 @@ func get_state_label(state: int) -> String:
 
 
 func render_details() -> void:
+    submit_button = null
+    submit_highlight = null
+
     for child in details.get_children():
         details.remove_child(child)
         child.queue_free()
@@ -433,12 +448,15 @@ func render_actions(mission: Mission) -> void:
             )
 
         Mission.State.READY_TO_SUBMIT:
-            actions.add_child(
-                make_button(
-                    "Enviar registros",
-                    submit_contract.bind(id)
-                )
+            submit_button = make_button(
+                "Enviar registros",
+                submit_contract.bind(id)
             )
+
+            actions.add_child(submit_button)
+
+            submit_highlight = TutorialHighlight.new()
+            submit_highlight.attach_to(submit_button)
 
             actions.add_child(
                 make_button(
@@ -465,10 +483,15 @@ func render_actions(mission: Mission) -> void:
 
         Mission.State.COMPLETED:
             var completed := make_label(
-                "Contrato entregue com sucesso."
+                "Contrato concluído. Recompensa: $%d,00."
+                % mission.reward
             )
 
             completed.modulate = Color("#79d5a4")
+
+            completed.size_flags_horizontal = (
+                Control.SIZE_EXPAND_FILL
+            )
 
             actions.add_child(completed)
 
@@ -501,7 +524,65 @@ func retry_contract(id: String) -> void:
 
 
 func submit_contract(id: String) -> void:
+    var mission := manager.get_mission(id)
+
+    if mission == null:
+        return
+
     if manager.submit_mission(id):
-        status_label.text = "Registros enviados com sucesso."
+        status_label.text = (
+            "Contrato concluído. Você recebeu $%d,00."
+            % mission.reward
+        )
+
+        status_label.modulate = Color("#79d5a4")
     else:
         status_label.text = "Existem objetivos pendentes."
+        status_label.modulate = Color("#ffb347")
+
+
+func is_delivery_guided() -> bool:
+    var tutorial = get_tree().get_first_node_in_group(
+        "tutorial_service"
+    )
+
+    if tutorial == null:
+        return false
+
+    return tutorial.get_current_step() in [
+        tutorial.Step.OPEN_CONTRACTS,
+        tutorial.Step.SUBMIT_CONTRACT
+    ]
+
+
+func _process(_delta: float) -> void:
+    if not is_instance_valid(contract_highlight):
+        return
+
+    var highlight_contract := false
+    var highlight_submit := false
+
+    if is_visible_in_tree() and is_delivery_guided():
+        if selected_id != NightReconnaissance.MISSION_ID:
+            for index in range(contract_list.item_count):
+                if contract_list.get_item_metadata(index) == NightReconnaissance.MISSION_ID:
+                    var rect := contract_list.get_item_rect(index)
+
+                    contract_highlight.position = rect.position
+                    contract_highlight.size = rect.size
+
+                    highlight_contract = true
+                    break
+
+        elif is_instance_valid(submit_button):
+            highlight_submit = not submit_button.disabled
+
+    contract_highlight.set_active(highlight_contract)
+
+    if is_instance_valid(submit_highlight):
+        if highlight_submit and not submit_highlight.visible:
+            details_scroll.ensure_control_visible.call_deferred(
+                submit_button
+            )
+
+        submit_highlight.set_active(highlight_submit)

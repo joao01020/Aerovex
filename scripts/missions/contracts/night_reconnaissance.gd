@@ -11,102 +11,71 @@ const MissionObjective = preload(
 const MISSION_ID: String = "night_reconnaissance"
 const REWARD: int = 500
 
-const RECORD_FACADE: String = "record_facade"
-const RECORD_OFFICE: String = "record_office"
-const RECORD_ROOFTOP: String = "record_rooftop"
-const RECORD_SIDE_ENTRANCE: String = "record_side_entrance"
-
-const RECOVER_WIFI: String = "recover_wifi"
-const RECOVER_SERVER: String = "recover_server"
-const RECOVER_ACCESS_FILE: String = "recover_access_file"
+const POSITION_DRONE: String = "position_drone"
+const START_MONITORING: String = "start_monitoring"
+const CAPTURE_CREDENTIAL: String = "capture_credential"
+const RECOVER_DRONE: String = "recover_drone"
+const TRANSFER_FILE: String = "transfer_file"
 
 
 static func create() -> Mission:
     var mission := Mission.new(
         MISSION_ID,
-        "Reconhecimento noturno",
+        "Acesso silencioso",
         (
-            "Preciso de registros visuais e informações digitais "
-            + "de um edifício comercial. Utilize seu drone para "
-            + "coletar os dados solicitados. Não será necessário "
-            + "entrar na instalação. Envie tudo assim que terminar."
+            "Preciso que você obtenha uma credencial "
+            + "da rede corporativa. Utilize seu drone "
+            + "para realizar o monitoramento e envie "
+            + "o arquivo recuperado."
         ),
         "Anônimo",
         REWARD
     )
 
-    mission.add_objective(
-        MissionObjective.new(
-            RECORD_FACADE,
-            "Gravar a fachada principal",
-            "Registre a fachada principal durante 10 segundos.",
-            MissionObjective.Type.RECORDING,
-            10.0
+    var objectives := [
+        [
+            POSITION_DRONE,
+            "Posicionar o drone no telhado",
+            "Pouse na cobertura e desligue os motores."
+        ],
+        [
+            START_MONITORING,
+            "Iniciar o monitoramento",
+            "Utilize o JohnHacked para iniciar a operação."
+        ],
+        [
+            CAPTURE_CREDENTIAL,
+            "Capturar a credencial na próxima noite",
+            "Retorne à residência e durma."
+        ],
+        [
+            RECOVER_DRONE,
+            "Recuperar o drone",
+            "Recupere o equipamento com o arquivo capturado."
+        ],
+        [
+            TRANSFER_FILE,
+            "Transferir o arquivo para o computador",
+            "Conecte o drone e transfira a credencial."
+        ]
+    ]
+
+    var previous_id: String = ""
+
+    for entry in objectives:
+        var objective := MissionObjective.new(
+            entry[0],
+            entry[1],
+            entry[2],
+            MissionObjective.Type.CUSTOM,
+            1.0
         )
-    )
 
-    mission.add_objective(
-        MissionObjective.new(
-            RECORD_OFFICE,
-            "Gravar a sala iluminada",
-            "Localize a sala iluminada e grave durante 15 segundos.",
-            MissionObjective.Type.RECORDING,
-            15.0
-        )
-    )
+        if not previous_id.is_empty():
+            objective.add_dependency(previous_id)
 
-    mission.add_objective(
-        MissionObjective.new(
-            RECORD_ROOFTOP,
-            "Gravar a cobertura",
-            "Registre a cobertura durante 10 segundos.",
-            MissionObjective.Type.RECORDING,
-            10.0
-        )
-    )
+        mission.add_objective(objective)
 
-    mission.add_objective(
-        MissionObjective.new(
-            RECORD_SIDE_ENTRANCE,
-            "Gravar a entrada lateral",
-            "Registre a entrada lateral durante 10 segundos.",
-            MissionObjective.Type.RECORDING,
-            10.0
-        )
-    )
-
-    var wifi := MissionObjective.new(
-        RECOVER_WIFI,
-        "Obter a senha da rede Wi-Fi",
-        "Localize o ponto de acesso e conclua a operação virtual.",
-        MissionObjective.Type.NETWORK_ACCESS,
-        20.0
-    )
-
-    mission.add_objective(wifi)
-
-    var server := MissionObjective.new(
-        RECOVER_SERVER,
-        "Obter a senha do servidor",
-        "Localize o servidor virtual e obtenha suas credenciais.",
-        MissionObjective.Type.SERVER_ACCESS,
-        30.0
-    )
-
-    server.add_dependency(RECOVER_WIFI)
-
-    mission.add_objective(server)
-
-    var access_file := MissionObjective.new(
-        RECOVER_ACCESS_FILE,
-        "Recuperar o arquivo de acesso",
-        "Recupere o arquivo solicitado pelo contratante.",
-        MissionObjective.Type.FILE_RECOVERY,
-        15.0
-    )
-
-    access_file.add_dependency(RECOVER_SERVER)
-
-    mission.add_objective(access_file)
+        previous_id = entry[0]
 
     return mission

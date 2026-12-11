@@ -6,6 +6,7 @@ const MAX_PORTS: int = 8
 
 var devices: Dictionary = {}
 var ports: Dictionary = {}
+var connection_guards: Dictionary = {}
 
 
 func register_device(device) -> bool:
@@ -42,6 +43,9 @@ func get_available_port() -> String:
 
 
 func connect_device(id: String) -> bool:
+    if not can_connect(id):
+        return false
+
     var device = get_device(id)
 
     if device == null or device.connected:
@@ -119,3 +123,22 @@ func get_device_by_port(address: String):
         return null
 
     return get_device(ports[address])
+
+
+func set_connection_guard(
+    id: String,
+    guard: Callable
+) -> void:
+    connection_guards[id] = guard
+
+
+func can_connect(id: String) -> bool:
+    if not devices.has(id):
+        return false
+
+    if not connection_guards.has(id):
+        return true
+
+    var guard: Callable = connection_guards[id]
+
+    return guard.is_valid() and bool(guard.call())

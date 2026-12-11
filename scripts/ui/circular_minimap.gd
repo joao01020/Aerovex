@@ -16,6 +16,7 @@ var renderer: Minimap
 var map_viewport: SubViewport
 
 var distance_label: Label
+var home_distance_label: Label
 
 
 func initialize(city_map: CityMapData) -> void:
@@ -89,6 +90,29 @@ func initialize(city_map: CityMapData) -> void:
 
     add_child(distance_label)
 
+    home_distance_label = Label.new()
+
+    home_distance_label.position = Vector2(15, 180)
+    home_distance_label.size = Vector2(150, 20)
+
+    home_distance_label.horizontal_alignment = (
+        HORIZONTAL_ALIGNMENT_CENTER
+    )
+
+    home_distance_label.mouse_filter = (
+        Control.MOUSE_FILTER_IGNORE
+    )
+
+    home_distance_label.add_theme_font_size_override(
+        "font_size", 12
+    )
+
+    home_distance_label.add_theme_color_override(
+        "font_color", Color("#7fffd0")
+    )
+
+    add_child(home_distance_label)
+
     visibility_changed.connect(update_rendering)
 
     update_rendering()
@@ -143,3 +167,16 @@ func set_distance(distance: float) -> void:
 func clear_destination() -> void:
     renderer.clear_destination()
     distance_label.text = ""
+
+
+func set_home_position(world_position: Vector3) -> void:
+    renderer.set_home_position(world_position)
+
+
+func set_home_distance(distance: float) -> void:
+    if not is_finite(distance):
+        return
+
+    home_distance_label.text = (
+        "Casa: %d m" % roundi(maxf(0.0, distance))
+    )
