@@ -18,16 +18,37 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  GODOT_VERSION: "4.7.2"
-  GODOT_EXPECTED_VERSION: "4.7.2.stable.official.ed1daf0bf"
-  GODOT_SHA256: "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4"
-
 jobs:
   validation:
-    name: Linux / Automated Validation
-    runs-on: ubuntu-24.04
+    name: ${{ matrix.platform }} / Automated Validation
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux
+            runner: ubuntu-24.04
+            artifact: linux-validation-logs
+
+          - platform: Windows
+            runner: windows-2025
+            artifact: windows-validation-logs
+
+          - platform: macOS
+            runner: macos-15
+            artifact: macos-validation-logs
+
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+      TEST_TIMEOUT: "120"
+      LOG_DIR: ${{ github.workspace }}/.godot/ci-logs
 
     steps:
       - name: Checkout repository
@@ -35,70 +56,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Godot Engine
-        shell: bash
+      - name: Verify Python environment
         run: |
-          set -euo pipefail
+          python --version
+          python -c "import sys; assert sys.version_info >= (3, 11)"
 
-          INSTALL_DIR="${RUNNER_TEMP}/godot"
-          ARCHIVE="Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
-          BINARY="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
-          URL="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${ARCHIVE}"
-
-          mkdir -p "$INSTALL_DIR"
-
-          curl \
-            --fail \
-            --silent \
-            --show-error \
-            --location \
-            --retry 3 \
-            --output "${INSTALL_DIR}/${ARCHIVE}" \
-            "$URL"
-
-          echo "${GODOT_SHA256}  ${INSTALL_DIR}/${ARCHIVE}" \
-            | sha256sum --check
-
-          unzip -q "${INSTALL_DIR}/${ARCHIVE}" \
-            -d "$INSTALL_DIR"
-
-          mv "${INSTALL_DIR}/${BINARY}" \
-            "${INSTALL_DIR}/godot"
-
-          chmod +x "${INSTALL_DIR}/godot"
-
-          echo "$INSTALL_DIR" >> "$GITHUB_PATH"
-
-      - name: Verify Godot version
-        shell: bash
+      - name: Validate Python syntax
         run: |
-          set -euo pipefail
+          python -m py_compile tools/ci/install_godot.py
+          python -m py_compile tools/ci/run_tests.py
 
-          ACTUAL_VERSION="$(godot --version)"
-
-          echo "Expected: ${GODOT_EXPECTED_VERSION}"
-          echo "Installed: ${ACTUAL_VERSION}"
-
-          if [[ "$ACTUAL_VERSION" != "$GODOT_EXPECTED_VERSION" ]]; then
-            echo "[ERROR] Unexpected Godot version."
-            exit 1
-          fi
-
-      - name: Validate test runner syntax
-        run: bash -n tools/ci/run_tests.sh
+      - name: Install and verify Godot Engine
+        run: python tools/ci/install_godot.py
 
       - name: Run automated project validation
-        shell: bash
-        env:
-          TEST_TIMEOUT: "120"
-          LOG_DIR: ${{ github.workspace }}/.godot/ci-logs
-        run: bash tools/ci/run_tests.sh
+        run: python tools/ci/run_tests.py
 
       - name: Upload validation logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-validation-logs
+          name: ${{ matrix.artifact }}
           path: .godot/ci-logs/
           include-hidden-files: true
           retention-days: 7
