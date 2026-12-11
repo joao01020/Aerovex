@@ -2,7 +2,8 @@
 
 [English](README.md) | **Português (Brasil)**
 
-n[Histórico de alterações](CHANGELOG.md)
+[Histórico de alterações](CHANGELOG.md)
+
 > Um jogo experimental em primeira pessoa focado em tecnologia,
 > exploração, drones e operações simuladas de cibersegurança.
 
