@@ -49,6 +49,14 @@ func _initialize() -> void:
         on_mission_submitted
     )
 
+    var objective_ids: Array[String] = [
+        Contract.POSITION_DRONE,
+        Contract.START_MONITORING,
+        Contract.CAPTURE_CREDENTIAL,
+        Contract.RECOVER_DRONE,
+        Contract.TRANSFER_FILE
+    ]
+
     check(
         mission.mission_id == Contract.MISSION_ID,
         "Contract identifier"
@@ -65,8 +73,8 @@ func _initialize() -> void:
     )
 
     check(
-        mission.get_objective_count() == 7,
-        "Seven contract objectives"
+        mission.get_objective_count() == 5,
+        "Five contract objectives"
     )
 
     check(
@@ -74,169 +82,132 @@ func _initialize() -> void:
         "Valid contract dependencies"
     )
 
-    var recording_ids: Array[String] = [
-        Contract.RECORD_FACADE,
-        Contract.RECORD_OFFICE,
-        Contract.RECORD_ROOFTOP,
-        Contract.RECORD_SIDE_ENTRANCE
-    ]
+    check(
+        mission.get_progress_ratio() == 0.0,
+        "Initial contract progress"
+    )
 
-    for id in recording_ids:
+    for index in range(objective_ids.size()):
+        var id := objective_ids[index]
         var objective := mission.get_objective(id)
 
         check(
             objective != null,
-            "Recording objective exists: " + id
+            "Objective exists: " + id
         )
 
         if objective == null:
-            continue
+            quit(1)
+            return
 
         check(
             objective.objective_type
-                == MissionObjective.Type.RECORDING,
-            "Recording objective type: " + id
+                == MissionObjective.Type.CUSTOM,
+            "Objective type: " + id
         )
 
         check(
-            objective.dependencies.is_empty(),
-            "Independent recording: " + id
+            objective.required_progress == 1.0,
+            "Required progress: " + id
         )
 
-    var wifi := mission.get_objective(
-        Contract.RECOVER_WIFI
-    )
+        check(
+            objective.progress == 0.0,
+            "Initial objective progress: " + id
+        )
 
-    var server := mission.get_objective(
-        Contract.RECOVER_SERVER
-    )
-
-    var access_file := mission.get_objective(
-        Contract.RECOVER_ACCESS_FILE
-    )
-
-    check(
-        wifi.objective_type
-            == MissionObjective.Type.NETWORK_ACCESS,
-        "Network objective type"
-    )
-
-    check(
-        server.objective_type
-            == MissionObjective.Type.SERVER_ACCESS,
-        "Server objective type"
-    )
-
-    check(
-        access_file.objective_type
-            == MissionObjective.Type.FILE_RECOVERY,
-        "File recovery objective type"
-    )
-
-    check(
-        wifi.required_progress == 20.0,
-        "Network operation duration"
-    )
-
-    check(
-        server.required_progress == 30.0,
-        "Server operation duration"
-    )
-
-    check(
-        access_file.required_progress == 15.0,
-        "File recovery duration"
-    )
-
-    check(
-        server.dependencies.has(Contract.RECOVER_WIFI),
-        "Server requires network credentials"
-    )
-
-    check(
-        access_file.dependencies.has(Contract.RECOVER_SERVER),
-        "File requires server credentials"
-    )
+        if index == 0:
+            check(
+                objective.dependencies.is_empty(),
+                "First objective has no dependencies"
+            )
+        else:
+            check(
+                objective.dependencies.size() == 1
+                and objective.dependencies.has(
+                    objective_ids[index - 1]
+                ),
+                "Correct dependency: " + id
+            )
 
     check(
         manager.register_mission(mission),
-        "Register night reconnaissance contract"
+        "Register contract"
+    )
+
+    check(
+        not manager.advance_objective(
+            Contract.MISSION_ID,
+            Contract.POSITION_DRONE,
+            1.0
+        ),
+        "Reject progress before acceptance"
     )
 
     check(
         manager.accept_mission(Contract.MISSION_ID),
-        "Accept night reconnaissance contract"
+        "Accept contract"
     )
 
-    check(
-        not manager.advance_objective(
-            Contract.MISSION_ID,
-            Contract.RECOVER_SERVER,
-            30.0
-        ),
-        "Reject premature server access"
-    )
+    for index in range(1, objective_ids.size()):
+        check(
+            not manager.advance_objective(
+                Contract.MISSION_ID,
+                objective_ids[index],
+                1.0
+            ),
+            "Reject premature objective: "
+                + objective_ids[index]
+        )
 
-    check(
-        not manager.advance_objective(
-            Contract.MISSION_ID,
-            Contract.RECOVER_ACCESS_FILE,
-            15.0
-        ),
-        "Reject premature file recovery"
-    )
+    for index in range(objective_ids.size()):
+        var id := objective_ids[index]
 
-    for id in recording_ids:
-        var objective := mission.get_objective(id)
+        check(
+            mission.can_advance_objective(id),
+            "Unlock objective: " + id
+        )
+
+        check(
+            not manager.submit_mission(
+                Contract.MISSION_ID
+            ),
+            "Reject incomplete submission: " + id
+        )
 
         check(
             manager.advance_objective(
                 Contract.MISSION_ID,
                 id,
-                objective.required_progress
+                1.0
             ),
-            "Complete recording: " + id
+            "Complete objective: " + id
+        )
+
+        check(
+            mission.get_completed_count() == index + 1,
+            "Correct completed count: " + id
+        )
+
+        check(
+            is_equal_approx(
+                mission.get_progress_ratio(),
+                float(index + 1) / objective_ids.size()
+            ),
+            "Correct aggregate progress: " + id
+        )
+
+        check(
+            not manager.advance_objective(
+                Contract.MISSION_ID,
+                id,
+                1.0
+            ),
+            "Reject duplicate completion: " + id
         )
 
     check(
-        mission.get_completed_count() == 4,
-        "All visual objectives completed"
-    )
-
-    check(
-        not manager.submit_mission(Contract.MISSION_ID),
-        "Reject incomplete contract submission"
-    )
-
-    check(
-        manager.advance_objective(
-            Contract.MISSION_ID,
-            Contract.RECOVER_WIFI,
-            20.0
-        ),
-        "Recover virtual network credentials"
-    )
-
-    check(
-        manager.advance_objective(
-            Contract.MISSION_ID,
-            Contract.RECOVER_SERVER,
-            30.0
-        ),
-        "Recover virtual server credentials"
-    )
-
-    check(
-        manager.advance_objective(
-            Contract.MISSION_ID,
-            Contract.RECOVER_ACCESS_FILE,
-            15.0
-        ),
-        "Recover virtual access file"
-    )
-
-    check(
-        mission.get_completed_count() == 7,
+        mission.get_completed_count() == 5,
         "All contract objectives completed"
     )
 
@@ -251,8 +222,13 @@ func _initialize() -> void:
     )
 
     check(
+        submission_count == 0,
+        "No premature submission event"
+    )
+
+    check(
         manager.submit_mission(Contract.MISSION_ID),
-        "Submit night reconnaissance contract"
+        "Submit completed contract"
     )
 
     check(
@@ -267,12 +243,17 @@ func _initialize() -> void:
 
     check(
         not manager.submit_mission(Contract.MISSION_ID),
-        "Reject duplicate contract submission"
+        "Reject duplicate submission"
     )
 
     check(
         submission_count == 1,
         "Single submission event"
+    )
+
+    check(
+        reward_received == 500,
+        "Prevent duplicate reward"
     )
 
     var fresh := Contract.create()
@@ -290,6 +271,11 @@ func _initialize() -> void:
     check(
         fresh.state == Mission.State.AVAILABLE,
         "Independent contract state"
+    )
+
+    check(
+        fresh.get_progress_ratio() == 0.0,
+        "Independent aggregate progress"
     )
 
     print("")

@@ -48,7 +48,10 @@ func run_tests() -> void:
 
     var missions := MissionService.new()
     missions.name = "MissionService"
-    world.add_child(missions)
+    check(
+        missions.initialize(),
+        "Initialize isolated mission service"
+    )
 
     var service := NotificationService.new()
     service.name = "NotificationService"
@@ -144,37 +147,65 @@ func run_tests() -> void:
         "HUD hidden after exit animation"
     )
 
+    # Verify the current contract delivery mechanism.
     var bridge := ContractNotification.new()
     bridge.name = "ContractNotification"
-    world.add_child(bridge)
-
-    bridge.announce_initial_contract()
+    bridge.mission_service = missions
 
     check(
-        manager.get_pending_count() == 1,
-        "Initial contract notification queued"
+        bridge.deliver_initial_offer(),
+        "Deliver initial contract offer"
     )
 
-    bridge.announce_initial_contract()
+    check(
+        missions.get_manager().get_mission_count() == 0,
+        "Pending contract remains unregistered"
+    )
 
     check(
-        manager.get_pending_count() == 1,
-        "Prevent duplicate contract notification"
+        manager.get_pending_count() == 0,
+        "Contract delivery does not publish global notification"
+    )
+
+    check(
+        not bridge.deliver_initial_offer(),
+        "Reject duplicate contract delivery"
+    )
+
+    check(
+        missions.get_inbox().accept_offer(
+            Contract.MISSION_ID
+        ),
+        "Accept contract through inbox"
+    )
+
+    check(
+        missions.get_manager().get_mission_count() == 1,
+        "Accepted contract registered"
+    )
+
+    check(
+        not bridge.deliver_initial_offer(),
+        "Suppress delivery after acceptance"
+    )
+
+    check(
+        manager.get_pending_count() == 0,
+        "Global notification queue remains independent"
+    )
+
+    # Verify contract category rendering independently.
+    check(
+        service.publish(
+            "contract_category_test",
+            "Contrato",
+            "Teste de categoria.",
+            Notification.Category.CONTRACT
+        ),
+        "Publish explicit contract notification"
     )
 
     manager.start_next()
-
-    var information := manager.get_active_notification()
-
-    check(
-        information["id"] == "initial_contract_available",
-        "Initial contract notification identifier"
-    )
-
-    check(
-        information["category"] == Notification.Category.CONTRACT,
-        "Contract notification category"
-    )
 
     check(
         hud.category_label.text == "CONTRATOS",
@@ -183,19 +214,15 @@ func run_tests() -> void:
 
     manager.dismiss_active()
 
-    check(
-        missions.get_manager().accept_mission(
-            Contract.MISSION_ID
-        ),
-        "Accept initial contract"
-    )
-
-    bridge.announce_initial_contract()
+    await create_timer(0.4).timeout
 
     check(
-        manager.get_pending_count() == 0,
-        "Suppress notification after acceptance"
+        not hud.panel.visible,
+        "Contract notification dismissed"
     )
+
+    bridge.free()
+    missions.free()
 
     world.free()
 

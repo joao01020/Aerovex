@@ -28,22 +28,22 @@ func check(condition: bool, label: String) -> void:
 
 func _initialize() -> void:
     var service := MissionService.new()
+    var manager := service.get_manager()
+    var inbox := service.get_inbox()
+
+    check(
+        not service.receive_initial_offer(),
+        "Reject offer before initialization"
+    )
 
     check(
         service.initialize(),
         "Initialize mission service"
     )
 
-    var manager := service.get_manager()
-
     check(
-        manager != null,
-        "Shared mission manager"
-    )
-
-    check(
-        manager.get_mission_count() == 1,
-        "Initial contract registration"
+        manager.get_mission_count() == 0,
+        "No premature contract registration"
     )
 
     check(
@@ -52,50 +52,132 @@ func _initialize() -> void:
     )
 
     check(
-        manager.get_mission_count() == 1,
-        "Prevent duplicate registration"
-    )
-
-    check(
         service.get_manager() == manager,
         "Preserve manager instance"
     )
 
     check(
-        manager.get_available_missions().size() == 1,
-        "Initial available contract"
+        service.get_inbox() == inbox,
+        "Preserve inbox instance"
     )
 
     check(
-        manager.accept_mission(Contract.MISSION_ID),
-        "Accept shared contract"
+        service.receive_initial_offer(),
+        "Receive initial contract offer"
     )
 
     check(
-        manager.advance_objective(
-            Contract.MISSION_ID,
-            Contract.RECORD_FACADE,
-            5.0
-        ),
-        "Advance shared objective"
+        not service.receive_initial_offer(),
+        "Reject duplicate contract offer"
     )
 
-    var shared_manager := service.get_manager()
+    check(
+        manager.get_mission_count() == 0,
+        "Pending offer remains unregistered"
+    )
 
-    var mission := shared_manager.get_mission(
+    check(
+        inbox.accept_offer(Contract.MISSION_ID),
+        "Accept initial contract"
+    )
+
+    check(
+        manager.get_mission_count() == 1,
+        "Register accepted contract"
+    )
+
+    var mission := manager.get_mission(
         Contract.MISSION_ID
     )
 
+    if mission == null:
+        printerr("[FAIL] Accepted mission unavailable")
+        service.free()
+        quit(1)
+        return
+
     check(
-        mission.state == Mission.State.IN_PROGRESS,
-        "Preserve shared mission state"
+        mission.state == Mission.State.ACCEPTED,
+        "Accepted mission state"
     )
 
     check(
-        mission.get_objective(
-            Contract.RECORD_FACADE
-        ).progress == 5.0,
-        "Preserve shared objective progress"
+        mission.reward == 500,
+        "Correct mission reward"
+    )
+
+    check(
+        mission.get_progress_ratio() == 0.0,
+        "Initial mission progress"
+    )
+
+    var objectives: Array[String] = [
+        Contract.POSITION_DRONE,
+        Contract.START_MONITORING,
+        Contract.CAPTURE_CREDENTIAL,
+        Contract.RECOVER_DRONE,
+        Contract.TRANSFER_FILE
+    ]
+
+    check(
+        not manager.advance_objective(
+            Contract.MISSION_ID,
+            Contract.TRANSFER_FILE,
+            1.0
+        ),
+        "Reject premature file transfer"
+    )
+
+    check(
+        not manager.submit_mission(Contract.MISSION_ID),
+        "Reject premature submission"
+    )
+
+    for objective_id in objectives:
+        check(
+            mission.can_advance_objective(objective_id),
+            "Unlock objective: " + objective_id
+        )
+
+        check(
+            manager.advance_objective(
+                Contract.MISSION_ID,
+                objective_id,
+                1.0
+            ),
+            "Complete objective: " + objective_id
+        )
+
+        check(
+            mission.get_objective(
+                objective_id
+            ).is_completed(),
+            "Preserve objective: " + objective_id
+        )
+
+    check(
+        mission.state == Mission.State.READY_TO_SUBMIT,
+        "Mission ready for submission"
+    )
+
+    check(
+        mission.get_progress_ratio() == 1.0,
+        "Full mission progress"
+    )
+
+    check(
+        manager.submit_mission(Contract.MISSION_ID),
+        "Submit completed mission"
+    )
+
+    check(
+        mission.state == Mission.State.COMPLETED,
+        "Completed mission state"
+    )
+
+    check(
+        not manager.submit_mission(Contract.MISSION_ID),
+        "Reject duplicate submission"
     )
 
     var second_service := MissionService.new()
@@ -107,10 +189,8 @@ func _initialize() -> void:
     )
 
     check(
-        second_service.get_manager().get_mission(
-            Contract.MISSION_ID
-        ).get_progress_ratio() == 0.0,
-        "Independent service progress"
+        second_service.get_manager().get_mission_count() == 0,
+        "Independent mission state"
     )
 
     service.free()
