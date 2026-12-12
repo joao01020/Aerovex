@@ -1,5 +1,21 @@
 extends Node3D
 
+const SubstationLayout = preload(
+	"res://scripts/environment/infrastructure/substation_layout.gd"
+)
+
+var substation_height: float = 0.0
+
+const RoadLayout = preload(
+	"res://scripts/environment/infrastructure/road_layout.gd"
+)
+
+var road_paths: Array[PackedVector3Array] = []
+
+const RiverLayout = preload(
+	"res://scripts/environment/infrastructure/river_layout.gd"
+)
+
 @export var terrain_size: float = 500.0
 @export var resolution: int = 125
 @export var terrain_seed: int = 2026
@@ -12,10 +28,20 @@ func _ready() -> void:
 	noise.frequency = 0.012
 	noise.fractal_octaves = 3
 
+	for index in range(RoadLayout.ROUTES.size()):
+		road_paths.append(
+			RoadLayout.create_curve(index).get_baked_points()
+		)
+
+	substation_height = get_base_height(
+		SubstationLayout.CENTER.x,
+		SubstationLayout.CENTER.z
+	)
+
 	generate_terrain()
 
 
-func get_height(x: float, z: float) -> float:
+func get_base_height(x: float, z: float) -> float:
 	var hills := 0.0
 
 	hills += hill(x, z, 155.0, -140.0, 40.0, 65.0)
@@ -32,7 +58,85 @@ func get_height(x: float, z: float) -> float:
 	var distance_from_city := maxf(absf(x), absf(adjusted_z))
 	var blend := smoothstep(90.0, 140.0, distance_from_city)
 
-	return (hills + irregularity) * blend
+	var original_height := (hills + irregularity) * blend
+
+	return RiverLayout.shape_height(x, z, original_height)
+
+
+func get_height(x: float, z: float) -> float:
+	var height := SubstationLayout.shape_height(
+		x,
+		z,
+		get_base_height(x, z),
+		substation_height
+	)
+
+	if x > -86.0:
+		return height
+
+	var position := Vector2(x, z)
+
+	for route_index in range(road_paths.size()):
+		var points := road_paths[route_index]
+		var nearest_distance := INF
+		var nearest_point := Vector2.ZERO
+		var nearest_progress := 0.0
+		var progress := 0.0
+
+		for i in range(points.size() - 1):
+			var a := Vector2(points[i].x, points[i].z)
+			var b := Vector2(points[i + 1].x, points[i + 1].z)
+			var segment := b - a
+			var length := segment.length()
+
+			if length < 0.001:
+				continue
+
+			var t := clampf(
+				(position - a).dot(segment) / segment.length_squared(),
+				0.0,
+				1.0
+			)
+
+			var closest := a + segment * t
+			var distance := position.distance_to(closest)
+
+			if distance < nearest_distance:
+				nearest_distance = distance
+				nearest_point = closest
+				nearest_progress = progress + length * t
+
+			progress += length
+
+		if nearest_distance > 13.0:
+			continue
+
+		var road_height := get_base_height(
+			nearest_point.x,
+			nearest_point.y
+		)
+
+		if route_index == 1:
+			var elevation := RoadLayout.viaduct_height(
+				nearest_progress
+			)
+
+			if elevation > 2.0:
+				continue
+
+		var influence := 1.0 - smoothstep(
+			8.0,
+			13.0,
+			nearest_distance
+		)
+
+		height = lerpf(
+			height,
+			road_height - 0.45,
+			influence
+		)
+
+	return height
 
 
 func hill(

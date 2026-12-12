@@ -122,6 +122,13 @@ func _ready() -> void:
 	create_windows_batch()
 	create_residential_windows_batch()
 	create_roads()
+	preload(
+		"res://scripts/environment/infrastructure/road_extension.gd"
+	).new().generate(self)
+	preload(
+		"res://scripts/environment/infrastructure/electrical_substation.gd"
+	).new().generate(self)
+
 	create_building_beacons()
 	residential_details.print_summary()
 	create_boxes_batch()
@@ -963,6 +970,10 @@ func create_roads() -> void:
 	)
 
 	create_northern_road(extent)
+
+	preload(
+		"res://scripts/environment/infrastructure/bridge_generator.gd"
+	).new().generate(self)
 
 	create_crosswalks(road_centers)
 
