@@ -16,6 +16,8 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
 
+WorldMarker="*res://scripts/debug/world_marker.gd"
+
 PerformanceMonitor="*res://scripts/debug/performance_monitor.gd"
 
 [display]
