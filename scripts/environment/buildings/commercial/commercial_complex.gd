@@ -1,5 +1,9 @@
 extends RefCounted
 
+const BankFacade = preload(
+    "res://scripts/environment/buildings/commercial/bank_facade.gd"
+)
+
 const POSITION := Vector3(-29.5, 0, 29.5)
 
 const FRAME := Color("#b8b9b6")
@@ -34,6 +38,7 @@ func generate(owner: Node3D, position_value: Vector3) -> void:
     )
 
     create_glass_entrance()
+    BankFacade.new().generate(city, origin)
     create_main_tower()
     create_curved_building()
 

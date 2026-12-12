@@ -685,6 +685,11 @@ func create_architectural_openings(
 
 
 
+const DataCenter = preload(
+	"res://scripts/environment/buildings/industrial/data_center.gd"
+)
+
+
 const IndustrialFactory = preload(
     "res://scripts/environment/buildings/industrial/industrial_factory.gd"
 )
@@ -692,6 +697,10 @@ const IndustrialFactory = preload(
 
 func create_industrial_block(origin: Vector3) -> void:
 	var height := rng.randf_range(5.0, 8.0)
+
+	if origin.distance_to(DataCenter.POSITION) < 0.1:
+		DataCenter.new().generate(self, origin)
+		return
 
 	if origin.distance_to(IndustrialStorage.STORAGE_POSITION) < 0.1:
 		IndustrialStorage.new().generate(self, origin)
@@ -1422,22 +1431,11 @@ func get_map_data() -> CityMapData:
 
 
 func create_reconnaissance_building(origin: Vector3) -> void:
-	var box_count := box_transforms.size()
-	var glass_count := glass_transforms.size()
-	var child_count := get_child_count()
-
-	# Preserve the procedural generator sequence.
-	create_building(origin)
-
-	box_transforms.resize(box_count)
-	box_colors.resize(box_count)
-	glass_transforms.resize(glass_count)
-	glass_colors.resize(glass_count)
-
-	while get_child_count() > child_count:
-		var generated := get_child(child_count)
-		remove_child(generated)
-		generated.free()
+	building_generator.call(
+		"skip_building",
+		min_height,
+		max_height
+	)
 
 	var building := ReconnaissanceBuilding.new()
 	building.name = "ReconnaissanceBuilding"

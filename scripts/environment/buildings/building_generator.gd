@@ -219,6 +219,7 @@ func create_glass_floor(
 	y: float,
 	glass_height: float
 ) -> void:
+
 	for side in [-1.0, 1.0]:
 		box(
 			origin + Vector3(0, y, side * (depth / 2.0 + 0.03)),
@@ -459,6 +460,19 @@ func concrete_box(
 		size_value,
 		color
 	)
+
+
+func skip_building(min_height: float, max_height: float) -> void:
+	var style := rng.randi_range(0, 2)
+	rng.randf_range(8.5, 10.5)
+	rng.randf_range(8.5, 10.5)
+
+	var floors := maxi(
+		3,
+		floori(rng.randf_range(min_height, max_height) / 3.0)
+	)
+
+	consume_replaced_building_rng(style, floors)
 
 
 func consume_replaced_building_rng(
