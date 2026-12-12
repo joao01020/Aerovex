@@ -150,6 +150,12 @@ func _ready() -> void:
 	wildlife.name = "Wildlife"
 	add_child(wildlife)
 
+	var vehicles := preload(
+	    "res://scripts/environment/vehicles/vehicle_generator.gd"
+	).new()
+	vehicles.name = "Vehicles"
+	add_child(vehicles)
+
 	if "--enable-world-streaming" in OS.get_cmdline_user_args():
 		call_deferred("_initialize_world_streaming")
 
