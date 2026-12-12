@@ -8,6 +8,7 @@ const CABLE_SEGMENTS := 8
 
 var city: Node3D
 var poles: Array[Vector3] = []
+var connected_poles: Dictionary = {}
 
 var concrete: StandardMaterial3D
 var metal: StandardMaterial3D
@@ -67,6 +68,16 @@ func generate(
     connect_main_network()
     connect_residences(connections)
 
+    var candidates := poles.duplicate()
+    poles.clear()
+
+    for base in candidates:
+        if connected_poles.has(base):
+            build_pole(base)
+
+    print("[PowerGrid] Isolated poles removed: ",
+        candidates.size() - poles.size())
+
     if not poles.is_empty():
         create_transformer(poles[0])
 
@@ -88,6 +99,17 @@ func generate(
 
 
 func create_pole(base: Vector3) -> void:
+    var layout = preload(
+        "res://scripts/environment/layout/organic_residential_layout.gd"
+    )
+
+    if layout.distance_to_road(base) < layout.ROAD_WIDTH * 0.5 + 1.5:
+        return
+
+    poles.append(base)
+
+
+func build_pole(base: Vector3) -> void:
     poles.append(base)
 
     var shaft := CylinderMesh.new()
@@ -150,6 +172,9 @@ func connect_main_network() -> void:
             if distance > 25.0:
                 continue
 
+            connected_poles[a] = true
+            connected_poles[b] = true
+
             for offset in [-0.42, 0.0, 0.42]:
                 var attachment := Vector3(
                     offset,
@@ -190,6 +215,8 @@ func connect_residences(connections: Dictionary) -> void:
 
         if nearest_distance == INF:
             continue
+
+        connected_poles[nearest] = true
 
         var attachment := nearest + Vector3(
             0, POLE_HEIGHT - 0.85, 0

@@ -50,15 +50,73 @@ func generate_streetlights() -> void:
 		for index in range(5):
 			var p := -72.0 + float(index) * 36.0 + 3.0
 
-			create_pole(
-				Vector3(road + 4.6, 0.2, p),
-				Vector3.LEFT
+			var vertical := Vector3(road + 4.6, 0.2, p)
+			var horizontal := Vector3(p, 0.2, road + 4.6)
+
+			if not is_residential_area(vertical):
+				create_pole(vertical, Vector3.LEFT)
+
+			if not is_residential_area(horizontal):
+				create_pole(horizontal, Vector3.FORWARD)
+
+	var layout = preload(
+		"res://scripts/environment/layout/organic_residential_layout.gd"
+	)
+
+	var placed: Array[Vector3] = []
+
+	for index in range(layout.ROUTES.size()):
+		var curve: Curve3D = layout.create_curve(index)
+		var distance := 12.0
+
+		while distance < curve.get_baked_length() - 15.0:
+			var point := curve.sample_baked(distance)
+			var previous := curve.sample_baked(distance - 1.0)
+			var next := curve.sample_baked(distance + 1.0)
+
+			var tangent := (next - previous).normalized()
+			var side := tangent.cross(Vector3.UP)
+
+			var base: Vector3 = point + side * (
+				layout.ROAD_WIDTH * 0.5 + 1.2
 			)
 
-			create_pole(
-				Vector3(p, 0.2, road + 4.6),
-				Vector3.FORWARD
+			base.y = 0.2
+
+			var valid: bool = (
+				is_residential_area(base)
+				and layout.distance_to_road(base)
+					> layout.ROAD_WIDTH * 0.5 + 0.5
+				and base.distance_to(layout.PLAYER_RESIDENCE) > 8.0
 			)
+
+			for existing in placed:
+				if existing.distance_to(base) < 12.0:
+					valid = false
+					break
+
+			if valid:
+				for x in [29.5, 42.5, 65.5, 78.5]:
+					for z in [-42.5, -29.5, -6.5, 6.5, 29.5, 42.5]:
+						var house := Vector3(x, 0.0, z)
+
+						if not layout.can_place_house(house):
+							continue
+
+						if base.distance_to(house) < 6.8:
+							valid = false
+
+			if valid:
+				create_pole(base, -side)
+				placed.append(base)
+
+			distance += 20.0
+
+	print("[OrganicStreetlights] Poles: ", placed.size())
+
+
+func is_residential_area(point: Vector3) -> bool:
+	return point.x > 22.0 and absf(point.z) < 50.0
 
 
 func create_pole(

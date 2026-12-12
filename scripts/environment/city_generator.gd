@@ -261,7 +261,10 @@ func select_residential_brick_houses() -> void:
 					if position_value.distance_to(
 						Vector3(29.5, 0, -6.5)
 					) >= 0.1:
-						candidates.append(position_value)
+						if preload(
+							"res://scripts/environment/layout/organic_residential_layout.gd"
+						).can_place_house(position_value):
+							candidates.append(position_value)
 
 	residential_details = ResidentialDetails.new(self, city_seed)
 	residential_details.select_houses(candidates)
@@ -321,7 +324,12 @@ func generate_city() -> void:
 				(float(z) - center) * spacing
 			)
 
-			create_pavement(origin, x == middle and z == middle)
+			var organic_residential := (
+				x > middle and z > 0 and z < blocks - 1
+			)
+
+			if not organic_residential:
+				create_pavement(origin, x == middle and z == middle)
 
 			if x == middle and z == middle:
 				continue
@@ -370,7 +378,10 @@ func create_residential_block(origin: Vector3) -> void:
 			) < 0.1:
 					continue
 
-			create_house(house_position)
+			if preload(
+				"res://scripts/environment/layout/organic_residential_layout.gd"
+			).can_place_house(house_position):
+				create_house(house_position)
 
 
 const ResidentialGenerator = preload(
@@ -943,7 +954,9 @@ func create_roads() -> void:
 					and p - marking_length / 2.0 < horizontal_end
 				)
 
-				if not worn_vertical:
+				if not worn_vertical and not (
+					road > 22.0 and absf(p) < 50.0
+				):
 					create_box(
 						Vector3(road, 0.015, p),
 						Vector3(marking_width, marking_height, marking_length),
@@ -951,7 +964,9 @@ func create_roads() -> void:
 						false
 					)
 
-				if not worn_horizontal:
+				if not worn_horizontal and not (
+					p > 22.0 and absf(road) < 50.0
+				):
 					create_box(
 						Vector3(p, 0.015, road),
 						Vector3(marking_length, marking_height, marking_width),
@@ -1034,6 +1049,18 @@ func create_crosswalks(road_centers: Array[float]) -> void:
 	for road_x in road_centers:
 		for road_z in road_centers:
 			for direction in range(4):
+				if road_x > 22.0:
+					crossing_index += 1
+					continue
+
+				if (
+					is_equal_approx(road_x, 18.0)
+					and absf(road_z) < 50.0
+					and direction == 3
+				):
+					crossing_index += 1
+					continue
+
 				var worn := worn_indices.has(crossing_index)
 
 				for stripe in range(stripe_count):
@@ -1405,16 +1432,45 @@ func get_glass_material() -> ShaderMaterial:
 
 
 func create_asphalt_surface() -> void:
+	create_asphalt_section(
+		"CommercialAsphalt",
+		Vector2(108.0, 172.0),
+		Vector3(-32.0, 0.005, 0.0)
+	)
+
+	create_asphalt_section(
+		"IndustrialAsphalt",
+		Vector2(64.0, 36.0),
+		Vector3(54.0, 0.005, -68.0)
+	)
+
+	create_asphalt_section(
+		"ParkAsphalt",
+		Vector2(64.0, 36.0),
+		Vector3(54.0, 0.005, 68.0)
+	)
+
+	preload(
+		"res://scripts/environment/layout/organic_road_generator.gd"
+	).new().generate(self)
+
+
+func create_asphalt_section(
+	surface_name: String,
+	size_value: Vector2,
+	position_value: Vector3
+) -> void:
 	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(172.0, 172.0)
+	mesh.size = size_value
 
 	var visual := MeshInstance3D.new()
-	visual.name = "AsphaltSurface"
+	visual.name = surface_name
 	visual.mesh = mesh
-	visual.position.y = 0.005
+	visual.position = position_value
 	visual.material_override = preload(
 		"res://assets/materials/environment/asphalt_weathered.tres"
 	)
+
 	visual.cast_shadow = (
 		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	)
