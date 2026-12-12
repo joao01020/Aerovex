@@ -4,6 +4,11 @@ uniform sampler2D vegetation_texture : source_color, filter_linear_mipmap_anisot
 uniform sampler2D soil_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D vegetation_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 
+uniform sampler2D rock_texture : source_color, filter_linear_mipmap, repeat_enable;
+
+uniform float rock_scale = 16.0;
+uniform float rock_threshold = 0.76;
+
 uniform float vegetation_scale = 20.0;
 uniform float soil_scale = 13.0;
 uniform float soil_threshold = 0.62;
@@ -57,12 +62,47 @@ void fragment() {
         UV * vegetation_scale
     ).rgb;
 
-    ALBEDO = mix(vegetation, soil, blend);
+    vec2 park_cell = floor(
+        (world_position.xz + vec2(18.0)) / 36.0
+    );
+
+    float park_random = hash21(
+        park_cell + vec2(17.3, 42.8)
+    );
+
+    float rock_enabled = step(0.55, park_random);
+
+    float irregular_noise = mix(
+        noise_value,
+        value_noise(
+            world_position.xz * 0.83 + vec2(12.7, 8.3)
+        ),
+        0.35
+    );
+
+    float rock_blend = smoothstep(
+        rock_threshold - 0.06,
+        rock_threshold + 0.06,
+        irregular_noise
+    );
+
+    rock_blend *= rock_enabled * mix(
+        0.35, 0.75, park_random
+    );
+
+    vec3 rock = texture(
+        rock_texture,
+        UV * rock_scale
+    ).rgb;
+
+    vec3 ground_color = mix(vegetation, soil, blend);
+
+    ALBEDO = mix(ground_color, rock, rock_blend);
 
     NORMAL_MAP = mix(
         vegetation_detail,
         vec3(0.5, 0.5, 1.0),
-        blend
+        max(blend, rock_blend)
     );
 
     NORMAL_MAP_DEPTH = 0.6;

@@ -160,10 +160,9 @@ func assign_lamp_colors() -> void:
 
 
 func create_batches() -> void:
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color("#69737c")
-	metal.metallic = 0.3
-	metal.roughness = 0.8
+	var metal := preload(
+		"res://assets/materials/environment/streetlight_metal.tres"
+	)
 
 	create_batch(
 		geometry_transforms,
