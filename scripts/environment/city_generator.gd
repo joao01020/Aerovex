@@ -144,6 +144,12 @@ func _ready() -> void:
 	residential_details.create_meter_batches()
 	create_glass_batch()
 
+	var wildlife := preload(
+	    "res://scripts/animals/wildlife_generator.gd"
+	).new()
+	wildlife.name = "Wildlife"
+	add_child(wildlife)
+
 	if "--enable-world-streaming" in OS.get_cmdline_user_args():
 		call_deferred("_initialize_world_streaming")
 
