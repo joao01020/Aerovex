@@ -1,0 +1,152 @@
+extends Node3D
+
+static var shared_materials: Dictionary = {}
+
+var red_parts: Array[MeshInstance3D] = []
+var green_parts: Array[MeshInstance3D] = []
+
+
+func _ready() -> void:
+    initialize_materials()
+    create_structure()
+    set_signal(false, true)
+
+
+func initialize_materials() -> void:
+    if not shared_materials.is_empty():
+        return
+
+    shared_materials["metal"] = preload(
+        "res://assets/materials/environment/streetlight_metal.tres"
+    )
+
+    var housing := StandardMaterial3D.new()
+    housing.albedo_color = Color("#191c20")
+    housing.roughness = 0.85
+    shared_materials["housing"] = housing
+
+    var inactive := StandardMaterial3D.new()
+    inactive.albedo_color = Color("#25292b")
+    shared_materials["off"] = inactive
+
+    for key in ["red", "green"]:
+        var color := Color("#ff3025") if key == "red" else Color("#25e66b")
+
+        var material := StandardMaterial3D.new()
+        material.albedo_color = color
+        material.emission_enabled = true
+        material.emission = color
+        material.emission_energy_multiplier = 2.0
+
+        shared_materials[key] = material
+
+
+func create_structure() -> void:
+    part(
+        Vector3(0, 1.35, 0),
+        Vector3(0.10, 2.7, 0.10),
+        "metal"
+    )
+
+    part(
+        Vector3(0, 2.55, 0.09),
+        Vector3(0.32, 0.65, 0.18),
+        "housing"
+    )
+
+    for y in [2.71, 2.39]:
+        part(
+            Vector3(0, y + 0.14, 0.22),
+            Vector3(0.31, 0.04, 0.20),
+            "housing"
+        )
+
+    create_person(2.71, false, red_parts)
+    create_person(2.39, true, green_parts)
+
+    var body := StaticBody3D.new()
+    var collider := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+
+    shape.size = Vector3(0.10, 2.7, 0.10)
+    collider.shape = shape
+    collider.position.y = 1.35
+
+    add_child(body)
+    body.add_child(collider)
+
+
+func create_person(
+    y: float,
+    walking: bool,
+    parts: Array[MeshInstance3D]
+) -> void:
+    parts.append(part(
+        Vector3(0, y + 0.095, 0.19),
+        Vector3(0.048, 0.048, 0.018),
+        "off"
+    ))
+
+    parts.append(part(
+        Vector3(0, y + 0.015, 0.19),
+        Vector3(0.055, 0.10, 0.018),
+        "off"
+    ))
+
+    for side in [-1.0, 1.0]:
+        var arm := part(
+            Vector3(side * 0.055, y + 0.015, 0.19),
+            Vector3(0.025, 0.085, 0.018),
+            "off"
+        )
+
+        var leg := part(
+            Vector3(side * 0.028, y - 0.085, 0.19),
+            Vector3(0.028, 0.10, 0.018),
+            "off"
+        )
+
+        if walking:
+            arm.rotation_degrees.z = side * 35.0
+            leg.rotation_degrees.z = side * 28.0
+            leg.position.x = side * 0.045
+
+        parts.append(arm)
+        parts.append(leg)
+
+
+func set_signal(
+    walk: bool,
+    red_visible: bool = true
+) -> void:
+    for visual in red_parts:
+        visual.material_override = shared_materials[
+            "red" if not walk and red_visible else "off"
+        ]
+
+    for visual in green_parts:
+        visual.material_override = shared_materials[
+            "green" if walk else "off"
+        ]
+
+
+func part(
+    location: Vector3,
+    dimensions: Vector3,
+    material_key: String
+) -> MeshInstance3D:
+    var visual := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+
+    mesh.size = dimensions
+    visual.mesh = mesh
+    visual.position = location
+    visual.material_override = shared_materials[material_key]
+
+    visual.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
+
+    add_child(visual)
+
+    return visual

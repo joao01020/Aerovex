@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+        <polygon points="76,4 180,4 252,76 252,180
+                         180,252 76,252 4,180 4,76"
+                 fill="#c82127"/>
+        <polygon points="80,15 176,15 241,80 241,176
+                         176,241 80,241 15,176 15,80"
+                 fill="none" stroke="#ffffff" stroke-width="6"/>
+        <g fill="none" stroke="#ffffff" stroke-width="10"
+           stroke-linejoin="round">
+            <path d="M42 160 V96 H69 V127 H42"/>
+            <path d="M89 160 V96 H116 V160 M89 131 H116"/>
+            <path d="M136 160 V96 H163 V127 H136
+                     M136 127 L166 160"/>
+            <path d="M211 96 H184 V160 H211 M184 127 H207"/>
+        </g>
+    </svg>

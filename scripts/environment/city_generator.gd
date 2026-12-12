@@ -1007,6 +1007,9 @@ func create_roads() -> void:
 
 	create_crosswalks(road_centers)
 
+	preload("res://scripts/environment/infrastructure/traffic_light_generator.gd").new().generate(self)
+	preload("res://scripts/environment/infrastructure/traffic_sign_generator.gd").new().generate(self)
+
 	print("[Roads] Worn access segments: 2")
 
 
