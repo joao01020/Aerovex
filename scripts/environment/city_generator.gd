@@ -2415,3 +2415,17 @@ func create_northern_road(extent: float) -> void:
 		" | Width: ",
 		road_width
 	)
+
+
+func create_atm(location: Vector3, angle: float) -> void:
+	var atm := preload(
+		"res://scripts/environment/props/atm.gd"
+	).new()
+
+	atm.name = "CommercialATM"
+	atm.position = location
+	atm.rotation.y = angle
+
+	add_child(atm)
+
+	print("[City] Commercial ATM created at: ", location)

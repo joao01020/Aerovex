@@ -49,6 +49,13 @@ func generate(
 		CommercialTower.new(city).generate(origin)
 		return
 
+	if origin.is_equal_approx(Vector3(-29.5, 0, -6.5)):
+		city.call(
+			"create_atm",
+			origin + Vector3(width * 0.5 + 0.28, 0.2, -depth * 0.25),
+			PI / 2.0
+		)
+
 	match style:
 		0:
 			create_modern(origin, width, depth, floors)
