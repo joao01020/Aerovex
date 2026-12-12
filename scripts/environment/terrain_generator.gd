@@ -1,221 +1,254 @@
 extends Node3D
 
+const OverpassLayout = preload(
+    "res://scripts/environment/infrastructure/railway_overpass_layout.gd"
+)
+
+
+
+const AvenueLayout = preload(
+    "res://scripts/environment/infrastructure/western_avenue_layout.gd"
+)
+
+const RailwayLayout = preload(
+    "res://scripts/environment/railway/railway_layout.gd"
+)
+
+
+const SubwayLayout = preload(
+    "res://scripts/environment/subway/subway_layout.gd"
+)
+
 const SubstationLayout = preload(
-	"res://scripts/environment/infrastructure/substation_layout.gd"
+    "res://scripts/environment/infrastructure/substation_layout.gd"
 )
 
 var substation_height: float = 0.0
 
 const RoadLayout = preload(
-	"res://scripts/environment/infrastructure/road_layout.gd"
+    "res://scripts/environment/infrastructure/road_layout.gd"
 )
 
-var road_paths: Array[PackedVector3Array] = []
+const RoadProfile = preload(
+    "res://scripts/environment/infrastructure/road_profile.gd"
+)
+
+var road_profiles: Dictionary = {}
+var overpass_profile: RoadProfile
 
 const RiverLayout = preload(
-	"res://scripts/environment/infrastructure/river_layout.gd"
+    "res://scripts/environment/infrastructure/river_layout.gd"
 )
 
-@export var terrain_size: float = 500.0
-@export var resolution: int = 125
+@export var terrain_size: float = 1000.0
+@export var resolution: int = 250
 @export var terrain_seed: int = 2026
 
 var noise := FastNoiseLite.new()
 
 
 func _ready() -> void:
-	noise.seed = terrain_seed
-	noise.frequency = 0.012
-	noise.fractal_octaves = 3
+    noise.seed = terrain_seed
+    noise.frequency = 0.012
+    noise.fractal_octaves = 3
 
-	for index in range(RoadLayout.ROUTES.size()):
-		road_paths.append(
-			RoadLayout.create_curve(index).get_baked_points()
-		)
+    for index in [0, 1, 3]:
+        var profile := RoadProfile.new()
 
-	substation_height = get_base_height(
-		SubstationLayout.CENTER.x,
-		SubstationLayout.CENTER.z
-	)
+        var crest := 2.0
 
-	generate_terrain()
+        if index == 1:
+            crest = 4.0
+
+        profile.generate(
+            RoadLayout.create_curve(index),
+            0.006,
+            AvenueLayout.SURFACE_HEIGHT,
+            crest
+        )
+
+        road_profiles[index] = profile
+
+    overpass_profile = RoadProfile.new()
+    overpass_profile.generate(
+        OverpassLayout.create_curve(),
+        AvenueLayout.SURFACE_HEIGHT,
+        AvenueLayout.SURFACE_HEIGHT,
+        OverpassLayout.DECK_HEIGHT
+    )
+
+    substation_height = get_base_height(
+        SubstationLayout.CENTER.x,
+        SubstationLayout.CENTER.z
+    )
+
+
+    generate_terrain()
 
 
 func get_base_height(x: float, z: float) -> float:
-	var hills := 0.0
+    var hills := 0.0
 
-	hills += hill(x, z, 155.0, -140.0, 40.0, 65.0)
-	hills += hill(x, z, -160.0, 140.0, 24.0, 70.0)
-	hills += hill(x, z, 170.0, 160.0, 18.0, 55.0)
+    hills += hill(x, z, 155.0, -140.0, 40.0, 65.0)
+    hills += hill(x, z, -160.0, 140.0, 24.0, 70.0)
+    hills += hill(x, z, 170.0, 160.0, 18.0, 55.0)
 
-	var irregularity := noise.get_noise_2d(x, z) * 5.0
+    var irregularity := noise.get_noise_2d(x, z) * 5.0
 
-	var adjusted_z := z
+    var adjusted_z := z
 
-	if z < 0.0:
-		adjusted_z = minf(0.0, z + 12.0)
+    if z < 0.0:
+        adjusted_z = minf(0.0, z + 12.0)
 
-	var distance_from_city := maxf(absf(x), absf(adjusted_z))
-	var blend := smoothstep(90.0, 140.0, distance_from_city)
+    var distance_from_city := maxf(absf(x), absf(adjusted_z))
+    var blend := smoothstep(90.0, 140.0, distance_from_city)
 
-	var original_height := (hills + irregularity) * blend
+    var original_height := (hills + irregularity) * blend
 
-	return RiverLayout.shape_height(x, z, original_height)
+    return RiverLayout.shape_height(x, z, original_height)
 
 
 func get_height(x: float, z: float) -> float:
-	var height := SubstationLayout.shape_height(
-		x,
-		z,
-		get_base_height(x, z),
-		substation_height
-	)
+    var height := SubstationLayout.shape_height(
+        x,
+        z,
+        get_base_height(x, z),
+        substation_height
+    )
 
-	if x > -86.0:
-		return height
+    if x > -86.0:
+        return height
 
-	var position := Vector2(x, z)
+    var position := Vector2(x, z)
 
-	for route_index in range(road_paths.size()):
-		var points := road_paths[route_index]
-		var nearest_distance := INF
-		var nearest_point := Vector2.ZERO
-		var nearest_progress := 0.0
-		var progress := 0.0
+    if x >= -255.0 and x <= -80.0 and absf(z) <= 110.0:
+        for route_index in road_profiles:
+            var profile: RoadProfile = road_profiles[route_index]
 
-		for i in range(points.size() - 1):
-			var a := Vector2(points[i].x, points[i].z)
-			var b := Vector2(points[i + 1].x, points[i + 1].z)
-			var segment := b - a
-			var length := segment.length()
+            height = profile.shape_terrain(
+                position,
+                height,
+                RoadLayout.ROAD_WIDTH * 0.5,
+                route_index == 1
+            )
 
-			if length < 0.001:
-				continue
-
-			var t := clampf(
-				(position - a).dot(segment) / segment.length_squared(),
-				0.0,
-				1.0
-			)
-
-			var closest := a + segment * t
-			var distance := position.distance_to(closest)
-
-			if distance < nearest_distance:
-				nearest_distance = distance
-				nearest_point = closest
-				nearest_progress = progress + length * t
-
-			progress += length
-
-		if nearest_distance > 13.0:
-			continue
-
-		var road_height := get_base_height(
-			nearest_point.x,
-			nearest_point.y
-		)
-
-		if route_index == 1:
-			var elevation := RoadLayout.viaduct_height(
-				nearest_progress
-			)
-
-			if elevation > 2.0:
-				continue
-
-		var influence := 1.0 - smoothstep(
-			8.0,
-			13.0,
-			nearest_distance
-		)
-
-		height = lerpf(
-			height,
-			road_height - 0.45,
-			influence
-		)
-
-	return height
+    height = AvenueLayout.shape_height(x, z, height)
+    height = shape_overpass_terrain(x, z, height)
+    return RailwayLayout.shape_height(x, height)
 
 
 func hill(
-	x: float,
-	z: float,
-	center_x: float,
-	center_z: float,
-	height: float,
-	radius: float
+    x: float,
+    z: float,
+    center_x: float,
+    center_z: float,
+    height: float,
+    radius: float
 ) -> float:
-	var dx := x - center_x
-	var dz := z - center_z
-	var distance_squared := dx * dx + dz * dz
+    var dx := x - center_x
+    var dz := z - center_z
+    var distance_squared := dx * dx + dz * dz
 
-	return height * exp(
-		-distance_squared / (2.0 * radius * radius)
-	)
+    return height * exp(
+        -distance_squared / (2.0 * radius * radius)
+    )
 
 
 func terrain_color(height: float) -> Color:
-	var low := Color("#65764d")
-	var high := Color("#8b8d76")
+    var low := Color("#65764d")
+    var high := Color("#8b8d76")
 
-	return low.lerp(
-		high,
-		clampf(height / 40.0, 0.0, 1.0)
-	)
+    return low.lerp(
+        high,
+        clampf(height / 40.0, 0.0, 1.0)
+    )
 
 
 func generate_terrain() -> void:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var step := terrain_size / float(resolution)
-	var half := terrain_size / 2.0
+    var step := terrain_size / float(resolution)
+    var half := terrain_size / 2.0
 
-	for z in range(resolution + 1):
-		for x in range(resolution + 1):
-			var px := float(x) * step - half
-			var pz := float(z) * step - half
-			var height := get_height(px, pz)
+    for z in range(resolution + 1):
+        for x in range(resolution + 1):
+            var px := float(x) * step - half
+            var pz := float(z) * step - half
+            var height := get_height(px, pz)
 
-			surface.set_uv(Vector2(px / 90.0, pz / 90.0))
-			surface.add_vertex(Vector3(px, height, pz))
+            surface.set_uv(Vector2(px / 90.0, pz / 90.0))
+            surface.add_vertex(Vector3(px, height, pz))
 
-	var stride := resolution + 1
+    var stride := resolution + 1
 
-	for z in range(resolution):
-		for x in range(resolution):
-			var a := z * stride + x
-			var b := a + 1
-			var c := a + stride
-			var d := c + 1
+    for z in range(resolution):
+        for x in range(resolution):
+            var cell := Rect2(
+                Vector2(float(x) * step - half, float(z) * step - half),
+                Vector2(step, step)
+            )
 
-			surface.add_index(a)
-			surface.add_index(b)
-			surface.add_index(c)
+            if SubwayLayout.intersects_entrance(cell):
+                continue
 
-			surface.add_index(b)
-			surface.add_index(d)
-			surface.add_index(c)
+            var a := z * stride + x
+            var b := a + 1
+            var c := a + stride
+            var d := c + 1
 
-	surface.generate_normals()
+            surface.add_index(a)
+            surface.add_index(b)
+            surface.add_index(c)
 
-	var mesh := surface.commit()
+            surface.add_index(b)
+            surface.add_index(d)
+            surface.add_index(c)
 
-	var material := preload("res://assets/materials/environment/terrain.tres")
+    surface.generate_normals()
 
-	var visual := MeshInstance3D.new()
-	visual.name = "TerrainMesh"
-	visual.mesh = mesh
-	visual.material_override = material
-	visual.cast_shadow = (
-		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	)
+    var mesh := surface.commit()
 
-	add_child(visual)
+    var material := preload("res://assets/materials/environment/terrain.tres")
 
-	visual.create_trimesh_collision()
+    var visual := MeshInstance3D.new()
+    visual.name = "TerrainMesh"
+    visual.mesh = mesh
+    visual.material_override = material
+    visual.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
 
-	print("[Terrain] Size: ", terrain_size, " meters")
-	print("[Terrain] Triangles: ", resolution * resolution * 2)
+    add_child(visual)
+
+    visual.create_trimesh_collision()
+
+    print("[Terrain] Size: ", terrain_size, " meters")
+    print("[Terrain] Triangles: ", resolution * resolution * 2)
+
+
+func shape_overpass_terrain(
+    x: float,
+    z: float,
+    original_height: float
+) -> float:
+    if x < -490.0 or x > -215.0:
+        return original_height
+
+    if z < 150.0 or z > 370.0:
+        return original_height
+
+    return overpass_profile.shape_terrain(
+        Vector2(x, z),
+        original_height,
+        OverpassLayout.WIDTH * 0.5,
+        true
+    )
+
+
+func get_road_profile(index: int) -> RoadProfile:
+    return road_profiles[index]
+
+
+func get_overpass_profile() -> RoadProfile:
+    return overpass_profile

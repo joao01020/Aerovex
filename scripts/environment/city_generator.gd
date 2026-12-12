@@ -1,5 +1,10 @@
 extends Node3D
 
+
+const SubwayLayout = preload(
+    "res://scripts/environment/subway/subway_layout.gd"
+)
+
 const IndustrialStorage = preload(
     "res://scripts/environment/buildings/industrial/industrial_storage.gd"
 )
@@ -11,11 +16,11 @@ const PowerGridGenerator = preload(
 const ResidentialGraffiti = preload("res://scripts/environment/buildings/residential/residential_graffiti.gd")
 
 const StreamingChunkConfig = preload(
-	"res://scripts/world/streaming/chunk_config.gd"
+    "res://scripts/world/streaming/chunk_config.gd"
 )
 
 const SpatialBatcher = preload(
-	"res://scripts/world/streaming/spatial_batcher.gd"
+    "res://scripts/world/streaming/spatial_batcher.gd"
 )
 
 @export var spatial_batching_enabled: bool = true
@@ -33,21 +38,21 @@ var shared_glass_material: ShaderMaterial
 
 
 const CityMapData = preload(
-	"res://scripts/navigation/city_map_data.gd"
+    "res://scripts/navigation/city_map_data.gd"
 )
 
 const BuildingGenerator = preload(
-	"res://scripts/environment/buildings/building_generator.gd"
+    "res://scripts/environment/buildings/building_generator.gd"
 )
 
 const ReconnaissanceBuilding = preload(
-	"res://scripts/environment/buildings/reconnaissance_building.gd"
+    "res://scripts/environment/buildings/reconnaissance_building.gd"
 )
 
 const RECONNAISSANCE_POSITION := Vector3(-42.5, 0, -29.5)
 
 const VegetationGenerator = preload(
-	"res://scripts/environment/vegetation/vegetation_generator.gd"
+    "res://scripts/environment/vegetation/vegetation_generator.gd"
 )
 
 var vegetation_generator: VegetationGenerator
@@ -87,133 +92,141 @@ var pavement_transforms: Array[Transform3D] = []
 
 
 var building_colors: Array[Color] = [
-	Color("#626973"),
-	Color("#8b9299"),
-	Color("#b0b4b8"),
-	Color("#474f59"),
-	Color("#a69b8d")
+    Color("#626973"),
+    Color("#8b9299"),
+    Color("#b0b4b8"),
+    Color("#474f59"),
+    Color("#a69b8d")
 ]
 
 func _ready() -> void:
 
-	if "--disable-spatial-batching" in OS.get_cmdline_user_args():
-		spatial_batching_enabled = false
+    if "--disable-spatial-batching" in OS.get_cmdline_user_args():
+        spatial_batching_enabled = false
 
-	print("[City] Spatial batching: ", spatial_batching_enabled)
+    print("[City] Spatial batching: ", spatial_batching_enabled)
 
-	rng.seed = city_seed
-	building_generator = BuildingGenerator.new(
-		self,
-		city_seed
-	)
-	create_asphalt_surface()
+    rng.seed = city_seed
+    building_generator = BuildingGenerator.new(
+        self,
+        city_seed
+    )
+    create_asphalt_surface()
 
-	vegetation_generator = VegetationGenerator.new()
-	vegetation_generator.name = "Vegetation"
-	add_child(vegetation_generator)
+    vegetation_generator = VegetationGenerator.new()
+    vegetation_generator.name = "Vegetation"
+    add_child(vegetation_generator)
 
-	generate_city()
-	PowerGridGenerator.new().generate(
-		self, residential_details.power_connections
-	)
-	create_urban_vegetation()
-	preload("res://scripts/environment/infrastructure/bench_generator.gd").new().generate(self)
-	vegetation_generator.print_summary()
-	create_windows_batch()
-	create_residential_windows_batch()
-	create_roads()
-	preload(
-		"res://scripts/environment/infrastructure/road_extension.gd"
-	).new().generate(self)
-	preload(
-		"res://scripts/environment/infrastructure/electrical_substation.gd"
-	).new().generate(self)
+    generate_city()
+    PowerGridGenerator.new().generate(
+        self, residential_details.power_connections
+    )
+    create_urban_vegetation()
+    preload("res://scripts/environment/infrastructure/bench_generator.gd").new().generate(self)
+    vegetation_generator.print_summary()
+    create_windows_batch()
+    create_residential_windows_batch()
+    create_roads()
+    preload(
+        "res://scripts/environment/infrastructure/road_extension.gd"
+    ).new().generate(self)
+    preload(
+        "res://scripts/environment/infrastructure/electrical_substation.gd"
+    ).new().generate(self)
 
-	create_building_beacons()
-	residential_details.print_summary()
-	create_boxes_batch()
-	create_pavement_batch()
-	create_building_concrete_batch()
-	create_roof_tiles_batch()
-	create_residential_bricks_batch()
-	create_residential_concrete_batch()
-	create_facade_panels_batch()
-	create_industrial_wall_batch()
-	create_industrial_gate_batch()
-	residential_doors.create_batches()
-	residential_details.create_meter_batches()
-	create_glass_batch()
+    create_building_beacons()
+    residential_details.print_summary()
+    create_boxes_batch()
+    create_pavement_batch()
+    create_building_concrete_batch()
+    create_roof_tiles_batch()
+    create_residential_bricks_batch()
+    create_residential_concrete_batch()
+    create_facade_panels_batch()
+    create_industrial_wall_batch()
+    create_industrial_gate_batch()
+    residential_doors.create_batches()
+    residential_details.create_meter_batches()
+    create_glass_batch()
 
-	var wildlife := preload(
-	    "res://scripts/animals/wildlife_generator.gd"
-	).new()
-	wildlife.name = "Wildlife"
-	add_child(wildlife)
+    var wildlife := preload(
+        "res://scripts/animals/wildlife_generator.gd"
+    ).new()
+    wildlife.name = "Wildlife"
+    add_child(wildlife)
 
-	var vehicles := preload(
-	    "res://scripts/environment/vehicles/vehicle_generator.gd"
-	).new()
-	vehicles.name = "Vehicles"
-	add_child(vehicles)
+    var vehicles := preload(
+        "res://scripts/environment/vehicles/vehicle_generator.gd"
+    ).new()
+    vehicles.name = "Vehicles"
+    add_child(vehicles)
 
-	if "--enable-world-streaming" in OS.get_cmdline_user_args():
-		call_deferred("_initialize_world_streaming")
+    preload(
+        "res://scripts/environment/props/manhole_generator.gd"
+    ).new().generate(self)
+
+    preload(
+        "res://scripts/environment/props/trash_bag_generator.gd"
+    ).new().generate(self)
+
+    if "--enable-world-streaming" in OS.get_cmdline_user_args():
+        call_deferred("_initialize_world_streaming")
 
 func _initialize_world_streaming() -> void:
-	if not spatial_batching_enabled:
-		print("[CityStreaming] Spatial batching required")
-		return
+    if not spatial_batching_enabled:
+        print("[CityStreaming] Spatial batching required")
+        return
 
-	if is_instance_valid(city_streaming_controller):
-		return
+    if is_instance_valid(city_streaming_controller):
+        return
 
-	var world := get_parent()
+    var world := get_parent()
 
-	if not is_instance_valid(world):
-		return
+    if not is_instance_valid(world):
+        return
 
-	var player := world.get_node_or_null("Player") as Node3D
-	var drone := world.get_node_or_null("Drone") as Node3D
+    var player := world.get_node_or_null("Player") as Node3D
+    var drone := world.get_node_or_null("Drone") as Node3D
 
-	if not is_instance_valid(player):
-		print("[CityStreaming] Player unavailable")
-		return
+    if not is_instance_valid(player):
+        print("[CityStreaming] Player unavailable")
+        return
 
-	if not is_instance_valid(drone):
-		print("[CityStreaming] Drone unavailable")
-		return
+    if not is_instance_valid(drone):
+        print("[CityStreaming] Drone unavailable")
+        return
 
-	var controller := CityStreamingController.new()
-	controller.name = "CityStreamingController"
-	controller.visual_handoff_enabled = (
-		"--enable-visual-handoff" in OS.get_cmdline_user_args()
-	)
-	controller.unloading_enabled = (
-		"--enable-world-unloading" in OS.get_cmdline_user_args()
-	)
-	controller.prediction_enabled = (
-		"--enable-world-prediction" in OS.get_cmdline_user_args()
-	)
+    var controller := CityStreamingController.new()
+    controller.name = "CityStreamingController"
+    controller.visual_handoff_enabled = (
+        "--enable-visual-handoff" in OS.get_cmdline_user_args()
+    )
+    controller.unloading_enabled = (
+        "--enable-world-unloading" in OS.get_cmdline_user_args()
+    )
+    controller.prediction_enabled = (
+        "--enable-world-prediction" in OS.get_cmdline_user_args()
+    )
 
-	controller.hlod_enabled = (
-		"--enable-world-hlod" in OS.get_cmdline_user_args()
-	)
+    controller.hlod_enabled = (
+        "--enable-world-hlod" in OS.get_cmdline_user_args()
+    )
 
-	add_child(controller)
+    add_child(controller)
 
-	if not controller.initialize(
-		self,
-		streaming_chunk_config,
-		player,
-		drone
-	):
-		print("[CityStreaming] Initialization failed")
-		controller.queue_free()
-		return
+    if not controller.initialize(
+        self,
+        streaming_chunk_config,
+        player,
+        drone
+    ):
+        print("[CityStreaming] Initialization failed")
+        controller.queue_free()
+        return
 
-	city_streaming_controller = controller
+    city_streaming_controller = controller
 
-	print("[CityStreaming] Experimental integration enabled")
+    print("[CityStreaming] Experimental integration enabled")
 
 
 var residential_brick_positions: Array[Vector3] = []
@@ -226,182 +239,182 @@ var residential_concrete_colors: Array[Color] = []
 
 
 const ResidentialDetails = preload(
-	"res://scripts/environment/buildings/residential_details.gd"
+    "res://scripts/environment/buildings/residential_details.gd"
 )
 
 var residential_details: ResidentialDetails
 
 const ResidentialDoors = preload(
-	"res://scripts/environment/buildings/residential/residential_doors.gd"
+    "res://scripts/environment/buildings/residential/residential_doors.gd"
 )
 
 var residential_doors: ResidentialDoors
 
 
 const ResidentialLayout = preload(
-	"res://scripts/environment/buildings/residential/residential_layout.gd"
+    "res://scripts/environment/buildings/residential/residential_layout.gd"
 )
 
 var residential_layout: ResidentialLayout
 
 
 func select_residential_brick_houses() -> void:
-	residential_brick_positions.clear()
-	residential_concrete_positions.clear()
+    residential_brick_positions.clear()
+    residential_concrete_positions.clear()
 
-	var candidates: Array[Vector3] = []
-	var spacing := block_size + road_width
-	var center := float(blocks - 1) / 2.0
-	var middle := floori(float(blocks) / 2.0)
+    var candidates: Array[Vector3] = []
+    var spacing := block_size + road_width
+    var center := float(blocks - 1) / 2.0
+    var middle := floori(float(blocks) / 2.0)
 
-	for x in range(middle + 1, blocks):
-		for z in range(1, blocks - 1):
-			var origin := Vector3(
-				(float(x) - center) * spacing,
-				0.0,
-				(float(z) - center) * spacing
-			)
+    for x in range(middle + 1, blocks):
+        for z in range(1, blocks - 1):
+            var origin := Vector3(
+                (float(x) - center) * spacing,
+                0.0,
+                (float(z) - center) * spacing
+            )
 
-			for bx in range(2):
-				for bz in range(2):
-					var position_value := origin + Vector3(
-						(float(bx) - 0.5) * 13.0,
-						0.0,
-						(float(bz) - 0.5) * 13.0
-					)
+            for bx in range(2):
+                for bz in range(2):
+                    var position_value := origin + Vector3(
+                        (float(bx) - 0.5) * 13.0,
+                        0.0,
+                        (float(bz) - 0.5) * 13.0
+                    )
 
-					if position_value.distance_to(
-						Vector3(29.5, 0, -6.5)
-					) >= 0.1:
-						if preload(
-							"res://scripts/environment/layout/organic_residential_layout.gd"
-						).can_place_house(position_value):
-							candidates.append(position_value)
+                    if position_value.distance_to(
+                        Vector3(29.5, 0, -6.5)
+                    ) >= 0.1:
+                        if preload(
+                            "res://scripts/environment/layout/organic_residential_layout.gd"
+                        ).can_place_house(position_value):
+                            candidates.append(position_value)
 
-	residential_details = ResidentialDetails.new(self, city_seed)
-	residential_details.select_houses(candidates)
+    residential_details = ResidentialDetails.new(self, city_seed)
+    residential_details.select_houses(candidates)
 
-	residential_doors = ResidentialDoors.new(self, city_seed)
-	residential_doors.assign_houses(candidates)
+    residential_doors = ResidentialDoors.new(self, city_seed)
+    residential_doors.assign_houses(candidates)
 
-	residential_layout = ResidentialLayout.new(city_seed)
-	residential_layout.assign_houses(candidates)
-	residential_layout.print_summary()
+    residential_layout = ResidentialLayout.new(city_seed)
+    residential_layout.assign_houses(candidates)
+    residential_layout.print_summary()
 
 
-	var selection_rng := RandomNumberGenerator.new()
-	selection_rng.seed = city_seed + 58321
+    var selection_rng := RandomNumberGenerator.new()
+    selection_rng.seed = city_seed + 58321
 
-	for i in range(candidates.size() - 1, 0, -1):
-		var j := selection_rng.randi_range(0, i)
-		var temporary := candidates[i]
-		candidates[i] = candidates[j]
-		candidates[j] = temporary
+    for i in range(candidates.size() - 1, 0, -1):
+        var j := selection_rng.randi_range(0, i)
+        var temporary := candidates[i]
+        candidates[i] = candidates[j]
+        candidates[j] = temporary
 
-	var count := roundi(candidates.size() * 0.10)
+    var count := roundi(candidates.size() * 0.10)
 
-	for i in range(count):
-		residential_brick_positions.append(candidates[i])
+    for i in range(count):
+        residential_brick_positions.append(candidates[i])
 
-	var concrete_count := mini(
-		roundi(candidates.size() * 0.20),
-		candidates.size() - count
-	)
+    var concrete_count := mini(
+        roundi(candidates.size() * 0.20),
+        candidates.size() - count
+    )
 
-	for i in range(count, count + concrete_count):
-		residential_concrete_positions.append(candidates[i])
+    for i in range(count, count + concrete_count):
+        residential_concrete_positions.append(candidates[i])
 
-	print(
-		"[ResidentialConcrete] Selected houses: ",
-		concrete_count, "/", candidates.size()
-	)
+    print(
+        "[ResidentialConcrete] Selected houses: ",
+        concrete_count, "/", candidates.size()
+    )
 
-	print(
-		"[ResidentialBricks] Selected houses: ",
-		count, "/", candidates.size()
-	)
+    print(
+        "[ResidentialBricks] Selected houses: ",
+        count, "/", candidates.size()
+    )
 
 
 func generate_city() -> void:
-	select_residential_brick_houses()
-	var spacing := block_size + road_width
-	var center := float(blocks - 1) / 2.0
-	var middle := floori(float(blocks) / 2.0)
+    select_residential_brick_houses()
+    var spacing := block_size + road_width
+    var center := float(blocks - 1) / 2.0
+    var middle := floori(float(blocks) / 2.0)
 
-	for x in range(blocks):
-		for z in range(blocks):
-			var origin := Vector3(
-				(float(x) - center) * spacing,
-				0.0,
-				(float(z) - center) * spacing
-			)
+    for x in range(blocks):
+        for z in range(blocks):
+            var origin := Vector3(
+                (float(x) - center) * spacing,
+                0.0,
+                (float(z) - center) * spacing
+            )
 
-			var organic_residential := (
-				x > middle and z > 0 and z < blocks - 1
-			)
+            var organic_residential := (
+                x > middle and z > 0 and z < blocks - 1
+            )
 
-			if not organic_residential:
-				create_pavement(origin, x == middle and z == middle)
+            if not organic_residential:
+                create_pavement(origin, x == middle and z == middle)
 
-			if x == middle and z == middle:
-				continue
+            if x == middle and z == middle:
+                continue
 
-			if z == 0:
-				create_industrial_block(origin)
-			elif z == blocks - 1:
-				create_park_block(origin, x)
-			elif x > middle:
-				create_residential_block(origin)
-			else:
-				create_commercial_block(origin)
+            if z == 0:
+                create_industrial_block(origin)
+            elif z == blocks - 1:
+                create_park_block(origin, x)
+            elif x > middle:
+                create_residential_block(origin)
+            else:
+                create_commercial_block(origin)
 
 
 func create_commercial_block(origin: Vector3) -> void:
-	for bx in range(2):
-		for bz in range(2):
-			var offset := Vector3(
-				(float(bx) - 0.5) * 13.0,
-				0.0,
-				(float(bz) - 0.5) * 13.0
-			)
+    for bx in range(2):
+        for bz in range(2):
+            var offset := Vector3(
+                (float(bx) - 0.5) * 13.0,
+                0.0,
+                (float(bz) - 0.5) * 13.0
+            )
 
-			var building_position := origin + offset
+            var building_position := origin + offset
 
-			if building_position.distance_to(RECONNAISSANCE_POSITION) < 0.1:
-				create_reconnaissance_building(building_position)
-				continue
+            if building_position.distance_to(RECONNAISSANCE_POSITION) < 0.1:
+                create_reconnaissance_building(building_position)
+                continue
 
-			create_building(building_position)
+            create_building(building_position)
 
 
 func create_residential_block(origin: Vector3) -> void:
-	for bx in range(2):
-		for bz in range(2):
-			var offset := Vector3(
-				(float(bx) - 0.5) * 13.0,
-				0.0,
-				(float(bz) - 0.5) * 13.0
-			)
+    for bx in range(2):
+        for bz in range(2):
+            var offset := Vector3(
+                (float(bx) - 0.5) * 13.0,
+                0.0,
+                (float(bz) - 0.5) * 13.0
+            )
 
-			var house_position := origin + offset
+            var house_position := origin + offset
 
-			if house_position.distance_to(
-					Vector3(29.5, 0, -6.5)
-			) < 0.1:
-					continue
+            if house_position.distance_to(
+                    Vector3(29.5, 0, -6.5)
+            ) < 0.1:
+                    continue
 
-			if preload(
-				"res://scripts/environment/layout/organic_residential_layout.gd"
-			).can_place_house(house_position):
-				create_house(house_position)
+            if preload(
+                "res://scripts/environment/layout/organic_residential_layout.gd"
+            ).can_place_house(house_position):
+                create_house(house_position)
 
 
 const ResidentialGenerator = preload(
-	"res://scripts/environment/buildings/residential/residential_generator.gd"
+    "res://scripts/environment/buildings/residential/residential_generator.gd"
 )
 
 const ResidentialRoof = preload(
-	"res://scripts/environment/buildings/residential/residential_roof.gd"
+    "res://scripts/environment/buildings/residential/residential_roof.gd"
 )
 
 var residential_generator := ResidentialGenerator.new()
@@ -409,296 +422,296 @@ var residential_roof := ResidentialRoof.new()
 
 
 func create_house(origin: Vector3) -> void:
-	var width := rng.randf_range(7.0, 9.0)
-	var depth := rng.randf_range(7.0, 9.0)
-	var height := rng.randf_range(3.0, 4.5)
+    var width := rng.randf_range(7.0, 9.0)
+    var depth := rng.randf_range(7.0, 9.0)
+    var height := rng.randf_range(3.0, 4.5)
 
-	var colors: Array[Color] = [
-		Color("#d5c3a5"),
-		Color("#d9d6ce"),
-		Color("#b9c5bd"),
-		Color("#c9a99b")
-	]
+    var colors: Array[Color] = [
+        Color("#d5c3a5"),
+        Color("#d9d6ce"),
+        Color("#b9c5bd"),
+        Color("#c9a99b")
+    ]
 
-	var color := colors[
-		rng.randi_range(0, colors.size() - 1)
-	]
-
-
-	var style := residential_layout.get_style(origin)
-
-	var volumes := residential_generator.create_plan(
-		style, width, height, depth
-	)
-
-	var antenna_position := Vector3.ZERO
-	var highest_roof := -INF
-	var chimney_position := Vector3.ZERO
-	var highest_chimney_roof := -INF
-	var antenna_rng := RandomNumberGenerator.new()
-	antenna_rng.seed = hash(origin) + city_seed + 91371
-
-	for index in range(volumes.size()):
-		var offset: Vector3 = volumes[index]["offset"]
-		var size_value: Vector3 = volumes[index]["size"]
-		var base := origin + offset
-
-		create_residential_volume(
-			origin, base, size_value, color
-		)
-
-		var roof_type := ResidentialRoof.Type.FLAT
-		var pitch := 25.0
-
-		match style:
-			ResidentialLayout.Style.TRADITIONAL:
-				roof_type = ResidentialRoof.Type.HIP
-				pitch = 28.0
-
-			ResidentialLayout.Style.SHED_ROOF:
-				roof_type = ResidentialRoof.Type.SHED
-				pitch = 15.0
-
-			ResidentialLayout.Style.SIMPLE:
-				roof_type = ResidentialRoof.Type.GABLE
-
-			ResidentialLayout.Style.L_SHAPED:
-				roof_type = ResidentialRoof.Type.GABLE
-
-		if style != ResidentialLayout.Style.TWO_STORY or index > 0:
-			create_architectural_roof(
-				base, size_value, roof_type, pitch,
-				origin, color
-			)
-
-			var local_x := antenna_rng.randf_range(
-				-size_value.x * 0.2,
-				size_value.x * 0.2
-			)
-
-			var local_z := antenna_rng.randf_range(
-				-size_value.z * 0.2,
-				size_value.z * 0.2
-			)
-
-			var roof_height := residential_roof.get_surface_height(
-				roof_type,
-				size_value.x,
-				size_value.z,
-				pitch,
-				local_x,
-				local_z
-			)
-
-			var candidate := base + Vector3(
-				local_x,
-				size_value.y + roof_height - 0.025,
-				local_z
-			)
-
-			if candidate.y > highest_roof:
-				highest_roof = candidate.y
-				antenna_position = candidate
-
-			var chimney_x := size_value.x * 0.28
-			var chimney_z := size_value.z * 0.22
-
-			var chimney_height := residential_roof.get_surface_height(
-				roof_type,
-				size_value.x,
-				size_value.z,
-				pitch,
-				chimney_x,
-				chimney_z
-			)
-
-			var chimney_candidate := base + Vector3(
-				chimney_x,
-				size_value.y + chimney_height,
-				chimney_z
-			)
-
-			if chimney_candidate.y > highest_chimney_roof:
-				highest_chimney_roof = chimney_candidate.y
-				chimney_position = chimney_candidate
+    var color := colors[
+        rng.randi_range(0, colors.size() - 1)
+    ]
 
 
-		create_architectural_openings(
-			base, size_value, index == 0
-		)
+    var style := residential_layout.get_style(origin)
 
-		if index == 0:
-			ResidentialGraffiti.generate(self, origin, base, size_value)
+    var volumes := residential_generator.create_plan(
+        style, width, height, depth
+    )
 
-			if origin.distance_to(Vector3(42.5, 0, 6.5)) < 0.1:
-				preload(
-					"res://scripts/environment/buildings/residential/residential_fence.gd"
-				).new().generate(self, origin, base.x)
+    var antenna_position := Vector3.ZERO
+    var highest_roof := -INF
+    var chimney_position := Vector3.ZERO
+    var highest_chimney_roof := -INF
+    var antenna_rng := RandomNumberGenerator.new()
+    antenna_rng.seed = hash(origin) + city_seed + 91371
 
-			residential_doors.generate(
-				origin, base, size_value
-			)
+    for index in range(volumes.size()):
+        var offset: Vector3 = volumes[index]["offset"]
+        var size_value: Vector3 = volumes[index]["size"]
+        var base := origin + offset
 
-			residential_details.generate_power_meter(
-				origin,
-				base,
-				size_value
-			)
+        create_residential_volume(
+            origin, base, size_value, color
+        )
 
-	if highest_chimney_roof > -INF:
-		residential_details.generate_roof_chimney(
-			origin, chimney_position
-		)
+        var roof_type := ResidentialRoof.Type.FLAT
+        var pitch := 25.0
 
-	if highest_roof > -INF:
-		residential_details.generate_roof_antenna(
-			origin, antenna_position
-		)
+        match style:
+            ResidentialLayout.Style.TRADITIONAL:
+                roof_type = ResidentialRoof.Type.HIP
+                pitch = 28.0
+
+            ResidentialLayout.Style.SHED_ROOF:
+                roof_type = ResidentialRoof.Type.SHED
+                pitch = 15.0
+
+            ResidentialLayout.Style.SIMPLE:
+                roof_type = ResidentialRoof.Type.GABLE
+
+            ResidentialLayout.Style.L_SHAPED:
+                roof_type = ResidentialRoof.Type.GABLE
+
+        if style != ResidentialLayout.Style.TWO_STORY or index > 0:
+            create_architectural_roof(
+                base, size_value, roof_type, pitch,
+                origin, color
+            )
+
+            var local_x := antenna_rng.randf_range(
+                -size_value.x * 0.2,
+                size_value.x * 0.2
+            )
+
+            var local_z := antenna_rng.randf_range(
+                -size_value.z * 0.2,
+                size_value.z * 0.2
+            )
+
+            var roof_height := residential_roof.get_surface_height(
+                roof_type,
+                size_value.x,
+                size_value.z,
+                pitch,
+                local_x,
+                local_z
+            )
+
+            var candidate := base + Vector3(
+                local_x,
+                size_value.y + roof_height - 0.025,
+                local_z
+            )
+
+            if candidate.y > highest_roof:
+                highest_roof = candidate.y
+                antenna_position = candidate
+
+            var chimney_x := size_value.x * 0.28
+            var chimney_z := size_value.z * 0.22
+
+            var chimney_height := residential_roof.get_surface_height(
+                roof_type,
+                size_value.x,
+                size_value.z,
+                pitch,
+                chimney_x,
+                chimney_z
+            )
+
+            var chimney_candidate := base + Vector3(
+                chimney_x,
+                size_value.y + chimney_height,
+                chimney_z
+            )
+
+            if chimney_candidate.y > highest_chimney_roof:
+                highest_chimney_roof = chimney_candidate.y
+                chimney_position = chimney_candidate
+
+
+        create_architectural_openings(
+            base, size_value, index == 0
+        )
+
+        if index == 0:
+            ResidentialGraffiti.generate(self, origin, base, size_value)
+
+            if origin.distance_to(Vector3(42.5, 0, 6.5)) < 0.1:
+                preload(
+                    "res://scripts/environment/buildings/residential/residential_fence.gd"
+                ).new().generate(self, origin, base.x)
+
+            residential_doors.generate(
+                origin, base, size_value
+            )
+
+            residential_details.generate_power_meter(
+                origin,
+                base,
+                size_value
+            )
+
+    if highest_chimney_roof > -INF:
+        residential_details.generate_roof_chimney(
+            origin, chimney_position
+        )
+
+    if highest_roof > -INF:
+        residential_details.generate_roof_antenna(
+            origin, antenna_position
+        )
 
 
 func create_residential_volume(
-	house_origin: Vector3,
-	base: Vector3,
-	size_value: Vector3,
-	color: Color
+    house_origin: Vector3,
+    base: Vector3,
+    size_value: Vector3,
+    color: Color
 ) -> void:
 
-	create_box(
-		base + Vector3(0, size_value.y * 0.5 + 0.2, 0),
-		size_value,
-		color,
-		true
-	)
+    create_box(
+        base + Vector3(0, size_value.y * 0.5 + 0.2, 0),
+        size_value,
+        color,
+        true
+    )
 
-	if residential_brick_positions.has(house_origin):
-		residential_bricks_transforms.append(
-			box_transforms.pop_back()
-		)
-		box_colors.pop_back()
-		residential_bricks_colors.append(Color.WHITE)
+    if residential_brick_positions.has(house_origin):
+        residential_bricks_transforms.append(
+            box_transforms.pop_back()
+        )
+        box_colors.pop_back()
+        residential_bricks_colors.append(Color.WHITE)
 
-	elif residential_concrete_positions.has(house_origin):
-		residential_concrete_transforms.append(
-			box_transforms.pop_back()
-		)
-		box_colors.pop_back()
-		residential_concrete_colors.append(Color.WHITE)
+    elif residential_concrete_positions.has(house_origin):
+        residential_concrete_transforms.append(
+            box_transforms.pop_back()
+        )
+        box_colors.pop_back()
+        residential_concrete_colors.append(Color.WHITE)
 
 
 func create_architectural_roof(
-	base: Vector3,
-	size_value: Vector3,
-	roof_type: int,
-	pitch: float,
-	house_origin: Vector3,
-	color: Color
+    base: Vector3,
+    size_value: Vector3,
+    roof_type: int,
+    pitch: float,
+    house_origin: Vector3,
+    color: Color
 ) -> void:
 
-	if roof_type == ResidentialRoof.Type.FLAT:
-		create_roof_tiles(
-			base + Vector3(0, size_value.y + 0.45, 0),
-			Vector3(
-				size_value.x + 0.6,
-				0.5,
-				size_value.z + 0.6
-			),
-			Color.WHITE
-		)
-		return
+    if roof_type == ResidentialRoof.Type.FLAT:
+        create_roof_tiles(
+            base + Vector3(0, size_value.y + 0.45, 0),
+            Vector3(
+                size_value.x + 0.6,
+                0.5,
+                size_value.z + 0.6
+            ),
+            Color.WHITE
+        )
+        return
 
-	var extension_mesh := residential_roof.create_wall_extension(
-		roof_type,
-		size_value.x,
-		size_value.z,
-		pitch
-	)
+    var extension_mesh := residential_roof.create_wall_extension(
+        roof_type,
+        size_value.x,
+        size_value.z,
+        pitch
+    )
 
-	var extension := MeshInstance3D.new()
-	extension.name = "ResidentialWallExtension"
-	extension.mesh = extension_mesh
+    var extension := MeshInstance3D.new()
+    extension.name = "ResidentialWallExtension"
+    extension.mesh = extension_mesh
 
-	if residential_brick_positions.has(house_origin):
-		extension.material_override = preload(
-			"res://assets/materials/environment/residential_bricks.tres"
-		)
-	elif residential_concrete_positions.has(house_origin):
-		extension.material_override = preload(
-			"res://assets/materials/environment/residential_concrete.tres"
-		)
-	else:
-		var wall_material := StandardMaterial3D.new()
-		wall_material.albedo_color = color
-		wall_material.roughness = 0.85
-		extension.material_override = wall_material
+    if residential_brick_positions.has(house_origin):
+        extension.material_override = preload(
+            "res://assets/materials/environment/residential_bricks.tres"
+        )
+    elif residential_concrete_positions.has(house_origin):
+        extension.material_override = preload(
+            "res://assets/materials/environment/residential_concrete.tres"
+        )
+    else:
+        var wall_material := StandardMaterial3D.new()
+        wall_material.albedo_color = color
+        wall_material.roughness = 0.85
+        extension.material_override = wall_material
 
-	extension.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    extension.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	add_child(extension)
-	extension.position = base + Vector3(
-		0, size_value.y + 0.2, 0
-	)
+    add_child(extension)
+    extension.position = base + Vector3(
+        0, size_value.y + 0.2, 0
+    )
 
-	extension.create_convex_collision()
+    extension.create_convex_collision()
 
-	var mesh := residential_roof.create_mesh(
-		roof_type,
-		size_value.x,
-		size_value.z,
-		pitch
-	)
+    var mesh := residential_roof.create_mesh(
+        roof_type,
+        size_value.x,
+        size_value.z,
+        pitch
+    )
 
-	var visual := MeshInstance3D.new()
-	visual.name = "ResidentialSlopedRoof"
-	visual.mesh = mesh
-	visual.material_override = preload(
-		"res://assets/materials/environment/roof_tiles.tres"
-	)
-	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var visual := MeshInstance3D.new()
+    visual.name = "ResidentialSlopedRoof"
+    visual.mesh = mesh
+    visual.material_override = preload(
+        "res://assets/materials/environment/roof_tiles.tres"
+    )
+    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	add_child(visual)
+    add_child(visual)
 
-	visual.position = base + Vector3(
-		0, size_value.y + 0.38, 0
-	)
+    visual.position = base + Vector3(
+        0, size_value.y + 0.38, 0
+    )
 
-	visual.create_trimesh_collision()
+    visual.create_trimesh_collision()
 
 
 func create_architectural_openings(
-	base: Vector3,
-	size_value: Vector3,
-	ground_floor: bool
+    base: Vector3,
+    size_value: Vector3,
+    ground_floor: bool
 ) -> void:
 
-	var width := size_value.x
-	var depth := size_value.z
+    var width := size_value.x
+    var depth := size_value.z
 
-	var window_offsets: Array[float] = [0.0]
+    var window_offsets: Array[float] = [0.0]
 
-	if width >= 5.0:
-		window_offsets = [-width * 0.28, width * 0.28]
-	elif ground_floor:
-		window_offsets.clear()
+    if width >= 5.0:
+        window_offsets = [-width * 0.28, width * 0.28]
+    elif ground_floor:
+        window_offsets.clear()
 
-	for offset in window_offsets:
-		add_residential_window(
-			base + Vector3(
-				offset, 1.9, -depth * 0.5 - 0.02
-			),
-			PI
-		)
+    for offset in window_offsets:
+        add_residential_window(
+            base + Vector3(
+                offset, 1.9, -depth * 0.5 - 0.02
+            ),
+            PI
+        )
 
-		add_residential_window(
-			base + Vector3(
-				offset, 1.9, depth * 0.5 + 0.02
-			),
-			0.0
-		)
+        add_residential_window(
+            base + Vector3(
+                offset, 1.9, depth * 0.5 + 0.02
+            ),
+            0.0
+        )
 
 
 
 const DataCenter = preload(
-	"res://scripts/environment/buildings/industrial/data_center.gd"
+    "res://scripts/environment/buildings/industrial/data_center.gd"
 )
 
 
@@ -708,1552 +721,1592 @@ const IndustrialFactory = preload(
 
 
 func create_industrial_block(origin: Vector3) -> void:
-	var height := rng.randf_range(5.0, 8.0)
+    var height := rng.randf_range(5.0, 8.0)
 
-	if origin.distance_to(DataCenter.POSITION) < 0.1:
-		DataCenter.new().generate(self, origin)
-		return
+    if origin.distance_to(DataCenter.POSITION) < 0.1:
+        DataCenter.new().generate(self, origin)
+        return
 
-	if origin.distance_to(IndustrialStorage.STORAGE_POSITION) < 0.1:
-		IndustrialStorage.new().generate(self, origin)
-		return
+    if origin.distance_to(IndustrialStorage.STORAGE_POSITION) < 0.1:
+        IndustrialStorage.new().generate(self, origin)
+        return
 
-	IndustrialFactory.new().generate(
-	    self, origin, height + 0.7
-	)
+    IndustrialFactory.new().generate(
+        self, origin, height + 0.7
+    )
 
-	create_industrial_wall(
-		origin + Vector3(0, height / 2.0 + 0.2, 0),
-		Vector3(22, height, 19),
-		Color.WHITE
-	)
+    create_industrial_wall(
+        origin + Vector3(0, height / 2.0 + 0.2, 0),
+        Vector3(22, height, 19),
+        Color.WHITE
+    )
 
-	create_industrial_wall(
-		origin + Vector3(0, height + 0.45, 0),
-		Vector3(23, 0.5, 20),
-		Color.WHITE
-	)
+    create_industrial_wall(
+        origin + Vector3(0, height + 0.45, 0),
+        Vector3(23, 0.5, 20),
+        Color.WHITE
+    )
 
-	for i in range(3):
-		var x := (float(i) - 1.0) * 6.0
+    for i in range(3):
+        var x := (float(i) - 1.0) * 6.0
 
-		create_industrial_gate(
-			origin + Vector3(x, 2.2, -9.54),
-			Vector3(4.5, 4.0, 0.08),
-			Color.WHITE
-		)
+        create_industrial_gate(
+            origin + Vector3(x, 2.2, -9.54),
+            Vector3(4.5, 4.0, 0.08),
+            Color.WHITE
+        )
 
-		for row in range(8):
-			create_box(
-				origin + Vector3(
-					x,
-					0.5 + float(row) * 0.5,
-					-9.59
-				),
-				Vector3(4.4, 0.04, 0.03),
-				Color("#68747e"),
-				false
-			)
+        for row in range(8):
+            create_box(
+                origin + Vector3(
+                    x,
+                    0.5 + float(row) * 0.5,
+                    -9.59
+                ),
+                Vector3(4.4, 0.04, 0.03),
+                Color("#68747e"),
+                false
+            )
 
 
 const FootballCourt = preload(
-	"res://scripts/environment/infrastructure/football_court.gd"
+    "res://scripts/environment/infrastructure/football_court.gd"
 )
 
 
 func create_park_block(origin: Vector3, park_index: int) -> void:
-	create_park_ground(origin)
-	if park_index == FootballCourt.PARK_INDEX:
-		FootballCourt.new().generate(self, origin)
-	else:
-		create_park_path(origin)
+    create_park_ground(origin)
+    if park_index == FootballCourt.PARK_INDEX:
+        FootballCourt.new().generate(self, origin)
+    else:
+        create_park_path(origin)
 
-	var positions: Array[Vector2] = []
+    var positions: Array[Vector2] = []
 
-	match park_index:
-		1:
-			positions = [
-				Vector2(-10.0, -10.0),
-				Vector2(-6.5, -8.0),
-				Vector2(-10.5, -4.5),
-				Vector2(10.0, 9.5),
-				Vector2(4.5, 11.0),
-				Vector2(6.5, -9.0)
-			]
-		2:
-			positions = [
-				Vector2(-10.0, 9.5),
-				Vector2(-3.0, 4.5),
-				Vector2(8.0, -10.0),
-				Vector2(11.0, -6.0),
-				Vector2(5.5, -4.0)
-			]
+    match park_index:
+        1:
+            positions = [
+                Vector2(-10.0, -10.0),
+                Vector2(-6.5, -8.0),
+                Vector2(-10.5, -4.5),
+                Vector2(10.0, 9.5),
+                Vector2(4.5, 11.0),
+                Vector2(6.5, -9.0)
+            ]
+        2:
+            positions = [
+                Vector2(-10.0, 9.5),
+                Vector2(-3.0, 4.5),
+                Vector2(8.0, -10.0),
+                Vector2(11.0, -6.0),
+                Vector2(5.5, -4.0)
+            ]
 
-	# Keep vegetation independent from city generation.
-	var saved_rng_state := rng.state
-	rng.seed = 2026 + park_index * 7919
+    # Keep vegetation independent from city generation.
+    var saved_rng_state := rng.state
+    rng.seed = 2026 + park_index * 7919
 
-	for offset in positions:
-		create_tree(origin + Vector3(offset.x, 0.0, offset.y))
+    for offset in positions:
+        create_tree(origin + Vector3(offset.x, 0.0, offset.y))
 
-	rng.state = saved_rng_state
+    rng.state = saved_rng_state
 
-	# Preserve the original city RNG sequence.
-	for i in range(4):
-		rng.randf_range(2.5, 3.5)
+    # Preserve the original city RNG sequence.
+    for i in range(4):
+        rng.randf_range(2.5, 3.5)
 
 
 func create_urban_vegetation() -> void:
-	var positions: Array[Vector3] = [
-		# Central plaza
-		Vector3(-9.5, 0.0, -8.0),
-		Vector3(-5.0, 0.0, -5.0),
-		Vector3(-10.0, 0.0, 1.5),
-		Vector3(8.0, 0.0, 8.5),
-		Vector3(3.5, 0.0, -10.0),
-		Vector3(9.5, 0.0, -3.0),
-		Vector3(-2.5, 0.0, 9.5),
-		Vector3(4.0, 0.0, 3.5),
+    var positions: Array[Vector3] = [
+        # Central plaza
+        Vector3(-9.5, 0.0, -8.0),
+        Vector3(-5.0, 0.0, -5.0),
+        Vector3(-10.0, 0.0, 1.5),
+        Vector3(10.0, 0.0, 9.5),
+        Vector3(3.5, 0.0, -10.0),
+        Vector3(9.5, 0.0, -3.0),
+        Vector3(-10.0, 0.0, 9.5),
+        Vector3(4.0, 0.0, 3.5),
 
-		# Residential sidewalks
-		Vector3(22.8, 0.0, 6.8),
-		Vector3(22.8, 0.0, -29.2),
+        # Residential sidewalks
+        Vector3(22.8, 0.0, 6.8),
+        Vector3(22.8, 0.0, -29.2),
 
-	]
+    ]
 
-	var saved_rng_state := rng.state
-	rng.seed = 82731
+    var saved_rng_state := rng.state
+    rng.seed = 82731
 
-	var plaza_positions: Array[Vector3] = []
+    var plaza_positions: Array[Vector3] = []
 
-	for position_value in positions:
-		if absf(position_value.x) < 14.0 and absf(position_value.z) < 14.0:
-			plaza_positions.append(position_value)
-		else:
-			create_urban_tree_bed(position_value)
+    for position_value in positions:
+        if absf(position_value.x) < 14.0 and absf(position_value.z) < 14.0:
+            plaza_positions.append(position_value)
+        else:
+            create_urban_tree_bed(position_value)
 
-		create_tree(position_value)
+        create_tree(position_value)
 
-	preload(
-		"res://scripts/environment/vegetation/plaza_tree_beds.gd"
-	).new().generate(self, plaza_positions)
+    preload(
+        "res://scripts/environment/vegetation/plaza_tree_beds.gd"
+    ).new().generate(self, plaza_positions)
 
-	rng.state = saved_rng_state
+    rng.state = saved_rng_state
 
 
 func create_urban_tree_bed(origin: Vector3) -> void:
-	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(1.5, 1.5)
-	mesh.material = preload(
-		"res://assets/materials/environment/park_ground.tres"
-	)
+    var mesh := PlaneMesh.new()
+    mesh.size = Vector2(1.5, 1.5)
+    mesh.material = preload(
+        "res://assets/materials/environment/park_ground.tres"
+    )
 
-	var visual := MeshInstance3D.new()
-	visual.name = "UrbanTreeBed"
-	visual.mesh = mesh
-	visual.position = origin + Vector3(0.0, 0.205, 0.0)
-	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(visual)
+    var visual := MeshInstance3D.new()
+    visual.name = "UrbanTreeBed"
+    visual.mesh = mesh
+    visual.position = origin + Vector3(0.0, 0.205, 0.0)
+    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(visual)
 
 
 func create_tree(origin: Vector3) -> void:
-	var height := rng.randf_range(2.5, 3.5)
+    var height := rng.randf_range(2.5, 3.5)
 
-	if vegetation_generator != null:
-		if vegetation_generator.create_tree(origin, height):
-			return
+    if vegetation_generator != null:
+        if vegetation_generator.create_tree(origin, height):
+            return
 
-	create_box(
-		origin + Vector3(0, height / 2.0 + 0.2, 0),
-		Vector3(0.45, height, 0.45),
-		Color("#6b5037"),
-		true
-	)
+    create_box(
+        origin + Vector3(0, height / 2.0 + 0.2, 0),
+        Vector3(0.45, height, 0.45),
+        Color("#6b5037"),
+        true
+    )
 
-	create_box(
-		origin + Vector3(0, height + 0.5, 0),
-		Vector3(3.0, 2.5, 3.0),
-		Color("#416b38"),
-		true
-	)
+    create_box(
+        origin + Vector3(0, height + 0.5, 0),
+        Vector3(3.0, 2.5, 3.0),
+        Color("#416b38"),
+        true
+    )
 
-	create_box(
-		origin + Vector3(0, height + 2.0, 0),
-		Vector3(2.0, 1.5, 2.0),
-		Color("#527e42"),
-		true
-	)
+    create_box(
+        origin + Vector3(0, height + 2.0, 0),
+        Vector3(2.0, 1.5, 2.0),
+        Color("#527e42"),
+        true
+    )
 
 
 func create_building(origin: Vector3) -> void:
-	building_generator.call(
-		"generate",
-		origin,
-		min_height,
-		max_height
-	)
+    building_generator.call(
+        "generate",
+        origin,
+        min_height,
+        max_height
+    )
 
 
 func add_window(pos: Vector3, angle: float) -> void:
-	window_transforms.append(
-		Transform3D(Basis(Vector3.UP, angle), pos)
-	)
+    window_transforms.append(
+        Transform3D(Basis(Vector3.UP, angle), pos)
+    )
 
 func create_windows_batch() -> void:
-	var mesh := QuadMesh.new()
-	mesh.size = Vector2(1.1, 1.4)
+    var mesh := QuadMesh.new()
+    mesh.size = Vector2(1.1, 1.4)
 
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("#29465c")
-	material.metallic = 0.0
-	material.roughness = 0.8
-	mesh.material = material
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color("#29465c")
+    material.metallic = 0.0
+    material.roughness = 0.8
+    mesh.material = material
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			"CityWindowsBatch",
-			mesh,
-			window_transforms,
-			[],
-			streaming_chunk_config
-		)
-		assert(count == window_transforms.size())
-		return
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            "CityWindowsBatch",
+            mesh,
+            window_transforms,
+            [],
+            streaming_chunk_config
+        )
+        assert(count == window_transforms.size())
+        return
 
-	var batch := MultiMesh.new()
-	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.mesh = mesh
-	batch.instance_count = window_transforms.size()
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.mesh = mesh
+    batch.instance_count = window_transforms.size()
 
-	for i in range(window_transforms.size()):
-		batch.set_instance_transform(i, window_transforms[i])
+    for i in range(window_transforms.size()):
+        batch.set_instance_transform(i, window_transforms[i])
 
-	var visual := MultiMeshInstance3D.new()
-	visual.multimesh = batch
-	visual.name = "CityWindowsBatch"
-	visual.cast_shadow = (
-		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	)
-	add_child(visual)
+    var visual := MultiMeshInstance3D.new()
+    visual.multimesh = batch
+    visual.name = "CityWindowsBatch"
+    visual.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
+    add_child(visual)
 
 func create_roads() -> void:
-	var spacing := block_size + road_width
-	var center := float(blocks - 1) / 2.0
-	var extent := center * spacing + block_size / 2.0
-	var park_road := (center - 0.5) * spacing
-	var half_road := road_width / 2.0
+    var spacing := block_size + road_width
+    var center := float(blocks - 1) / 2.0
+    var extent := center * spacing + block_size / 2.0
+    var park_road := (center - 0.5) * spacing
+    var half_road := road_width / 2.0
 
-	var marking_width := 0.18
-	var marking_length := 3.0
-	var marking_height := 0.002
-	var marking_spacing := 6.0
-	var marking_color := Color("#f4d34f")
-	var intersection_margin := 3.4
+    var marking_width := 0.18
+    var marking_length := 3.0
+    var marking_height := 0.002
+    var marking_spacing := 6.0
+    var marking_color := Color("#f4d34f")
+    var intersection_margin := 3.4
 
-	var road_centers: Array[float] = []
+    var road_centers: Array[float] = []
 
-	for i in range(blocks - 1):
-		road_centers.append(
-			(float(i) - center + 0.5) * spacing
-		)
+    for i in range(blocks - 1):
+        road_centers.append(
+            (float(i) - center + 0.5) * spacing
+        )
 
-	var horizontal_end := road_centers[0] - half_road
-	var vertical_road := road_centers[2]
-	var vertical_start := park_road + half_road
+    var horizontal_end := road_centers[0] - half_road
+    var vertical_road := road_centers[2]
+    var vertical_start := park_road + half_road
 
-	for road in road_centers:
-		var p := -extent + marking_length / 2.0
+    for road in road_centers:
+        var p := -extent + marking_length / 2.0
 
-		while p + marking_length / 2.0 <= extent:
-			var inside_intersection := false
+        while p + marking_length / 2.0 <= extent:
+            var inside_intersection := false
 
-			for crossing in road_centers:
-				var clearance := (
-					half_road
-					+ marking_length / 2.0
-					+ intersection_margin
-				)
+            for crossing in road_centers:
+                var clearance := (
+                    half_road
+                    + marking_length / 2.0
+                    + intersection_margin
+                )
 
-				if absf(p - crossing) < clearance:
-					inside_intersection = true
-					break
+                if absf(p - crossing) < clearance:
+                    inside_intersection = true
+                    break
 
-			if not inside_intersection:
-				var worn_vertical := (
-					is_equal_approx(road, vertical_road)
-					and p + marking_length / 2.0 > vertical_start
-				)
+            if not inside_intersection:
+                var worn_vertical := (
+                    is_equal_approx(road, vertical_road)
+                    and p + marking_length / 2.0 > vertical_start
+                )
 
-				var worn_horizontal := (
-					is_equal_approx(road, park_road)
-					and p - marking_length / 2.0 < horizontal_end
-				)
+                var worn_horizontal := (
+                    is_equal_approx(road, park_road)
+                    and p - marking_length / 2.0 < horizontal_end
+                )
 
-				if not worn_vertical and not (
-					road > 22.0 and absf(p) < 50.0
-				):
-					create_box(
-						Vector3(road, 0.015, p),
-						Vector3(marking_width, marking_height, marking_length),
-						marking_color,
-						false
-					)
+                if not worn_vertical and not (
+                    road > 22.0 and absf(p) < 50.0
+                ) and not is_pedestrian_street(road, p):
+                    create_box(
+                        Vector3(road, 0.015, p),
+                        Vector3(marking_width, marking_height, marking_length),
+                        marking_color,
+                        false
+                    )
 
-				if not worn_horizontal and not (
-					p > 22.0 and absf(road) < 50.0
-				):
-					create_box(
-						Vector3(p, 0.015, road),
-						Vector3(marking_length, marking_height, marking_width),
-						marking_color,
-						false
-					)
+                if not worn_horizontal and not (
+                    p > 22.0 and absf(road) < 50.0
+                ):
+                    create_box(
+                        Vector3(p, 0.015, road),
+                        Vector3(marking_length, marking_height, marking_width),
+                        marking_color,
+                        false
+                    )
 
-			p += marking_spacing
+            p += marking_spacing
 
-	create_worn_road_segment(
-		-extent, horizontal_end, park_road, true
-	)
+    create_worn_road_segment(
+        -extent, horizontal_end, park_road, true
+    )
 
-	create_worn_road_segment(
-		vertical_start, extent, vertical_road, false
-	)
+    create_worn_road_segment(
+        vertical_start, extent, vertical_road, false
+    )
 
-	create_northern_road(extent)
+    create_northern_road(extent)
 
-	preload(
-		"res://scripts/environment/infrastructure/bridge_generator.gd"
-	).new().generate(self)
+    preload(
+        "res://scripts/environment/infrastructure/bridge_generator.gd"
+    ).new().generate(self)
 
-	create_crosswalks(road_centers)
+    create_pedestrian_streets()
 
-	preload("res://scripts/environment/infrastructure/traffic_light_generator.gd").new().generate(self)
-	preload("res://scripts/environment/infrastructure/traffic_sign_generator.gd").new().generate(self)
+    create_crosswalks(road_centers)
 
-	print("[Roads] Worn access segments: 2")
+    preload("res://scripts/environment/infrastructure/traffic_light_generator.gd").new().generate(self)
+    preload("res://scripts/environment/infrastructure/traffic_sign_generator.gd").new().generate(self)
+
+    print("[Roads] Worn access segments: 2")
 
 
 func create_crosswalks(road_centers: Array[float]) -> void:
-	var stripe_width := 0.45
-	var stripe_gap := 0.45
-	var crossing_depth := 3.0
-	var curb_margin := 0.4
+    var stripe_width := 0.45
+    var stripe_gap := 0.45
+    var crossing_depth := 3.0
+    var curb_margin := 0.4
 
-	var stripe_count := floori(
-		(road_width - curb_margin * 2.0 + stripe_gap)
-		/ (stripe_width + stripe_gap)
-	)
+    var stripe_count := floori(
+        (road_width - curb_margin * 2.0 + stripe_gap)
+        / (stripe_width + stripe_gap)
+    )
 
-	var total_width := (
-		float(stripe_count) * stripe_width
-		+ float(stripe_count - 1) * stripe_gap
-	)
+    var total_width := (
+        float(stripe_count) * stripe_width
+        + float(stripe_count - 1) * stripe_gap
+    )
 
-	var crossing_offset := (
-		road_width * 0.5
-		+ crossing_depth * 0.5
-		+ 0.2
-	)
+    var crossing_offset := (
+        road_width * 0.5
+        + crossing_depth * 0.5
+        + 0.2
+    )
 
-	var crossing_count := (
-		road_centers.size() * road_centers.size() * 4
-	)
+    var crossing_count := (
+        road_centers.size() * road_centers.size() * 4
+    )
 
-	var clean_transforms: Array[Transform3D] = []
-	var worn_transforms: Array[Transform3D] = []
-	var worn_indices: Array[int] = []
+    var clean_transforms: Array[Transform3D] = []
+    var worn_transforms: Array[Transform3D] = []
+    var worn_indices: Array[int] = []
 
-	var paint_rng := RandomNumberGenerator.new()
-	paint_rng.seed = 82731
+    var paint_rng := RandomNumberGenerator.new()
+    paint_rng.seed = 82731
 
-	var candidates: Array[int] = []
+    var candidates: Array[int] = []
 
-	for i in range(crossing_count):
-		candidates.append(i)
+    for i in range(crossing_count):
+        candidates.append(i)
 
-	for i in range(candidates.size() - 1, 0, -1):
-		var j := paint_rng.randi_range(0, i)
-		var temporary := candidates[i]
-		candidates[i] = candidates[j]
-		candidates[j] = temporary
+    for i in range(candidates.size() - 1, 0, -1):
+        var j := paint_rng.randi_range(0, i)
+        var temporary := candidates[i]
+        candidates[i] = candidates[j]
+        candidates[j] = temporary
 
-	var worn_count := roundi(crossing_count * 0.10)
+    var worn_count := roundi(crossing_count * 0.10)
 
-	for i in range(worn_count):
-		worn_indices.append(candidates[i])
+    for i in range(worn_count):
+        worn_indices.append(candidates[i])
 
-	var crossing_index := 0
+    var crossing_index := 0
 
-	for road_x in road_centers:
-		for road_z in road_centers:
-			for direction in range(4):
-				if road_x > 22.0:
-					crossing_index += 1
-					continue
+    for road_x in road_centers:
+        for road_z in road_centers:
+            for direction in range(4):
+                var crossing_z := road_z
 
-				if (
-					is_equal_approx(road_x, 18.0)
-					and absf(road_z) < 50.0
-					and direction == 3
-				):
-					crossing_index += 1
-					continue
+                if direction == 0:
+                    crossing_z -= crossing_offset
+                elif direction == 1:
+                    crossing_z += crossing_offset
 
-				var worn := worn_indices.has(crossing_index)
+                if direction < 2 and is_pedestrian_street(
+                    road_x, crossing_z
+                ):
+                    crossing_index += 1
+                    continue
 
-				for stripe in range(stripe_count):
-					var offset := (
-						-total_width * 0.5
-						+ stripe_width * 0.5
-						+ float(stripe)
-						* (stripe_width + stripe_gap)
-					)
+                if road_x > 22.0:
+                    crossing_index += 1
+                    continue
 
-					var position_value := Vector3.ZERO
-					var angle := 0.0
+                if (
+                    is_equal_approx(road_x, 18.0)
+                    and absf(road_z) < 50.0
+                    and direction == 3
+                ):
+                    crossing_index += 1
+                    continue
 
-					match direction:
-						0:
-							position_value = Vector3(
-								road_x + offset,
-								0.018,
-								road_z - crossing_offset
-							)
-						1:
-							position_value = Vector3(
-								road_x + offset,
-								0.018,
-								road_z + crossing_offset
-							)
-						2:
-							position_value = Vector3(
-								road_x - crossing_offset,
-								0.018,
-								road_z + offset
-							)
-							angle = PI * 0.5
-						3:
-							position_value = Vector3(
-								road_x + crossing_offset,
-								0.018,
-								road_z + offset
-							)
-							angle = PI * 0.5
+                var worn := worn_indices.has(crossing_index)
 
-					if worn and paint_rng.randf() < 0.5:
-						angle += PI
+                for stripe in range(stripe_count):
+                    var offset := (
+                        -total_width * 0.5
+                        + stripe_width * 0.5
+                        + float(stripe)
+                        * (stripe_width + stripe_gap)
+                    )
 
-					var transform_value := Transform3D(
-						Basis(Vector3.UP, angle),
-						position_value
-					)
+                    var position_value := Vector3.ZERO
+                    var angle := 0.0
 
-					if worn:
-						worn_transforms.append(transform_value)
-					else:
-						clean_transforms.append(transform_value)
+                    match direction:
+                        0:
+                            position_value = Vector3(
+                                road_x + offset,
+                                0.018,
+                                road_z - crossing_offset
+                            )
+                        1:
+                            position_value = Vector3(
+                                road_x + offset,
+                                0.018,
+                                road_z + crossing_offset
+                            )
+                        2:
+                            position_value = Vector3(
+                                road_x - crossing_offset,
+                                0.018,
+                                road_z + offset
+                            )
+                            angle = PI * 0.5
+                        3:
+                            position_value = Vector3(
+                                road_x + crossing_offset,
+                                0.018,
+                                road_z + offset
+                            )
+                            angle = PI * 0.5
 
-				crossing_index += 1
+                    if worn and paint_rng.randf() < 0.5:
+                        angle += PI
 
-	var clean_material := StandardMaterial3D.new()
-	clean_material.albedo_color = Color("#deddd4")
-	clean_material.roughness = 1.0
+                    var transform_value := Transform3D(
+                        Basis(Vector3.UP, angle),
+                        position_value
+                    )
 
-	var worn_material := preload(
-		"res://assets/materials/environment/crosswalk_paint.tres"
-	).duplicate() as StandardMaterial3D
+                    if worn:
+                        worn_transforms.append(transform_value)
+                    else:
+                        clean_transforms.append(transform_value)
 
-	worn_material.vertex_color_use_as_albedo = false
+                crossing_index += 1
 
-	create_crosswalk_batch(
-		"CleanCrosswalkBatch",
-		clean_transforms,
-		clean_material,
-		stripe_width,
-		crossing_depth
-	)
+    var clean_material := StandardMaterial3D.new()
+    clean_material.albedo_color = Color("#deddd4")
+    clean_material.roughness = 1.0
 
-	create_crosswalk_batch(
-		"WornCrosswalkBatch",
-		worn_transforms,
-		worn_material,
-		stripe_width,
-		crossing_depth
-	)
+    var worn_material := preload(
+        "res://assets/materials/environment/crosswalk_paint.tres"
+    ).duplicate() as StandardMaterial3D
 
-	print(
-		"[Crosswalks] Clean: ", crossing_count - worn_count,
-		" | Worn: ", worn_count,
-		" | Stripes: ",
-		clean_transforms.size() + worn_transforms.size()
-	)
+    worn_material.vertex_color_use_as_albedo = false
+
+    create_crosswalk_batch(
+        "CleanCrosswalkBatch",
+        clean_transforms,
+        clean_material,
+        stripe_width,
+        crossing_depth
+    )
+
+    create_crosswalk_batch(
+        "WornCrosswalkBatch",
+        worn_transforms,
+        worn_material,
+        stripe_width,
+        crossing_depth
+    )
+
+    print(
+        "[Crosswalks] Clean: ", crossing_count - worn_count,
+        " | Worn: ", worn_count,
+        " | Stripes: ",
+        clean_transforms.size() + worn_transforms.size()
+    )
 
 
 func create_crosswalk_batch(
-	batch_name: String,
-	transforms: Array[Transform3D],
-	material: Material,
-	stripe_width: float,
-	crossing_depth: float
+    batch_name: String,
+    transforms: Array[Transform3D],
+    material: Material,
+    stripe_width: float,
+    crossing_depth: float
 ) -> void:
-	if transforms.is_empty():
-		return
+    if transforms.is_empty():
+        return
 
-	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(stripe_width, crossing_depth)
-	mesh.material = material
+    var mesh := PlaneMesh.new()
+    mesh.size = Vector2(stripe_width, crossing_depth)
+    mesh.material = material
 
-	var batch := MultiMesh.new()
-	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.mesh = mesh
-	batch.instance_count = transforms.size()
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.mesh = mesh
+    batch.instance_count = transforms.size()
 
-	for i in range(transforms.size()):
-		batch.set_instance_transform(i, transforms[i])
+    for i in range(transforms.size()):
+        batch.set_instance_transform(i, transforms[i])
 
-	var visual := MultiMeshInstance3D.new()
-	visual.name = batch_name
-	visual.multimesh = batch
-	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var visual := MultiMeshInstance3D.new()
+    visual.name = batch_name
+    visual.multimesh = batch
+    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	add_child(visual)
+    add_child(visual)
 
 
 func create_worn_road_segment(
-	start: float,
-	end: float,
-	road: float,
-	horizontal: bool
+    start: float,
+    end: float,
+    road: float,
+    horizontal: bool
 ) -> void:
-	var length := end - start
+    var length := end - start
 
-	if length <= 0.0:
-		return
+    if length <= 0.0:
+        return
 
-	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(road_width, length)
+    var mesh := PlaneMesh.new()
+    mesh.size = Vector2(road_width, length)
 
-	var material := preload(
-		"res://assets/materials/environment/asphalt_worn.tres"
-	).duplicate() as StandardMaterial3D
+    var material := preload(
+        "res://assets/materials/environment/asphalt_worn.tres"
+    ).duplicate() as StandardMaterial3D
 
-	material.uv1_scale = Vector3(
-		1.0, length / road_width, 1.0
-	)
+    material.uv1_scale = Vector3(
+        1.0, length / road_width, 1.0
+    )
 
-	var visual := MeshInstance3D.new()
-	visual.name = "WornRoadSegment"
-	visual.mesh = mesh
-	visual.material_override = material
-	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var visual := MeshInstance3D.new()
+    visual.name = "WornRoadSegment"
+    visual.mesh = mesh
+    visual.material_override = material
+    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	var midpoint := (start + end) / 2.0
+    var midpoint := (start + end) / 2.0
 
-	if horizontal:
-		visual.position = Vector3(midpoint, 0.009, road)
-		visual.rotation.y = PI / 2.0
-	else:
-		visual.position = Vector3(road, 0.009, midpoint)
+    if horizontal:
+        visual.position = Vector3(midpoint, 0.009, road)
+        visual.rotation.y = PI / 2.0
+    else:
+        visual.position = Vector3(road, 0.009, midpoint)
 
-	add_child(visual)
+    add_child(visual)
 
 
 func create_box(
-	position_value: Vector3,
-	size_value: Vector3,
-	color: Color,
-	collision: bool
+    position_value: Vector3,
+    size_value: Vector3,
+    color: Color,
+    collision: bool
 ) -> void:
-	var transform_value := Transform3D(
-		Basis.IDENTITY.scaled(size_value),
-		position_value
-	)
+    var transform_value := Transform3D(
+        Basis.IDENTITY.scaled(size_value),
+        position_value
+    )
 
-	box_transforms.append(transform_value)
-	box_colors.append(color)
+    box_transforms.append(transform_value)
+    box_colors.append(color)
 
-	if not collision:
-		return
+    if not collision:
+        return
 
-	var body := StaticBody3D.new()
-	add_child(body)
-	body.position = position_value
+    var body := StaticBody3D.new()
+    add_child(body)
+    body.position = position_value
 
-	var shape := BoxShape3D.new()
-	shape.size = size_value
+    var shape := BoxShape3D.new()
+    shape.size = size_value
 
-	var collider := CollisionShape3D.new()
-	collider.shape = shape
-	body.add_child(collider)
+    var collider := CollisionShape3D.new()
+    collider.shape = shape
+    body.add_child(collider)
 
 
 func create_boxes_batch() -> void:
-	if box_transforms.is_empty():
-		return
+    if box_transforms.is_empty():
+        return
 
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
 
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color.WHITE
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.85
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color.WHITE
+    material.vertex_color_use_as_albedo = true
+    material.roughness = 0.85
 
-	mesh.material = material
+    mesh.material = material
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			"CityGeometryBatch",
-			mesh,
-			box_transforms,
-			box_colors,
-			streaming_chunk_config
-		)
-		assert(count == box_transforms.size())
-		box_transforms.clear()
-		box_colors.clear()
-		return
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            "CityGeometryBatch",
+            mesh,
+            box_transforms,
+            box_colors,
+            streaming_chunk_config
+        )
+        assert(count == box_transforms.size())
+        box_transforms.clear()
+        box_colors.clear()
+        return
 
-	var batch := MultiMesh.new()
-	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.use_colors = true
-	batch.mesh = mesh
-	batch.instance_count = box_transforms.size()
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.use_colors = true
+    batch.mesh = mesh
+    batch.instance_count = box_transforms.size()
 
-	for i in range(box_transforms.size()):
-		batch.set_instance_transform(
-			i,
-			box_transforms[i]
-		)
+    for i in range(box_transforms.size()):
+        batch.set_instance_transform(
+            i,
+            box_transforms[i]
+        )
 
-		batch.set_instance_color(
-			i,
-			box_colors[i]
-		)
+        batch.set_instance_color(
+            i,
+            box_colors[i]
+        )
 
-	var visual := MultiMeshInstance3D.new()
-	visual.name = "CityGeometryBatch"
-	visual.multimesh = batch
+    var visual := MultiMeshInstance3D.new()
+    visual.name = "CityGeometryBatch"
+    visual.multimesh = batch
 
-	visual.cast_shadow = (
-		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	)
+    visual.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
 
-	add_child(visual)
+    add_child(visual)
 
-	print(
-		"[City] Batched geometry: ",
-		box_transforms.size(),
-		" instances"
-	)
+    print(
+        "[City] Batched geometry: ",
+        box_transforms.size(),
+        " instances"
+    )
 
-	box_transforms.clear()
-	box_colors.clear()
+    box_transforms.clear()
+    box_colors.clear()
 
 
 func create_glass(
-	position_value: Vector3,
-	size_value: Vector3,
-	color: Color
+    position_value: Vector3,
+    size_value: Vector3,
+    color: Color
 ) -> void:
-	glass_transforms.append(
-		Transform3D(
-			Basis.IDENTITY.scaled(size_value),
-			position_value
-		)
-	)
+    glass_transforms.append(
+        Transform3D(
+            Basis.IDENTITY.scaled(size_value),
+            position_value
+        )
+    )
 
-	glass_colors.append(color)
+    glass_colors.append(color)
 
 
 func create_glass_batch() -> void:
-	if glass_transforms.is_empty():
-		return
+    if glass_transforms.is_empty():
+        return
 
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
 
-	var material := ShaderMaterial.new()
+    var material := ShaderMaterial.new()
 
-	material.shader = preload(
-		"res://assets/shaders/building_glass.gdshader"
-	)
+    material.shader = preload(
+        "res://assets/shaders/building_glass.gdshader"
+    )
 
-	mesh.material = material
-	shared_glass_material = material
+    mesh.material = material
+    shared_glass_material = material
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			"ReflectiveGlassBatch",
-			mesh,
-			glass_transforms,
-			glass_colors,
-			streaming_chunk_config
-		)
-		assert(count == glass_transforms.size())
-		glass_transforms.clear()
-		glass_colors.clear()
-		return
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            "ReflectiveGlassBatch",
+            mesh,
+            glass_transforms,
+            glass_colors,
+            streaming_chunk_config
+        )
+        assert(count == glass_transforms.size())
+        glass_transforms.clear()
+        glass_colors.clear()
+        return
 
-	var batch := MultiMesh.new()
-	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.use_colors = true
-	batch.mesh = mesh
-	batch.instance_count = glass_transforms.size()
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.use_colors = true
+    batch.mesh = mesh
+    batch.instance_count = glass_transforms.size()
 
-	for i in range(glass_transforms.size()):
-		batch.set_instance_transform(
-			i,
-			glass_transforms[i]
-		)
+    for i in range(glass_transforms.size()):
+        batch.set_instance_transform(
+            i,
+            glass_transforms[i]
+        )
 
-		batch.set_instance_color(
-			i,
-			glass_colors[i]
-		)
+        batch.set_instance_color(
+            i,
+            glass_colors[i]
+        )
 
-	var visual := MultiMeshInstance3D.new()
-	visual.name = "ReflectiveGlassBatch"
-	visual.multimesh = batch
+    var visual := MultiMeshInstance3D.new()
+    visual.name = "ReflectiveGlassBatch"
+    visual.multimesh = batch
 
-	visual.cast_shadow = (
-		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	)
+    visual.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
 
-	add_child(visual)
+    add_child(visual)
 
-	print(
-		"[Glass] Reflective instances: ",
-		glass_transforms.size()
-	)
+    print(
+        "[Glass] Reflective instances: ",
+        glass_transforms.size()
+    )
 
-	glass_transforms.clear()
-	glass_colors.clear()
+    glass_transforms.clear()
+    glass_colors.clear()
 
 
 func get_map_data() -> CityMapData:
-	return CityMapData.new(
-		blocks,
-		block_size,
-		road_width
-	)
+    var data := CityMapData.new(
+        blocks,
+        block_size,
+        road_width
+    )
+
+    var geometry = preload(
+        "res://scripts/navigation/world_map_geometry.gd"
+    ).new()
+
+    geometry.collect(self)
+    data.world_surfaces = geometry.surfaces
+
+    var terrain := get_parent().get_node_or_null("Terrain") as Node3D
+
+    if terrain != null:
+        var terrain_map = preload(
+            "res://scripts/navigation/terrain_map.gd"
+        ).new()
+
+        terrain_map.generate(terrain)
+        data.terrain_map_texture = terrain_map.texture
+        data.terrain_map_bounds = terrain_map.bounds
+
+    print("[WorldMap] Surfaces collected: ", data.world_surfaces.size())
+
+    return data
 
 
 func create_reconnaissance_building(origin: Vector3) -> void:
-	building_generator.call(
-		"skip_building",
-		min_height,
-		max_height
-	)
+    building_generator.call(
+        "skip_building",
+        min_height,
+        max_height
+    )
 
-	var building := ReconnaissanceBuilding.new()
-	building.name = "ReconnaissanceBuilding"
-	building.position = origin + Vector3(0, 0.2, 0)
-	add_child(building)
+    var building := ReconnaissanceBuilding.new()
+    building.name = "ReconnaissanceBuilding"
+    building.position = origin + Vector3(0, 0.2, 0)
+    add_child(building)
 
 
 func get_glass_material() -> ShaderMaterial:
-	return shared_glass_material
+    return shared_glass_material
 
 
 func create_asphalt_surface() -> void:
-	create_asphalt_section(
-		"CommercialAsphalt",
-		Vector2(108.0, 172.0),
-		Vector3(-32.0, 0.005, 0.0)
-	)
+    var commercial_area := Rect2(
+        Vector2(-86.0, -86.0),
+        Vector2(108.0, 172.0)
+    )
 
-	create_asphalt_section(
-		"IndustrialAsphalt",
-		Vector2(64.0, 36.0),
-		Vector3(54.0, 0.005, -68.0)
-	)
+    var sections := SubwayLayout.subtract_entrance(commercial_area)
 
-	create_asphalt_section(
-		"ParkAsphalt",
-		Vector2(64.0, 36.0),
-		Vector3(54.0, 0.005, 68.0)
-	)
+    for i in range(sections.size()):
+        var section := sections[i]
+        var center := section.get_center()
 
-	preload(
-		"res://scripts/environment/layout/organic_road_generator.gd"
-	).new().generate(self)
+        create_asphalt_section(
+            "CommercialAsphalt%d" % i,
+            section.size,
+            Vector3(center.x, 0.005, center.y)
+        )
+
+    create_asphalt_section(
+        "IndustrialAsphalt",
+        Vector2(64.0, 36.0),
+        Vector3(54.0, 0.005, -68.0)
+    )
+
+    create_asphalt_section(
+        "ParkAsphalt",
+        Vector2(64.0, 36.0),
+        Vector3(54.0, 0.005, 68.0)
+    )
+
+    preload(
+        "res://scripts/environment/layout/organic_road_generator.gd"
+    ).new().generate(self)
 
 
 func create_asphalt_section(
-	surface_name: String,
-	size_value: Vector2,
-	position_value: Vector3
+    surface_name: String,
+    size_value: Vector2,
+    position_value: Vector3
 ) -> void:
-	var mesh := PlaneMesh.new()
-	mesh.size = size_value
+    var mesh := PlaneMesh.new()
+    mesh.size = size_value
 
-	var visual := MeshInstance3D.new()
-	visual.name = surface_name
-	visual.mesh = mesh
-	visual.position = position_value
-	visual.material_override = preload(
-		"res://assets/materials/environment/asphalt_weathered.tres"
-	)
+    var visual := MeshInstance3D.new()
+    visual.name = surface_name
+    visual.mesh = mesh
+    visual.position = position_value
+    visual.material_override = preload(
+        "res://assets/materials/environment/asphalt_weathered.tres"
+    )
 
-	visual.cast_shadow = (
-		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	)
+    visual.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
 
-	add_child(visual)
+    add_child(visual)
 
 
 func create_pavement(origin: Vector3, is_plaza: bool = false) -> void:
-	var size_value := Vector3(block_size, 0.2, block_size)
-	var position_value := origin + Vector3(0, 0.1, 0)
+    var size_value := Vector3(block_size, 0.2, block_size)
+    var position_value := origin + Vector3(0, 0.1, 0)
 
-	if is_plaza:
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3.ONE
-		mesh.material = preload(
-			"res://assets/materials/environment/plaza_worn.tres"
-		)
-		var visual := MeshInstance3D.new()
-		visual.name = "CentralPlaza"
-		visual.mesh = mesh
-		visual.position = position_value
-		visual.scale = size_value
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(visual)
-	else:
-		pavement_transforms.append(
-			Transform3D(
-				Basis.IDENTITY.scaled(size_value),
-				position_value
-			)
-		)
+    if is_plaza:
+        preload(
+            "res://scripts/environment/infrastructure/parking_generator.gd"
+        ).new().generate(self, origin, block_size)
+        return
+    else:
+        pavement_transforms.append(
+            Transform3D(
+                Basis.IDENTITY.scaled(size_value),
+                position_value
+            )
+        )
 
-	var body := StaticBody3D.new()
-	add_child(body)
-	body.position = position_value
+    var body := StaticBody3D.new()
+    add_child(body)
+    body.position = position_value
 
-	var shape := BoxShape3D.new()
-	shape.size = size_value
+    var shape := BoxShape3D.new()
+    shape.size = size_value
 
-	var collider := CollisionShape3D.new()
-	collider.shape = shape
-	body.add_child(collider)
+    var collider := CollisionShape3D.new()
+    collider.shape = shape
+    body.add_child(collider)
 
 
 func create_pavement_batch() -> void:
-	if pavement_transforms.is_empty():
-		return
+    if pavement_transforms.is_empty():
+        return
 
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
-	mesh.material = preload(
-		"res://assets/materials/environment/concrete_worn.tres"
-	)
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
+    mesh.material = preload(
+        "res://assets/materials/environment/concrete_worn.tres"
+    )
 
-	var colors: Array[Color] = []
+    var colors: Array[Color] = []
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			"CityPavementBatch",
-			mesh,
-			pavement_transforms,
-			colors,
-			streaming_chunk_config
-		)
-		assert(count == pavement_transforms.size())
-	else:
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.mesh = mesh
-		batch.instance_count = pavement_transforms.size()
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            "CityPavementBatch",
+            mesh,
+            pavement_transforms,
+            colors,
+            streaming_chunk_config
+        )
+        assert(count == pavement_transforms.size())
+    else:
+        var batch := MultiMesh.new()
+        batch.transform_format = MultiMesh.TRANSFORM_3D
+        batch.mesh = mesh
+        batch.instance_count = pavement_transforms.size()
 
-		for i in range(pavement_transforms.size()):
-			batch.set_instance_transform(
-				i,
-				pavement_transforms[i]
-			)
+        for i in range(pavement_transforms.size()):
+            batch.set_instance_transform(
+                i,
+                pavement_transforms[i]
+            )
 
-		var visual := MultiMeshInstance3D.new()
-		visual.name = "CityPavementBatch"
-		visual.multimesh = batch
-		visual.cast_shadow = (
-			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		)
-		add_child(visual)
+        var visual := MultiMeshInstance3D.new()
+        visual.name = "CityPavementBatch"
+        visual.multimesh = batch
+        visual.cast_shadow = (
+            GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        )
+        add_child(visual)
 
-	print(
-		"[Pavement] Batched surfaces: ",
-		pavement_transforms.size()
-	)
+    print(
+        "[Pavement] Batched surfaces: ",
+        pavement_transforms.size()
+    )
 
-	pavement_transforms.clear()
+    pavement_transforms.clear()
 
 
 var park_ground_mesh: PlaneMesh
 
 
 func create_park_ground(origin: Vector3) -> void:
-	if park_ground_mesh == null:
-		park_ground_mesh = PlaneMesh.new()
-		park_ground_mesh.size = Vector2(26.0, 26.0)
-		park_ground_mesh.material = preload(
-			"res://assets/materials/environment/park_ground.tres"
-		)
+    if park_ground_mesh == null:
+        park_ground_mesh = PlaneMesh.new()
+        park_ground_mesh.size = Vector2(26.0, 26.0)
+        park_ground_mesh.material = preload(
+            "res://assets/materials/environment/park_ground.tres"
+        )
 
-	var visual := MeshInstance3D.new()
-	visual.name = "ParkGround"
-	visual.mesh = park_ground_mesh
-	visual.position = origin + Vector3(0, 0.26, 0)
-	visual.cast_shadow = (
-		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	)
+    var visual := MeshInstance3D.new()
+    visual.name = "ParkGround"
+    visual.mesh = park_ground_mesh
+    visual.position = origin + Vector3(0, 0.26, 0)
+    visual.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
 
-	add_child(visual)
+    add_child(visual)
 
 
 func create_building_concrete(
-	position_value: Vector3,
-	size_value: Vector3,
-	color: Color
+    position_value: Vector3,
+    size_value: Vector3,
+    color: Color
 ) -> void:
-	create_box(position_value, size_value, color, true)
+    create_box(position_value, size_value, color, true)
 
-	building_concrete_transforms.append(
-		box_transforms.pop_back()
-	)
+    building_concrete_transforms.append(
+        box_transforms.pop_back()
+    )
 
-	building_concrete_colors.append(
-		box_colors.pop_back()
-	)
+    building_concrete_colors.append(
+        box_colors.pop_back()
+    )
 
 
 func create_building_concrete_batch() -> void:
-	if building_concrete_transforms.is_empty():
-		return
+    if building_concrete_transforms.is_empty():
+        return
 
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
-	mesh.material = preload(
-		"res://assets/materials/environment/building_concrete.tres"
-	)
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
+    mesh.material = preload(
+        "res://assets/materials/environment/building_concrete.tres"
+    )
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			"CityBuildingConcreteBatch",
-			mesh,
-			building_concrete_transforms,
-			building_concrete_colors,
-			streaming_chunk_config
-		)
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            "CityBuildingConcreteBatch",
+            mesh,
+            building_concrete_transforms,
+            building_concrete_colors,
+            streaming_chunk_config
+        )
 
-		assert(count == building_concrete_transforms.size())
-	else:
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.use_colors = true
-		batch.mesh = mesh
-		batch.instance_count = building_concrete_transforms.size()
+        assert(count == building_concrete_transforms.size())
+    else:
+        var batch := MultiMesh.new()
+        batch.transform_format = MultiMesh.TRANSFORM_3D
+        batch.use_colors = true
+        batch.mesh = mesh
+        batch.instance_count = building_concrete_transforms.size()
 
-		for i in range(batch.instance_count):
-			batch.set_instance_transform(
-				i,
-				building_concrete_transforms[i]
-			)
-			batch.set_instance_color(
-				i,
-				building_concrete_colors[i]
-			)
+        for i in range(batch.instance_count):
+            batch.set_instance_transform(
+                i,
+                building_concrete_transforms[i]
+            )
+            batch.set_instance_color(
+                i,
+                building_concrete_colors[i]
+            )
 
-		var visual := MultiMeshInstance3D.new()
-		visual.name = "CityBuildingConcreteBatch"
-		visual.multimesh = batch
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(visual)
+        var visual := MultiMeshInstance3D.new()
+        visual.name = "CityBuildingConcreteBatch"
+        visual.multimesh = batch
+        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(visual)
 
-	print(
-		"[BuildingConcrete] Batched volumes: ",
-		building_concrete_transforms.size()
-	)
+    print(
+        "[BuildingConcrete] Batched volumes: ",
+        building_concrete_transforms.size()
+    )
 
-	building_concrete_transforms.clear()
-	building_concrete_colors.clear()
+    building_concrete_transforms.clear()
+    building_concrete_colors.clear()
 
 
 func create_roof_tiles(
-	position_value: Vector3,
-	size_value: Vector3,
-	color: Color
+    position_value: Vector3,
+    size_value: Vector3,
+    color: Color
 ) -> void:
-	create_box(position_value, size_value, color, true)
+    create_box(position_value, size_value, color, true)
 
-	roof_tiles_transforms.append(
-		box_transforms.pop_back()
-	)
+    roof_tiles_transforms.append(
+        box_transforms.pop_back()
+    )
 
-	roof_tiles_colors.append(
-		box_colors.pop_back()
-	)
+    roof_tiles_colors.append(
+        box_colors.pop_back()
+    )
 
 
 func create_roof_tiles_batch() -> void:
-	if roof_tiles_transforms.is_empty():
-		return
+    if roof_tiles_transforms.is_empty():
+        return
 
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
-	mesh.material = preload(
-		"res://assets/materials/environment/roof_tiles.tres"
-	)
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
+    mesh.material = preload(
+        "res://assets/materials/environment/roof_tiles.tres"
+    )
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			"CityRoofTilesBatch",
-			mesh,
-			roof_tiles_transforms,
-			roof_tiles_colors,
-			streaming_chunk_config
-		)
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            "CityRoofTilesBatch",
+            mesh,
+            roof_tiles_transforms,
+            roof_tiles_colors,
+            streaming_chunk_config
+        )
 
-		assert(count == roof_tiles_transforms.size())
-	else:
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.use_colors = true
-		batch.mesh = mesh
-		batch.instance_count = roof_tiles_transforms.size()
+        assert(count == roof_tiles_transforms.size())
+    else:
+        var batch := MultiMesh.new()
+        batch.transform_format = MultiMesh.TRANSFORM_3D
+        batch.use_colors = true
+        batch.mesh = mesh
+        batch.instance_count = roof_tiles_transforms.size()
 
-		for i in range(batch.instance_count):
-			batch.set_instance_transform(
-				i,
-				roof_tiles_transforms[i]
-			)
-			batch.set_instance_color(
-				i,
-				roof_tiles_colors[i]
-			)
+        for i in range(batch.instance_count):
+            batch.set_instance_transform(
+                i,
+                roof_tiles_transforms[i]
+            )
+            batch.set_instance_color(
+                i,
+                roof_tiles_colors[i]
+            )
 
-		var visual := MultiMeshInstance3D.new()
-		visual.name = "CityRoofTilesBatch"
-		visual.multimesh = batch
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(visual)
+        var visual := MultiMeshInstance3D.new()
+        visual.name = "CityRoofTilesBatch"
+        visual.multimesh = batch
+        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(visual)
 
-	print(
-		"[RoofTiles] Batched volumes: ",
-		roof_tiles_transforms.size()
-	)
+    print(
+        "[RoofTiles] Batched volumes: ",
+        roof_tiles_transforms.size()
+    )
 
-	roof_tiles_transforms.clear()
-	roof_tiles_colors.clear()
+    roof_tiles_transforms.clear()
+    roof_tiles_colors.clear()
 
 
 func create_facade_panels(
-	position_value: Vector3,
-	size_value: Vector3,
-	color: Color
+    position_value: Vector3,
+    size_value: Vector3,
+    color: Color
 ) -> void:
-	create_box(position_value, size_value, color, false)
+    create_box(position_value, size_value, color, false)
 
-	facade_panels_transforms.append(
-		box_transforms.pop_back()
-	)
+    facade_panels_transforms.append(
+        box_transforms.pop_back()
+    )
 
-	facade_panels_colors.append(
-		box_colors.pop_back()
-	)
+    facade_panels_colors.append(
+        box_colors.pop_back()
+    )
 
 
 func create_facade_panels_batch() -> void:
-	if facade_panels_transforms.is_empty():
-		return
+    if facade_panels_transforms.is_empty():
+        return
 
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
-	mesh.material = preload(
-		"res://assets/materials/environment/facade_panels.tres"
-	)
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
+    mesh.material = preload(
+        "res://assets/materials/environment/facade_panels.tres"
+    )
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			"CityFacadePanelsBatch",
-			mesh,
-			facade_panels_transforms,
-			facade_panels_colors,
-			streaming_chunk_config
-		)
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            "CityFacadePanelsBatch",
+            mesh,
+            facade_panels_transforms,
+            facade_panels_colors,
+            streaming_chunk_config
+        )
 
-		assert(count == facade_panels_transforms.size())
-	else:
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.use_colors = true
-		batch.mesh = mesh
-		batch.instance_count = facade_panels_transforms.size()
+        assert(count == facade_panels_transforms.size())
+    else:
+        var batch := MultiMesh.new()
+        batch.transform_format = MultiMesh.TRANSFORM_3D
+        batch.use_colors = true
+        batch.mesh = mesh
+        batch.instance_count = facade_panels_transforms.size()
 
-		for i in range(batch.instance_count):
-			batch.set_instance_transform(
-				i,
-				facade_panels_transforms[i]
-			)
-			batch.set_instance_color(
-				i,
-				facade_panels_colors[i]
-			)
+        for i in range(batch.instance_count):
+            batch.set_instance_transform(
+                i,
+                facade_panels_transforms[i]
+            )
+            batch.set_instance_color(
+                i,
+                facade_panels_colors[i]
+            )
 
-		var visual := MultiMeshInstance3D.new()
-		visual.name = "CityFacadePanelsBatch"
-		visual.multimesh = batch
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(visual)
+        var visual := MultiMeshInstance3D.new()
+        visual.name = "CityFacadePanelsBatch"
+        visual.multimesh = batch
+        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(visual)
 
-	print(
-		"[FacadePanels] Batched volumes: ",
-		facade_panels_transforms.size()
-	)
+    print(
+        "[FacadePanels] Batched volumes: ",
+        facade_panels_transforms.size()
+    )
 
-	facade_panels_transforms.clear()
-	facade_panels_colors.clear()
+    facade_panels_transforms.clear()
+    facade_panels_colors.clear()
 
 
 func create_industrial_wall(
-	position_value: Vector3,
-	size_value: Vector3,
-	color: Color
+    position_value: Vector3,
+    size_value: Vector3,
+    color: Color
 ) -> void:
-	create_box(position_value, size_value, color, true)
+    create_box(position_value, size_value, color, true)
 
-	industrial_wall_transforms.append(
-		box_transforms.pop_back()
-	)
+    industrial_wall_transforms.append(
+        box_transforms.pop_back()
+    )
 
-	industrial_wall_colors.append(
-		box_colors.pop_back()
-	)
+    industrial_wall_colors.append(
+        box_colors.pop_back()
+    )
 
 
 func create_industrial_wall_batch() -> void:
-	if industrial_wall_transforms.is_empty():
-		return
+    if industrial_wall_transforms.is_empty():
+        return
 
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
-	mesh.material = preload(
-		"res://assets/materials/environment/industrial_wall.tres"
-	)
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
+    mesh.material = preload(
+        "res://assets/materials/environment/industrial_wall.tres"
+    )
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			"CityIndustrialWallBatch",
-			mesh,
-			industrial_wall_transforms,
-			industrial_wall_colors,
-			streaming_chunk_config
-		)
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            "CityIndustrialWallBatch",
+            mesh,
+            industrial_wall_transforms,
+            industrial_wall_colors,
+            streaming_chunk_config
+        )
 
-		assert(count == industrial_wall_transforms.size())
-	else:
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.use_colors = true
-		batch.mesh = mesh
-		batch.instance_count = industrial_wall_transforms.size()
+        assert(count == industrial_wall_transforms.size())
+    else:
+        var batch := MultiMesh.new()
+        batch.transform_format = MultiMesh.TRANSFORM_3D
+        batch.use_colors = true
+        batch.mesh = mesh
+        batch.instance_count = industrial_wall_transforms.size()
 
-		for i in range(batch.instance_count):
-			batch.set_instance_transform(
-				i,
-				industrial_wall_transforms[i]
-			)
-			batch.set_instance_color(
-				i,
-				industrial_wall_colors[i]
-			)
+        for i in range(batch.instance_count):
+            batch.set_instance_transform(
+                i,
+                industrial_wall_transforms[i]
+            )
+            batch.set_instance_color(
+                i,
+                industrial_wall_colors[i]
+            )
 
-		var visual := MultiMeshInstance3D.new()
-		visual.name = "CityIndustrialWallBatch"
-		visual.multimesh = batch
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(visual)
+        var visual := MultiMeshInstance3D.new()
+        visual.name = "CityIndustrialWallBatch"
+        visual.multimesh = batch
+        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(visual)
 
-	print(
-		"[IndustrialWall] Batched volumes: ",
-		industrial_wall_transforms.size()
-	)
+    print(
+        "[IndustrialWall] Batched volumes: ",
+        industrial_wall_transforms.size()
+    )
 
-	industrial_wall_transforms.clear()
-	industrial_wall_colors.clear()
+    industrial_wall_transforms.clear()
+    industrial_wall_colors.clear()
 
 
 func create_industrial_gate(
-	position_value: Vector3,
-	size_value: Vector3,
-	color: Color
+    position_value: Vector3,
+    size_value: Vector3,
+    color: Color
 ) -> void:
-	create_box(position_value, size_value, color, false)
+    create_box(position_value, size_value, color, false)
 
-	industrial_gate_transforms.append(
-		box_transforms.pop_back()
-	)
+    industrial_gate_transforms.append(
+        box_transforms.pop_back()
+    )
 
-	industrial_gate_colors.append(
-		box_colors.pop_back()
-	)
+    industrial_gate_colors.append(
+        box_colors.pop_back()
+    )
 
 
 func create_industrial_gate_batch() -> void:
-	if industrial_gate_transforms.is_empty():
-		return
+    if industrial_gate_transforms.is_empty():
+        return
 
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
-	mesh.material = preload(
-		"res://assets/materials/environment/industrial_gate.tres"
-	)
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
+    mesh.material = preload(
+        "res://assets/materials/environment/industrial_gate.tres"
+    )
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			"CityIndustrialGateBatch",
-			mesh,
-			industrial_gate_transforms,
-			industrial_gate_colors,
-			streaming_chunk_config
-		)
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            "CityIndustrialGateBatch",
+            mesh,
+            industrial_gate_transforms,
+            industrial_gate_colors,
+            streaming_chunk_config
+        )
 
-		assert(count == industrial_gate_transforms.size())
-	else:
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.use_colors = true
-		batch.mesh = mesh
-		batch.instance_count = industrial_gate_transforms.size()
+        assert(count == industrial_gate_transforms.size())
+    else:
+        var batch := MultiMesh.new()
+        batch.transform_format = MultiMesh.TRANSFORM_3D
+        batch.use_colors = true
+        batch.mesh = mesh
+        batch.instance_count = industrial_gate_transforms.size()
 
-		for i in range(batch.instance_count):
-			batch.set_instance_transform(
-				i,
-				industrial_gate_transforms[i]
-			)
-			batch.set_instance_color(
-				i,
-				industrial_gate_colors[i]
-			)
+        for i in range(batch.instance_count):
+            batch.set_instance_transform(
+                i,
+                industrial_gate_transforms[i]
+            )
+            batch.set_instance_color(
+                i,
+                industrial_gate_colors[i]
+            )
 
-		var visual := MultiMeshInstance3D.new()
-		visual.name = "CityIndustrialGateBatch"
-		visual.multimesh = batch
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(visual)
+        var visual := MultiMeshInstance3D.new()
+        visual.name = "CityIndustrialGateBatch"
+        visual.multimesh = batch
+        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(visual)
 
-	print(
-		"[IndustrialGate] Batched volumes: ",
-		industrial_gate_transforms.size()
-	)
+    print(
+        "[IndustrialGate] Batched volumes: ",
+        industrial_gate_transforms.size()
+    )
 
-	industrial_gate_transforms.clear()
-	industrial_gate_colors.clear()
+    industrial_gate_transforms.clear()
+    industrial_gate_colors.clear()
 
 
 var park_path_mesh: ArrayMesh
 
 
 func create_park_path(origin: Vector3) -> void:
-	if park_path_mesh == null:
-		var surface := SurfaceTool.new()
-		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    if park_path_mesh == null:
+        var surface := SurfaceTool.new()
+        surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-		add_park_path_section(surface, -1.25, 1.25, -13.0, 13.0)
-		add_park_path_section(surface, -13.0, -1.25, -1.25, 1.25)
-		add_park_path_section(surface, 1.25, 13.0, -1.25, 1.25)
+        add_park_path_section(surface, -1.25, 1.25, -13.0, 13.0)
+        add_park_path_section(surface, -13.0, -1.25, -1.25, 1.25)
+        add_park_path_section(surface, 1.25, 13.0, -1.25, 1.25)
 
-		park_path_mesh = surface.commit()
-		park_path_mesh.surface_set_material(
-			0,
-			preload("res://assets/materials/environment/park_path.tres")
-		)
+        park_path_mesh = surface.commit()
+        park_path_mesh.surface_set_material(
+            0,
+            preload("res://assets/materials/environment/park_path.tres")
+        )
 
-	var visual := MeshInstance3D.new()
-	visual.name = "ParkPath"
-	visual.mesh = park_path_mesh
-	visual.position = origin + Vector3(0, 0.30, 0)
-	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(visual)
+    var visual := MeshInstance3D.new()
+    visual.name = "ParkPath"
+    visual.mesh = park_path_mesh
+    visual.position = origin + Vector3(0, 0.30, 0)
+    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(visual)
 
 
 func add_park_path_section(
-	surface: SurfaceTool,
-	min_x: float,
-	max_x: float,
-	min_z: float,
-	max_z: float
+    surface: SurfaceTool,
+    min_x: float,
+    max_x: float,
+    min_z: float,
+    max_z: float
 ) -> void:
-	var vertices: Array[Vector3] = [
-		Vector3(min_x, 0, min_z),
-		Vector3(max_x, 0, min_z),
-		Vector3(max_x, 0, max_z),
-		Vector3(min_x, 0, max_z)
-	]
+    var vertices: Array[Vector3] = [
+        Vector3(min_x, 0, min_z),
+        Vector3(max_x, 0, min_z),
+        Vector3(max_x, 0, max_z),
+        Vector3(min_x, 0, max_z)
+    ]
 
-	for index in [0, 1, 2, 0, 2, 3]:
-		var vertex := vertices[index]
+    for index in [0, 1, 2, 0, 2, 3]:
+        var vertex := vertices[index]
 
-		surface.set_normal(Vector3.UP)
-		surface.set_uv(Vector2(vertex.x, vertex.z) / 2.0)
-		surface.add_vertex(vertex)
+        surface.set_normal(Vector3.UP)
+        surface.set_uv(Vector2(vertex.x, vertex.z) / 2.0)
+        surface.add_vertex(vertex)
 
 
 func register_rooftop_antenna(
-	center: Vector3,
-	color: Color
+    center: Vector3,
+    color: Color
 ) -> void:
-	rooftop_antennas.append({
-		"center": center,
-		"color": color
-	})
+    rooftop_antennas.append({
+        "center": center,
+        "color": color
+    })
 
 
 func create_building_beacons() -> void:
-	rooftop_antennas.sort_custom(
-		func(a: Dictionary, b: Dictionary) -> bool:
-			var first: Vector3 = a["center"]
-			var second: Vector3 = b["center"]
-			return first.y > second.y
-	)
+    rooftop_antennas.sort_custom(
+        func(a: Dictionary, b: Dictionary) -> bool:
+            var first: Vector3 = a["center"]
+            var second: Vector3 = b["center"]
+            return first.y > second.y
+    )
 
-	var antenna_transforms: Array[Transform3D] = []
-	var antenna_colors: Array[Color] = []
-	var beacon_transforms: Array[Transform3D] = []
-	var beacon_colors: Array[Color] = []
+    var antenna_transforms: Array[Transform3D] = []
+    var antenna_colors: Array[Color] = []
+    var beacon_transforms: Array[Transform3D] = []
+    var beacon_colors: Array[Color] = []
 
-	var beacon_rng := RandomNumberGenerator.new()
-	beacon_rng.seed = city_seed + 7193
+    var beacon_rng := RandomNumberGenerator.new()
+    beacon_rng.seed = city_seed + 7193
 
-	for i in range(rooftop_antennas.size()):
-		var antenna := rooftop_antennas[i]
-		var center: Vector3 = antenna["center"]
-		var color: Color = antenna["color"]
+    for i in range(rooftop_antennas.size()):
+        var antenna := rooftop_antennas[i]
+        var center: Vector3 = antenna["center"]
+        var color: Color = antenna["color"]
 
-		if i >= MAX_BUILDING_BEACONS:
-			create_box(
-				center,
-				Vector3(0.08, 2.0, 0.08),
-				color,
-				true
-			)
-			continue
+        if i >= MAX_BUILDING_BEACONS:
+            create_box(
+                center,
+                Vector3(0.08, 2.0, 0.08),
+                color,
+                true
+            )
+            continue
 
-		antenna_transforms.append(
-			Transform3D(
-				Basis.IDENTITY.scaled(Vector3(0.08, 2.0, 0.08)),
-				center
-			)
-		)
+        antenna_transforms.append(
+            Transform3D(
+                Basis.IDENTITY.scaled(Vector3(0.08, 2.0, 0.08)),
+                center
+            )
+        )
 
-		antenna_colors.append(color)
+        antenna_colors.append(color)
 
-		var body := StaticBody3D.new()
-		add_child(body)
-		body.position = center
+        var body := StaticBody3D.new()
+        add_child(body)
+        body.position = center
 
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(0.08, 2.0, 0.08)
+        var shape := BoxShape3D.new()
+        shape.size = Vector3(0.08, 2.0, 0.08)
 
-		var collider := CollisionShape3D.new()
-		collider.shape = shape
-		body.add_child(collider)
+        var collider := CollisionShape3D.new()
+        collider.shape = shape
+        body.add_child(collider)
 
-		beacon_transforms.append(
-			Transform3D(
-				Basis.IDENTITY.scaled(Vector3(0.25, 0.25, 0.25)),
-				center + Vector3(0, 1.125, 0)
-			)
-		)
+        beacon_transforms.append(
+            Transform3D(
+                Basis.IDENTITY.scaled(Vector3(0.25, 0.25, 0.25)),
+                center + Vector3(0, 1.125, 0)
+            )
+        )
 
-		beacon_colors.append(
-			Color(
-				beacon_rng.randf(),
-				beacon_rng.randf(),
-				0.0,
-				1.0
-			)
-		)
+        beacon_colors.append(
+            Color(
+                beacon_rng.randf(),
+                beacon_rng.randf(),
+                0.0,
+                1.0
+            )
+        )
 
-	var antenna_mesh := BoxMesh.new()
-	antenna_mesh.size = Vector3.ONE
+    var antenna_mesh := BoxMesh.new()
+    antenna_mesh.size = Vector3.ONE
 
-	var antenna_material := StandardMaterial3D.new()
-	antenna_material.vertex_color_use_as_albedo = true
-	antenna_material.roughness = 0.85
-	antenna_mesh.material = antenna_material
+    var antenna_material := StandardMaterial3D.new()
+    antenna_material.vertex_color_use_as_albedo = true
+    antenna_material.roughness = 0.85
+    antenna_mesh.material = antenna_material
 
-	var beacon_mesh := BoxMesh.new()
-	beacon_mesh.size = Vector3.ONE
+    var beacon_mesh := BoxMesh.new()
+    beacon_mesh.size = Vector3.ONE
 
-	var beacon_material := ShaderMaterial.new()
-	beacon_material.shader = preload(
-		"res://assets/shaders/environment/beacon.gdshader"
-	)
-	beacon_mesh.material = beacon_material
+    var beacon_material := ShaderMaterial.new()
+    beacon_material.shader = preload(
+        "res://assets/shaders/environment/beacon.gdshader"
+    )
+    beacon_mesh.material = beacon_material
 
-	create_beacon_batch(
-		"RooftopAntennaBatch",
-		antenna_mesh,
-		antenna_transforms,
-		antenna_colors
-	)
+    create_beacon_batch(
+        "RooftopAntennaBatch",
+        antenna_mesh,
+        antenna_transforms,
+        antenna_colors
+    )
 
-	create_beacon_batch(
-		"BuildingBeaconBatch",
-		beacon_mesh,
-		beacon_transforms,
-		beacon_colors
-	)
+    create_beacon_batch(
+        "BuildingBeaconBatch",
+        beacon_mesh,
+        beacon_transforms,
+        beacon_colors
+    )
 
-	print("[BuildingBeacons] Active: ", beacon_transforms.size())
+    print("[BuildingBeacons] Active: ", beacon_transforms.size())
 
-	rooftop_antennas.clear()
+    rooftop_antennas.clear()
 
 
 func create_beacon_batch(
-	batch_name: String,
-	mesh: Mesh,
-	transforms: Array[Transform3D],
-	colors: Array[Color]
+    batch_name: String,
+    mesh: Mesh,
+    transforms: Array[Transform3D],
+    colors: Array[Color]
 ) -> void:
-	if transforms.is_empty():
-		return
+    if transforms.is_empty():
+        return
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			batch_name,
-			mesh,
-			transforms,
-			colors,
-			streaming_chunk_config
-		)
-		assert(count == transforms.size())
-		return
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            batch_name,
+            mesh,
+            transforms,
+            colors,
+            streaming_chunk_config
+        )
+        assert(count == transforms.size())
+        return
 
-	spatial_batcher.create_global_batch(
-		self,
-		batch_name,
-		mesh,
-		transforms,
-		colors
-	)
+    spatial_batcher.create_global_batch(
+        self,
+        batch_name,
+        mesh,
+        transforms,
+        colors
+    )
 
 
 func create_residential_bricks_batch() -> void:
-	if residential_bricks_transforms.is_empty():
-		return
+    if residential_bricks_transforms.is_empty():
+        return
 
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
-	mesh.material = preload(
-		"res://assets/materials/environment/residential_bricks.tres"
-	)
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
+    mesh.material = preload(
+        "res://assets/materials/environment/residential_bricks.tres"
+    )
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			"CityResidentialBricksBatch",
-			mesh,
-			residential_bricks_transforms,
-			residential_bricks_colors,
-			streaming_chunk_config
-		)
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            "CityResidentialBricksBatch",
+            mesh,
+            residential_bricks_transforms,
+            residential_bricks_colors,
+            streaming_chunk_config
+        )
 
-		assert(count == residential_bricks_transforms.size())
-	else:
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.use_colors = true
-		batch.mesh = mesh
-		batch.instance_count = residential_bricks_transforms.size()
+        assert(count == residential_bricks_transforms.size())
+    else:
+        var batch := MultiMesh.new()
+        batch.transform_format = MultiMesh.TRANSFORM_3D
+        batch.use_colors = true
+        batch.mesh = mesh
+        batch.instance_count = residential_bricks_transforms.size()
 
-		for i in range(batch.instance_count):
-			batch.set_instance_transform(
-				i,
-				residential_bricks_transforms[i]
-			)
-			batch.set_instance_color(
-				i,
-				residential_bricks_colors[i]
-			)
+        for i in range(batch.instance_count):
+            batch.set_instance_transform(
+                i,
+                residential_bricks_transforms[i]
+            )
+            batch.set_instance_color(
+                i,
+                residential_bricks_colors[i]
+            )
 
-		var visual := MultiMeshInstance3D.new()
-		visual.name = "CityResidentialBricksBatch"
-		visual.multimesh = batch
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(visual)
+        var visual := MultiMeshInstance3D.new()
+        visual.name = "CityResidentialBricksBatch"
+        visual.multimesh = batch
+        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(visual)
 
-	print(
-		"[ResidentialBricks] Batched volumes: ",
-		residential_bricks_transforms.size()
-	)
+    print(
+        "[ResidentialBricks] Batched volumes: ",
+        residential_bricks_transforms.size()
+    )
 
-	residential_bricks_transforms.clear()
-	residential_bricks_colors.clear()
+    residential_bricks_transforms.clear()
+    residential_bricks_colors.clear()
 
 
 func create_residential_concrete_batch() -> void:
-	if residential_concrete_transforms.is_empty():
-		return
+    if residential_concrete_transforms.is_empty():
+        return
 
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
-	mesh.material = preload(
-		"res://assets/materials/environment/residential_concrete.tres"
-	)
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
+    mesh.material = preload(
+        "res://assets/materials/environment/residential_concrete.tres"
+    )
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			"CityResidentialConcreteBatch",
-			mesh,
-			residential_concrete_transforms,
-			residential_concrete_colors,
-			streaming_chunk_config
-		)
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            "CityResidentialConcreteBatch",
+            mesh,
+            residential_concrete_transforms,
+            residential_concrete_colors,
+            streaming_chunk_config
+        )
 
-		assert(count == residential_concrete_transforms.size())
-	else:
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.use_colors = true
-		batch.mesh = mesh
-		batch.instance_count = residential_concrete_transforms.size()
+        assert(count == residential_concrete_transforms.size())
+    else:
+        var batch := MultiMesh.new()
+        batch.transform_format = MultiMesh.TRANSFORM_3D
+        batch.use_colors = true
+        batch.mesh = mesh
+        batch.instance_count = residential_concrete_transforms.size()
 
-		for i in range(batch.instance_count):
-			batch.set_instance_transform(
-				i,
-				residential_concrete_transforms[i]
-			)
-			batch.set_instance_color(
-				i,
-				residential_concrete_colors[i]
-			)
+        for i in range(batch.instance_count):
+            batch.set_instance_transform(
+                i,
+                residential_concrete_transforms[i]
+            )
+            batch.set_instance_color(
+                i,
+                residential_concrete_colors[i]
+            )
 
-		var visual := MultiMeshInstance3D.new()
-		visual.name = "CityResidentialConcreteBatch"
-		visual.multimesh = batch
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(visual)
+        var visual := MultiMeshInstance3D.new()
+        visual.name = "CityResidentialConcreteBatch"
+        visual.multimesh = batch
+        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(visual)
 
-	print(
-		"[ResidentialConcrete] Batched volumes: ",
-		residential_concrete_transforms.size()
-	)
+    print(
+        "[ResidentialConcrete] Batched volumes: ",
+        residential_concrete_transforms.size()
+    )
 
-	residential_concrete_transforms.clear()
-	residential_concrete_colors.clear()
+    residential_concrete_transforms.clear()
+    residential_concrete_colors.clear()
 
 
 var residential_window_glass: Array[Transform3D] = []
@@ -2262,180 +2315,223 @@ var residential_window_colors: Array[Color] = []
 
 
 func add_residential_window(pos: Vector3, angle: float) -> void:
-	var rotation_basis := Basis(Vector3.UP, angle)
+    var rotation_basis := Basis(Vector3.UP, angle)
 
-	var frame_color := Color("#c5c8ca")
+    var frame_color := Color("#c5c8ca")
 
-	var variation := hash(pos.snapped(Vector3(0.1, 0.1, 0.1)))
-	if variation % 3 == 0:
-		frame_color = Color("#454b50")
+    var variation := hash(pos.snapped(Vector3(0.1, 0.1, 0.1)))
+    if variation % 3 == 0:
+        frame_color = Color("#454b50")
 
-	residential_window_glass.append(
-		Transform3D(
-			rotation_basis,
-			pos + rotation_basis * Vector3(0, 0, 0.015)
-		)
-	)
+    residential_window_glass.append(
+        Transform3D(
+            rotation_basis,
+            pos + rotation_basis * Vector3(0, 0, 0.015)
+        )
+    )
 
-	for side in [-1.0, 1.0]:
-		add_residential_window_part(
-			pos,
-			rotation_basis,
-			Vector3(side * 0.52, 0, 0.04),
-			Vector3(0.06, 1.4, 0.08),
-			frame_color
-		)
+    for side in [-1.0, 1.0]:
+        add_residential_window_part(
+            pos,
+            rotation_basis,
+            Vector3(side * 0.52, 0, 0.04),
+            Vector3(0.06, 1.4, 0.08),
+            frame_color
+        )
 
-		add_residential_window_part(
-			pos,
-			rotation_basis,
-			Vector3(0, side * 0.67, 0.04),
-			Vector3(0.98, 0.06, 0.08),
-			frame_color
-		)
+        add_residential_window_part(
+            pos,
+            rotation_basis,
+            Vector3(0, side * 0.67, 0.04),
+            Vector3(0.98, 0.06, 0.08),
+            frame_color
+        )
 
-	add_residential_window_part(
-		pos,
-		rotation_basis,
-		Vector3(0, 0, 0.05),
-		Vector3(0.045, 1.28, 0.08),
-		frame_color
-	)
+    add_residential_window_part(
+        pos,
+        rotation_basis,
+        Vector3(0, 0, 0.05),
+        Vector3(0.045, 1.28, 0.08),
+        frame_color
+    )
 
-	add_residential_window_part(
-		pos,
-		rotation_basis,
-		Vector3(0, -0.73, 0.065),
-		Vector3(1.24, 0.07, 0.17),
-		Color("#9c9e9b")
-	)
+    add_residential_window_part(
+        pos,
+        rotation_basis,
+        Vector3(0, -0.73, 0.065),
+        Vector3(1.24, 0.07, 0.17),
+        Color("#9c9e9b")
+    )
 
 
 func add_residential_window_part(
-	pos: Vector3,
-	rotation_basis: Basis,
-	offset: Vector3,
-	size_value: Vector3,
-	color: Color
+    pos: Vector3,
+    rotation_basis: Basis,
+    offset: Vector3,
+    size_value: Vector3,
+    color: Color
 ) -> void:
-	residential_window_frames.append(
-		Transform3D(
-			rotation_basis * Basis.IDENTITY.scaled(size_value),
-			pos + rotation_basis * offset
-		)
-	)
-	residential_window_colors.append(color)
+    residential_window_frames.append(
+        Transform3D(
+            rotation_basis * Basis.IDENTITY.scaled(size_value),
+            pos + rotation_basis * offset
+        )
+    )
+    residential_window_colors.append(color)
 
 
 func create_residential_windows_batch() -> void:
-	var glass_mesh := QuadMesh.new()
-	glass_mesh.size = Vector2(1.04, 1.34)
+    var glass_mesh := QuadMesh.new()
+    glass_mesh.size = Vector2(1.04, 1.34)
 
-	var glass_material := StandardMaterial3D.new()
-	glass_material.albedo_color = Color("#354b60")
-	glass_material.metallic = 0.35
-	glass_material.roughness = 0.22
-	glass_mesh.material = glass_material
+    var glass_material := StandardMaterial3D.new()
+    glass_material.albedo_color = Color("#354b60")
+    glass_material.metallic = 0.35
+    glass_material.roughness = 0.22
+    glass_mesh.material = glass_material
 
-	var frame_mesh := BoxMesh.new()
-	frame_mesh.size = Vector3.ONE
+    var frame_mesh := BoxMesh.new()
+    frame_mesh.size = Vector3.ONE
 
-	var frame_material := StandardMaterial3D.new()
-	frame_material.albedo_color = Color.WHITE
-	frame_material.vertex_color_use_as_albedo = true
-	frame_material.metallic = 0.25
-	frame_material.roughness = 0.45
-	frame_mesh.material = frame_material
+    var frame_material := StandardMaterial3D.new()
+    frame_material.albedo_color = Color.WHITE
+    frame_material.vertex_color_use_as_albedo = true
+    frame_material.metallic = 0.25
+    frame_material.roughness = 0.45
+    frame_mesh.material = frame_material
 
-	create_residential_window_batch(
-		"ResidentialWindowGlassBatch",
-		glass_mesh,
-		residential_window_glass,
-		[]
-	)
+    create_residential_window_batch(
+        "ResidentialWindowGlassBatch",
+        glass_mesh,
+        residential_window_glass,
+        []
+    )
 
-	create_residential_window_batch(
-		"ResidentialWindowFrameBatch",
-		frame_mesh,
-		residential_window_frames,
-		residential_window_colors
-	)
+    create_residential_window_batch(
+        "ResidentialWindowFrameBatch",
+        frame_mesh,
+        residential_window_frames,
+        residential_window_colors
+    )
 
-	print(
-		"[ResidentialWindows] Windows: ",
-		residential_window_glass.size(),
-		" | Frame components: ",
-		residential_window_frames.size()
-	)
+    print(
+        "[ResidentialWindows] Windows: ",
+        residential_window_glass.size(),
+        " | Frame components: ",
+        residential_window_frames.size()
+    )
 
 
 func create_residential_window_batch(
-	batch_name: String,
-	mesh: Mesh,
-	transforms: Array[Transform3D],
-	colors: Array[Color]
+    batch_name: String,
+    mesh: Mesh,
+    transforms: Array[Transform3D],
+    colors: Array[Color]
 ) -> void:
-	if transforms.is_empty():
-		return
+    if transforms.is_empty():
+        return
 
-	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
-		var count := spatial_batcher.create_world_batches(
-			self,
-			batch_name,
-			mesh,
-			transforms,
-			colors,
-			streaming_chunk_config
-		)
-		assert(count == transforms.size())
-		return
+    if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+        var count := spatial_batcher.create_world_batches(
+            self,
+            batch_name,
+            mesh,
+            transforms,
+            colors,
+            streaming_chunk_config
+        )
+        assert(count == transforms.size())
+        return
 
-	var batch := MultiMesh.new()
-	batch.transform_format = MultiMesh.TRANSFORM_3D
-	batch.use_colors = not colors.is_empty()
-	batch.mesh = mesh
-	batch.instance_count = transforms.size()
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.use_colors = not colors.is_empty()
+    batch.mesh = mesh
+    batch.instance_count = transforms.size()
 
-	for i in range(transforms.size()):
-		batch.set_instance_transform(i, transforms[i])
+    for i in range(transforms.size()):
+        batch.set_instance_transform(i, transforms[i])
 
-		if batch.use_colors:
-			batch.set_instance_color(i, colors[i])
+        if batch.use_colors:
+            batch.set_instance_color(i, colors[i])
 
-	var visual := MultiMeshInstance3D.new()
-	visual.name = batch_name
-	visual.multimesh = batch
-	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(visual)
+    var visual := MultiMeshInstance3D.new()
+    visual.name = batch_name
+    visual.multimesh = batch
+    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    add_child(visual)
 
 
 func create_northern_road(extent: float) -> void:
-	var road_center := -extent - road_width * 0.5
+    var road_center := -extent - road_width * 0.5
 
-	create_worn_road_segment(
-		-extent,
-		extent,
-		road_center,
-		true
-	)
+    create_worn_road_segment(
+        -extent,
+        extent,
+        road_center,
+        true
+    )
 
-	print(
-		"[Roads] Northern road created | Length: ",
-		extent * 2.0,
-		" | Width: ",
-		road_width
-	)
+    print(
+        "[Roads] Northern road created | Length: ",
+        extent * 2.0,
+        " | Width: ",
+        road_width
+    )
 
 
 func create_atm(location: Vector3, angle: float) -> void:
-	var atm := preload(
-		"res://scripts/environment/props/atm.gd"
-	).new()
+    var atm := preload(
+        "res://scripts/environment/props/atm.gd"
+    ).new()
 
-	atm.name = "CommercialATM"
-	atm.position = location
-	atm.rotation.y = angle
+    atm.name = "CommercialATM"
+    atm.position = location
+    atm.rotation.y = angle
 
-	add_child(atm)
+    add_child(atm)
 
-	print("[City] Commercial ATM created at: ", location)
+    print("[City] Commercial ATM created at: ", location)
+
+
+func is_pedestrian_street(x: float, z: float) -> bool:
+    return (
+        is_equal_approx(x, -54.0)
+        and (
+            (z >= -50.0 and z <= -22.0)
+            or (z >= 22.0 and z <= 50.0)
+        )
+    )
+
+
+func create_pedestrian_streets() -> void:
+    for z in [-36.0, 36.0]:
+        var size_value := Vector3(road_width, 0.2, 28.0)
+        var position_value := Vector3(-54.0, 0.1, z)
+
+        var mesh := BoxMesh.new()
+        mesh.size = size_value
+        mesh.material = preload(
+            "res://assets/materials/environment/pedestrian_tiles.tres"
+        )
+
+        var visual := MeshInstance3D.new()
+        visual.name = "PedestrianTiles_%d" % int(z)
+        visual.mesh = mesh
+        visual.position = position_value
+        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        add_child(visual)
+
+        var body := StaticBody3D.new()
+        body.name = "PedestrianStreet_%d" % int(z)
+        add_child(body)
+        body.position = position_value
+
+        var shape := BoxShape3D.new()
+        shape.size = size_value
+
+        var collider := CollisionShape3D.new()
+        collider.shape = shape
+        body.add_child(collider)
+
+    print("[PedestrianStreets] Segments generated: 2")

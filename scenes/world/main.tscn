@@ -1,4 +1,4 @@
-[gd_scene load_steps=35 format=3]
+[gd_scene load_steps=39 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/streetlight_generator.gd" id="11_streetlights"]
 [ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
@@ -52,6 +52,13 @@
 [ext_resource type="Script" path="res://scripts/environment/surveillance_generator.gd" id="33_surveillance"]
 
 [ext_resource type="Script" path="res://scripts/ui/surveillance_hud.gd" id="34_surveillance_hud"]
+
+[ext_resource type="Script" path="res://scripts/environment/infrastructure/advertising_billboard.gd" id="plaza_billboard"]
+[ext_resource type="Script" path="res://scripts/environment/infrastructure/public_clock.gd" id="plaza_clock"]
+
+[ext_resource type="Script" path="res://scripts/environment/subway/subway_generator.gd" id="subway_station"]
+
+[ext_resource type="Script" path="res://scripts/environment/railway/railway_generator.gd" id="railway_generator"]
 
 [node name="World" type="Node3D"]
 
@@ -188,3 +195,19 @@ script = ExtResource("33_surveillance")
 [node name="SurveillanceHUD" type="CanvasLayer" parent="."]
 layer = 3
 script = ExtResource("34_surveillance_hud")
+
+[node name="AdvertisingBillboard" type="Node3D" parent="."]
+position = Vector3(-2, 0.2, -13)
+script = ExtResource("plaza_billboard")
+
+[node name="PublicClock" type="Node3D" parent="." node_paths=PackedStringArray("atmosphere")]
+position = Vector3(0, 0.2, 7)
+script = ExtResource("plaza_clock")
+atmosphere = NodePath("../Atmosphere")
+
+[node name="SubwayStation" type="Node3D" parent="."]
+script = ExtResource("subway_station")
+
+
+[node name="Railway" type="Node3D" parent="."]
+script = ExtResource("railway_generator")
