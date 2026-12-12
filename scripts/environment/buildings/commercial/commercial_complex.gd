@@ -33,6 +33,7 @@ func generate(owner: Node3D, position_value: Vector3) -> void:
         true
     )
 
+    create_glass_entrance()
     create_main_tower()
     create_curved_building()
 
@@ -283,3 +284,76 @@ func box(
         color,
         collision
     )
+
+
+func create_glass_entrance() -> void:
+    var front := -5.4
+
+    # Continuous ground-floor glazing.
+    add_window(
+        Vector3(0, 1.7, front - 0.06),
+        Vector3(10.8, 2.8, 0.10)
+    )
+
+    # Horizontal aluminum frames.
+    for y in [0.32, 2.52, 3.08]:
+        box(
+            Vector3(0, y, front - 0.13),
+            Vector3(10.9, 0.09, 0.12),
+            FRAME
+        )
+
+    # Vertical facade divisions.
+    for x in [-5.4, -3.9, -2.4, -0.95, 0.95, 2.4, 3.9, 5.4]:
+        box(
+            Vector3(x, 1.7, front - 0.13),
+            Vector3(0.075, 2.8, 0.12),
+            FRAME
+        )
+
+    # Double glass entrance doors.
+    for side in [-1.0, 1.0]:
+        var x: float = side * 0.475
+
+        add_window(
+            Vector3(x, 1.4, front - 0.16),
+            Vector3(0.88, 2.15, 0.04)
+        )
+
+        for edge in [side * 0.44]:
+            box(
+                Vector3(x + edge, 1.4, front - 0.19),
+                Vector3(0.045, 2.2, 0.08),
+                FRAME
+            )
+
+        # Stainless steel door handles.
+        box(
+            Vector3(side * 0.13, 1.35, front - 0.25),
+            Vector3(0.035, 0.55, 0.055),
+            FRAME
+        )
+
+        for y in [1.12, 1.58]:
+            box(
+                Vector3(side * 0.13, y, front - 0.21),
+                Vector3(0.035, 0.035, 0.09),
+                FRAME
+            )
+
+    # Central door separation.
+    box(
+        Vector3(0, 1.4, front - 0.19),
+        Vector3(0.055, 2.2, 0.09),
+        DARK
+    )
+
+    # Entrance canopy.
+    box(
+        Vector3(0, 3.12, front - 0.55),
+        Vector3(4.4, 0.14, 1.2),
+        FRAME,
+        true
+    )
+
+    print("[CommercialComplex] Glass entrance generated")
