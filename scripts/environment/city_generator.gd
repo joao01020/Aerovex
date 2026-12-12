@@ -803,9 +803,19 @@ func create_urban_vegetation() -> void:
 	var saved_rng_state := rng.state
 	rng.seed = 82731
 
+	var plaza_positions: Array[Vector3] = []
+
 	for position_value in positions:
-		create_urban_tree_bed(position_value)
+		if absf(position_value.x) < 14.0 and absf(position_value.z) < 14.0:
+			plaza_positions.append(position_value)
+		else:
+			create_urban_tree_bed(position_value)
+
 		create_tree(position_value)
+
+	preload(
+		"res://scripts/environment/vegetation/plaza_tree_beds.gd"
+	).new().generate(self, plaza_positions)
 
 	rng.state = saved_rng_state
 
