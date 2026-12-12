@@ -148,14 +148,41 @@ func create_furniture() -> void:
         Vector3(1.5, 0.02, 0.75),
         Color("#315f50"), false)
 
-    box("PowerSupply",
+    var power_supply := box("PowerSupply",
         workbench + Vector3(-0.95, 1.06, -0.3),
         Vector3(0.45, 0.3, 0.4), METAL)
 
-    box("CircuitBoard",
-        workbench + Vector3(0, 0.95, 0.1),
-        Vector3(0.3, 0.03, 0.22),
-        Color("#286f43"), false)
+    var power_supply_material := StandardMaterial3D.new()
+    power_supply_material.albedo_texture = preload(
+        "res://assets/textures/drone/plastic/Plastic012A_1K-JPG_Color.jpg"
+    )
+    power_supply_material.albedo_color = Color("#858585")
+    power_supply_material.roughness = 0.85
+    power_supply_material.texture_filter = (
+        BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+    )
+
+    power_supply.material_override = power_supply_material
+
+    preload(
+        "res://scripts/buildings/props/electronics_workbench.gd"
+    ).new().generate(self, computer, workbench)
+
+    box("PrimaryMonitorBase",
+        computer + Vector3(0, 0.935, -0.25),
+        Vector3(0.30, 0.05, 0.23), FRAME, false)
+
+    preload(
+        "res://scripts/buildings/props/workshop_furniture.gd"
+    ).new().generate(self, computer, workbench)
+
+    preload(
+        "res://scripts/buildings/props/computer_details.gd"
+    ).new().generate(self, computer)
+
+    preload(
+        "res://scripts/buildings/props/workstation_cables.gd"
+    ).new().generate(self, computer)
 
     create_storage()
     create_bed()
@@ -175,19 +202,21 @@ func create_storage() -> void:
                 origin + Vector3(x, 1.15, z),
                 Vector3(0.06, 2.1, 0.06), METAL)
 
-    for i in range(3):
-        box("StorageBox",
-            origin + Vector3(0, 1.1, -0.7 + i * 0.7),
-            Vector3(0.5, 0.3, 0.5),
-            Color("#596b7a"))
+    preload(
+        "res://scripts/buildings/props/storage_boxes.gd"
+    ).new().generate(self, origin)
 
 
 func create_bed() -> void:
     var origin := Vector3(3.8, 0, 1.6)
 
-    box("BedFrame",
-        origin + Vector3(0, 0.25, 0),
-        Vector3(1.5, 0.3, 2.3), WOOD)
+    var frame := box("BedFrame",
+        origin + Vector3(0, 0.30, 0),
+        Vector3(1.5, 0.20, 2.3), WOOD)
+
+    frame.material_override = preload(
+        "res://assets/materials/environment/furniture_wood.tres"
+    )
 
     var mattress := box("Mattress",
         origin + Vector3(0, 0.49, 0),
@@ -195,22 +224,15 @@ func create_bed() -> void:
         Color("#c8cbd0"))
 
     var bed_body := mattress.get_child(0) as StaticBody3D
-
     bed_body.name = "InteractiveBed"
 
     bed_body.set_script(
         preload("res://scripts/interaction/interactive_bed.gd")
     )
 
-    box("Blanket",
-        origin + Vector3(0, 0.61, 0.3),
-        Vector3(1.38, 0.06, 1.5),
-        Color("#526d83"), false)
-
-    box("Pillow",
-        origin + Vector3(0, 0.65, -0.75),
-        Vector3(0.8, 0.14, 0.4),
-        Color("#e0e0dc"), false)
+    preload(
+        "res://scripts/buildings/props/bed_details.gd"
+    ).new().generate(self, origin, mattress)
 
 
 func create_table(
