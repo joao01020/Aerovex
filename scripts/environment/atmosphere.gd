@@ -57,8 +57,8 @@ func create_moon_light() -> void:
 	moon = DirectionalLight3D.new()
 	moon.name = "MoonLight"
 
-	moon.light_color = Color("#a8bce8")
-	moon.light_energy = 0.12
+	moon.light_color = Color("#c5cedd")
+	moon.light_energy = 0.22
 	moon.shadow_enabled = false
 
 	add_child(moon)
@@ -192,18 +192,18 @@ func update_atmosphere() -> void:
 	)
 
 	moon.light_energy = (
-		(1.0 - daylight) * 0.12
+		(1.0 - daylight) * 0.22
 	)
 
 	environment.ambient_light_color = (
-		Color("#8295c4").lerp(
+		Color("#a5aab5").lerp(
 			Color("#dce9ff"),
 			daylight
 		)
 	)
 
 	environment.ambient_light_energy = lerpf(
-		0.08,
+		0.24,
 		0.65,
 		daylight
 	)
