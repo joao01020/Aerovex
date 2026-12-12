@@ -8,6 +8,10 @@ const CommercialTower = preload(
     "res://scripts/environment/buildings/commercial/commercial_tower.gd"
 )
 
+const CarDealership = preload(
+    "res://scripts/environment/buildings/commercial/car_dealership.gd"
+)
+
 var city: Node3D
 
 var rng := RandomNumberGenerator.new()
@@ -165,11 +169,26 @@ func create_stepped(
 	var upper_width := width * 0.72
 	var upper_depth := depth * 0.72
 
-	concrete_box(
-		origin + Vector3(0, lower_height / 2.0 + 0.2, 0),
-		Vector3(width, lower_height, depth),
-		CONCRETE
+	var dealership := (
+		origin == CarDealership.FRONT_POSITION
+		or origin == CarDealership.REAR_POSITION
 	)
+
+	if dealership:
+		concrete_box(
+			origin + Vector3(0, (lower_height + 3.0) / 2.0 + 0.2, 0),
+			Vector3(width, lower_height - 3.0, depth),
+			CONCRETE
+		)
+
+		if origin == CarDealership.FRONT_POSITION:
+			CarDealership.new().generate(city)
+	else:
+		concrete_box(
+			origin + Vector3(0, lower_height / 2.0 + 0.2, 0),
+			Vector3(width, lower_height, depth),
+			CONCRETE
+		)
 
 	var upper_origin := origin + Vector3(
 		0,
@@ -202,7 +221,8 @@ func create_stepped(
 
 	create_parapet(origin, width, depth, lower_height)
 
-	create_entrance(origin, width, depth)
+	if not dealership:
+		create_entrance(origin, width, depth)
 
 	create_rooftop(
 		upper_origin,
@@ -222,13 +242,13 @@ func create_glass_floor(
 
 	for side in [-1.0, 1.0]:
 		box(
-			origin + Vector3(0, y, side * (depth / 2.0 + 0.03)),
+			origin + Vector3(0, y, side * (depth / 2.0 + 0.035)),
 			Vector3(width * 0.94, glass_height, 0.06),
 			GLASS
 		)
 
 		box(
-			origin + Vector3(side * (width / 2.0 + 0.03), y, 0),
+			origin + Vector3(side * (width / 2.0 + 0.035), y, 0),
 			Vector3(0.06, glass_height, depth * 0.94),
 			GLASS
 		)
@@ -266,7 +286,7 @@ func create_window_floor(
 			)
 
 			box(
-				origin + Vector3(x, y, side * (depth / 2.0 + 0.03)),
+				origin + Vector3(x, y, side * (depth / 2.0 + 0.035)),
 				Vector3(1.45, 1.65, 0.06),
 				FRAME
 			)
@@ -278,7 +298,7 @@ func create_window_floor(
 			)
 
 			box(
-				origin + Vector3(side * (width / 2.0 + 0.03), y, z),
+				origin + Vector3(side * (width / 2.0 + 0.035), y, z),
 				Vector3(0.06, 1.65, 1.45),
 				FRAME
 			)
@@ -299,7 +319,7 @@ func create_floor_band(
 ) -> void:
 	box(
 		origin + Vector3(0, y, 0),
-		Vector3(width + 0.16, 0.18, depth + 0.16),
+		Vector3(width + 0.28, 0.18, depth + 0.28),
 		color
 	)
 
@@ -334,12 +354,10 @@ func create_entrance(
 			GLASS
 		)
 
-	# Main entrance.
-	box(
-		origin + Vector3(0, 1.5, front - 0.15),
-		Vector3(1.6, 2.6, 0.1),
-		Color("#22333e")
-	)
+	# Detailed commercial entrance.
+	preload(
+		"res://scripts/environment/buildings/commercial/entrance_details.gd"
+	).create(city, origin, width, front)
 
 	# Canopy.
 	box(

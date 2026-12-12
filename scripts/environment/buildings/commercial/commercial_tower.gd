@@ -1,5 +1,9 @@
 extends RefCounted
 
+const TowerEntrance = preload(
+    "res://scripts/environment/buildings/commercial/tower_entrance.gd"
+)
+
 const TOWERS := {
     Vector3(-78.5, 0, -29.5): Vector3(65.0, 11.0, 4.0),
     Vector3(-29.5, 0, 6.5): Vector3(110.0, 12.0, 7.0),
@@ -89,11 +93,7 @@ func create_podium(
             Vector3(0.07, 3.0, width * 0.88)
         )
 
-    box(
-        origin + Vector3(0, 1.5, -width * 0.5 - 0.12),
-        Vector3(2.0, 2.6, 0.1),
-        DARK
-    )
+    TowerEntrance.create(city, origin, width)
 
     box(
         origin + Vector3(0, 3.1, -width * 0.5 - 0.55),
@@ -145,7 +145,7 @@ func create_level(
 
     # Metallic setback crown.
     box(
-        base + Vector3(0, height + 0.12, 0),
+        base + Vector3(0, height + 0.16, 0),
         Vector3(width + 0.22, 0.16, depth + 0.22),
         FRAME
     )
