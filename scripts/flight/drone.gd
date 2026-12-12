@@ -65,7 +65,7 @@ func _ready() -> void:
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	angular_damp = 1.0
 
-	can_sleep = false
+	can_sleep = true
 	continuous_cd = true
 	contact_monitor = true
 	max_contacts_reported = 8
@@ -90,6 +90,9 @@ func _physics_process(delta: float) -> void:
 
 		if not grounded:
 			return
+
+		can_sleep = false
+		sleeping = false
 
 		target_altitude = global_position.y + 0.5
 		desired_velocity = Vector3.ZERO
@@ -135,6 +138,8 @@ func _physics_process(delta: float) -> void:
 
 		desired_velocity = Vector3.ZERO
 		target_altitude = global_position.y
+
+		can_sleep = true
 
 		print("[Aircraft] Landed")
 		return
@@ -369,10 +374,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			KEY_U:
 				if can_recover_upright():
 					recovery_requested = true
+					sleeping = false
 				get_viewport().set_input_as_handled()
 
 			KEY_T:
 				reset_requested = true
+				sleeping = false
 				get_viewport().set_input_as_handled()
 
 func toggle_flight_mode() -> void:
@@ -400,9 +407,11 @@ func _integrate_forces(
 
 	if not reset_requested:
 		detect_impacts(state)
+		stabilize_ground_rest(state)
 		return
 
 	aircraft_state.reset()
+	can_sleep = true
 	grounded = false
 	damage_system.repair()
 	crash_effects.repair()
@@ -540,6 +549,8 @@ func toggle_arming() -> void:
 				AircraftState.State.ARMED
 			)
 
+			can_sleep = true
+
 			print("[Aircraft] Motors armed")
 
 		AircraftState.State.ARMED:
@@ -549,6 +560,8 @@ func toggle_arming() -> void:
 			aircraft_state.transition_to(
 				AircraftState.State.DISARMED
 			)
+
+			can_sleep = true
 
 			print("[Aircraft] Motors disarmed")
 
@@ -560,6 +573,8 @@ func on_aircraft_destroyed() -> void:
 	aircraft_state.transition_to(
 		AircraftState.State.DESTROYED
 	)
+
+	can_sleep = true
 
 	print("[Aircraft] Destroyed")
 
@@ -822,6 +837,37 @@ func recover_upright(
 
 	reset_physics_interpolation.call_deferred()
 
+	can_sleep = true
+
 	print("[Aircraft] Upright recovery completed")
 
 	return true
+
+
+
+func stabilize_ground_rest(
+	state: PhysicsDirectBodyState3D
+) -> void:
+	if stored or damage_system.destroyed:
+		return
+
+	if not grounded:
+		return
+
+	if aircraft_state.current not in [
+		AircraftState.State.DISARMED,
+		AircraftState.State.ARMED
+	]:
+		return
+
+	if state.linear_velocity.length() > 0.25:
+		return
+
+	if state.angular_velocity.length() > 0.25:
+		return
+
+	state.linear_velocity = Vector3.ZERO
+	state.angular_velocity = Vector3.ZERO
+	desired_velocity = Vector3.ZERO
+	target_altitude = state.transform.origin.y
+	state.sleeping = true

@@ -32,6 +32,19 @@ func _physics_process(delta: float) -> void:
 	pitch = rad_to_deg(drone.global_rotation.x)
 	roll = rad_to_deg(drone.global_rotation.z)
 
+	if drone.get("grounded") and not drone.call("is_flying"):
+		if speed_kmh < 0.3:
+			speed_kmh = 0.0
+
+		if absf(vertical_speed) < 0.15:
+			vertical_speed = 0.0
+
+		if absf(pitch) < 0.5:
+			pitch = 0.0
+
+		if absf(roll) < 0.5:
+			roll = 0.0
+
 	if drone.call("is_flying"):
 		flight_time += delta
 

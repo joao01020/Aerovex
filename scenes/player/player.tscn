@@ -20,6 +20,6 @@ position = Vector3(0, 1.65, 0)
 
 [node name="PlayerCamera" type="Camera3D" parent="Head"]
 fov = 80.0
-near = 0.05
-far = 1000.0
+near = 0.1
+far = 600.0
 current = false
