@@ -18,6 +18,14 @@ const BORDER_COLOR := Color("#71828e")
 
 const MAP_SIZE: float = 180.0
 const MAP_RADIUS: float = 90.0
+const SAFE_RADIUS: float = 84.0
+const MARKER_MARGIN: float = 14.0
+
+const MapSurfaceCache = preload(
+    "res://scripts/navigation/map_surface_cache.gd"
+)
+
+var surface_cache := MapSurfaceCache.new()
 
 var map_data: CityMapData
 
@@ -49,6 +57,11 @@ func initialize(city_map: CityMapData) -> void:
 
     block_rects = map_data.get_blocks()
     road_rects = map_data.get_road_rects()
+
+    surface_cache.build(map_data.world_surfaces)
+
+    if not map_data.world_surfaces.is_empty():
+        remove_legacy_residential_grid()
 
     queue_redraw()
 
@@ -148,7 +161,9 @@ func _draw() -> void:
     if map_data == null:
         return
 
+    draw_terrain()
     draw_city()
+    draw_subway_marker()
     draw_surveillance()
     draw_route()
     draw_destination()
@@ -174,6 +189,27 @@ func draw_city() -> void:
 
         if screen_rect.intersects(visible_area):
             draw_rect(screen_rect, BLOCK_COLOR)
+
+    draw_world_surfaces(visible_area)
+
+
+func draw_world_surfaces(_visible_area: Rect2) -> void:
+    var scale_value := get_map_scale()
+
+    var pose := Transform2D(
+        Vector2(scale_value, 0.0),
+        Vector2(0.0, scale_value),
+        Vector2.ONE * MAP_RADIUS - player_position * scale_value
+    )
+
+    for entry in surface_cache.meshes:
+        draw_mesh(
+            entry["mesh"],
+            null,
+            pose,
+            entry["color"]
+        )
+
 
 
 func draw_route() -> void:
@@ -205,11 +241,11 @@ func draw_destination() -> void:
 
     var offset := marker - center
 
-    if offset.length() > MAP_RADIUS - 12.0:
+    if offset.length() > SAFE_RADIUS - MARKER_MARGIN:
         marker = (
             center
             + offset.normalized()
-            * (MAP_RADIUS - 12.0)
+            * (SAFE_RADIUS - MARKER_MARGIN)
         )
 
     draw_circle(
@@ -250,16 +286,33 @@ func draw_player() -> void:
             + arrow[i].rotated(player_heading)
         )
 
+    var shadow := PackedVector2Array()
+
+    for point in arrow:
+        shadow.append(point + Vector2(0, 2))
+
     draw_colored_polygon(
-        arrow,
-        Color.WHITE
+        shadow,
+        Color(0.0, 0.0, 0.0, 0.45)
+    )
+
+    draw_colored_polygon(arrow, Color.WHITE)
+
+    var outline := arrow.duplicate()
+    outline.append(arrow[0])
+
+    draw_polyline(
+        outline,
+        Color("#151515"),
+        2.5,
+        true
     )
 
 
 func draw_border() -> void:
     draw_arc(
         Vector2.ONE * MAP_RADIUS,
-        MAP_RADIUS - 3.5,
+        SAFE_RADIUS + 1.5,
         0.0,
         TAU,
         96,
@@ -299,11 +352,11 @@ func draw_home_marker() -> void:
     )
 
     var offset := marker - center
-    var outside := offset.length() > MAP_RADIUS - 16.0
+    var outside := offset.length() > SAFE_RADIUS - MARKER_MARGIN
 
     if outside:
         marker = center + offset.normalized() * (
-            MAP_RADIUS - 16.0
+            SAFE_RADIUS - MARKER_MARGIN
         )
 
     var color := home_marker.color
@@ -431,16 +484,10 @@ func draw_surveillance() -> void:
             cone_alpha = lerpf(0.10, 0.55, pulse)
             outline_alpha = lerpf(0.35, 1.0, pulse)
 
-            draw_arc(
-                origin,
-                lerpf(9.0, 13.0, pulse),
-                0.0,
-                TAU,
-                24,
-                Color(color, outline_alpha),
-                2.0,
-                true
-            )
+            if is_marker_visible(origin, 15.0):
+                draw_surveillance_pulse(
+                    origin, pulse, color, outline_alpha
+                )
 
         var polygon := PackedVector2Array()
         polygon.append(origin)
@@ -470,7 +517,10 @@ func draw_surveillance() -> void:
             true
         )
 
-        draw_camera_icon(origin, forward, Color(color, outline_alpha))
+        if is_marker_visible(origin, 10.0):
+            draw_camera_icon(
+                origin, forward, Color(color, outline_alpha)
+            )
 
 
 func draw_camera_icon(
@@ -508,3 +558,155 @@ func draw_camera_icon(
 
     draw_colored_polygon(body, color)
     draw_colored_polygon(lens, color)
+
+
+func draw_terrain() -> void:
+    if map_data.terrain_map_texture == null:
+        return
+
+    draw_texture_rect(
+        map_data.terrain_map_texture,
+        world_rect_to_screen(map_data.terrain_map_bounds),
+        false
+    )
+
+
+func draw_subway_marker() -> void:
+    var layout = preload(
+        "res://scripts/environment/subway/subway_layout.gd"
+    )
+
+    var center := world_to_screen(
+        layout.entrance_rect().get_center()
+    )
+
+    if center.distance_to(Vector2.ONE * MAP_RADIUS) > SAFE_RADIUS - MARKER_MARGIN:
+        return
+
+    var color := Color("#a6d7ff")
+
+    draw_circle(center, 10.0, Color("#172b3d"))
+
+    draw_arc(
+        center,
+        10.0,
+        0.0,
+        TAU,
+        32,
+        Color("#79b9ed"),
+        1.2,
+        true
+    )
+
+    var symbol := PackedVector2Array([
+        center + Vector2(-5, 3),
+        center + Vector2(-5, -5),
+        center + Vector2(0, 0),
+        center + Vector2(5, -5),
+        center + Vector2(5, 3)
+    ])
+
+    draw_polyline(symbol, color, 2.0, true)
+
+    draw_line(
+        center + Vector2(-5, 6),
+        center + Vector2(5, 6),
+        color,
+        1.2,
+        true
+    )
+
+
+func remove_legacy_residential_grid() -> void:
+    var residential_area := Rect2(
+        Vector2(22.0, -50.0),
+        Vector2(64.0, 100.0)
+    )
+
+    var updated_roads: Array[Rect2] = []
+    var updated_blocks: Array[Rect2] = []
+
+    for road in road_rects:
+        updated_roads.append_array(
+            subtract_map_area(road, residential_area)
+        )
+
+    for block in block_rects:
+        updated_blocks.append_array(
+            subtract_map_area(block, residential_area)
+        )
+
+    road_rects = updated_roads
+    block_rects = updated_blocks
+
+
+func subtract_map_area(
+    area: Rect2,
+    removed: Rect2
+) -> Array[Rect2]:
+    var result: Array[Rect2] = []
+    var overlap := area.intersection(removed)
+
+    if not overlap.has_area():
+        result.append(area)
+        return result
+
+    var candidates: Array[Rect2] = [
+        Rect2(
+            area.position,
+            Vector2(area.size.x, overlap.position.y - area.position.y)
+        ),
+        Rect2(
+            Vector2(area.position.x, overlap.end.y),
+            Vector2(area.size.x, area.end.y - overlap.end.y)
+        ),
+        Rect2(
+            Vector2(area.position.x, overlap.position.y),
+            Vector2(
+                overlap.position.x - area.position.x,
+                overlap.size.y
+            )
+        ),
+        Rect2(
+            Vector2(overlap.end.x, overlap.position.y),
+            Vector2(
+                area.end.x - overlap.end.x,
+                overlap.size.y
+            )
+        )
+    ]
+
+    for candidate in candidates:
+        if candidate.has_area():
+            result.append(candidate)
+
+    return result
+
+
+func is_marker_visible(
+    position_value: Vector2,
+    radius: float
+) -> bool:
+    var center := Vector2.ONE * MAP_RADIUS
+
+    return position_value.distance_to(center) <= (
+        SAFE_RADIUS - radius
+    )
+
+
+func draw_surveillance_pulse(
+    origin: Vector2,
+    pulse: float,
+    color: Color,
+    outline_alpha: float
+) -> void:
+    draw_arc(
+        origin,
+        lerpf(9.0, 13.0, pulse),
+        0.0,
+        TAU,
+        24,
+        Color(color, outline_alpha),
+        2.0,
+        true
+    )

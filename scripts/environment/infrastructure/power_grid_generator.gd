@@ -15,6 +15,7 @@ var metal: StandardMaterial3D
 var cable_material: StandardMaterial3D
 
 var cable_surface := SurfaceTool.new()
+var map_connections: Array[Dictionary] = []
 var main_cable_count := 0
 var service_cable_count := 0
 
@@ -86,6 +87,7 @@ func generate(
     if mesh != null:
         var visual := MeshInstance3D.new()
         visual.name = "PowerGridCables"
+        visual.set_meta("map_connections", map_connections.duplicate(true))
         visual.mesh = mesh
         visual.material_override = cable_material
         visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -238,6 +240,12 @@ func add_cable(
     sag: float,
     radius: float
 ) -> void:
+    map_connections.append({
+        "start": Vector2(start.x, start.z),
+        "end": Vector2(end.x, end.z),
+        "main": is_equal_approx(radius, CABLE_RADIUS)
+    })
+
     for i in range(CABLE_SEGMENTS):
         var t0 := float(i) / CABLE_SEGMENTS
         var t1 := float(i + 1) / CABLE_SEGMENTS

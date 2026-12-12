@@ -36,6 +36,22 @@ const ROUTE_UPDATE_INTERVAL: float = 0.25
 @onready var inventory = $"../PlayerInventory"
 @onready var tutorial = $"../TutorialService"
 
+const FullWorldMap = preload(
+    "res://scripts/ui/full_world_map.gd"
+)
+
+const WaypointManager = preload(
+    "res://scripts/navigation/waypoint_manager.gd"
+)
+
+var full_map: FullWorldMap
+var custom_waypoint := WaypointManager.new()
+
+var map_open := false
+var previous_mouse_mode: int
+var previous_player_controls: bool
+var previous_drone_mode_for_map: bool
+
 var navigation: NavigationService
 var waypoint: MissionWaypoint
 var minimap: CircularMinimap
@@ -72,6 +88,34 @@ func _ready() -> void:
     root.add_child(mission_progress_panel)
 
     minimap.initialize(city_map)
+
+    var map_layer := CanvasLayer.new()
+    map_layer.name = "FullWorldMapLayer"
+    map_layer.layer = 100
+    add_child(map_layer)
+
+    full_map = FullWorldMap.new()
+    map_layer.add_child(full_map)
+
+    full_map.set_anchors_and_offsets_preset(
+        Control.PRESET_FULL_RECT
+    )
+
+    full_map.initialize(
+        city_map,
+        minimap.renderer.surface_cache,
+        custom_waypoint
+    )
+
+    full_map.destination_selected.connect(
+        custom_waypoint.set_destination
+    )
+
+    full_map.destination_removed.connect(
+        custom_waypoint.clear_destination
+    )
+
+    full_map.close_requested.connect(close_world_map)
 
     minimap.set_home_position(
         residence.global_position
@@ -286,6 +330,11 @@ func _process(delta: float) -> void:
     )
 
     minimap.set_tracking(
+        tracked.global_position,
+        heading
+    )
+
+    full_map.update_tracking(
         tracked.global_position,
         heading
     )
@@ -534,3 +583,84 @@ func update_incident_interface(
     minimap.set_route(PackedVector2Array())
 
     update_visibility(true)
+
+
+func _input(event: InputEvent) -> void:
+    if not event is InputEventKey:
+        return
+
+    if not event.pressed or event.echo:
+        return
+
+    if map_open:
+        if event.physical_keycode in [KEY_F1, KEY_ESCAPE]:
+            close_world_map()
+
+        get_viewport().set_input_as_handled()
+        return
+
+    if event.physical_keycode != KEY_F1:
+        return
+
+    if desktop.desktop_open or inventory.inventory_open:
+        return
+
+    if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+        return
+
+    open_world_map()
+    get_viewport().set_input_as_handled()
+
+
+func open_world_map() -> void:
+    if map_open or full_map == null:
+        return
+
+    previous_mouse_mode = Input.mouse_mode
+    previous_player_controls = player.controls_enabled
+
+    previous_drone_mode_for_map = (
+        controls.current_mode == controls.ControlMode.DRONE
+    )
+
+    map_open = true
+
+    player.set_controls_enabled(false)
+    drone.set_controls_enabled(false)
+
+    controls.set_process_unhandled_key_input(false)
+
+    controls.camera_manager.set_process_unhandled_key_input(
+        false
+    )
+
+    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+    full_map.open_map()
+
+    print("[WorldMap] Opened")
+
+
+func close_world_map() -> void:
+    if not map_open:
+        return
+
+    map_open = false
+
+    full_map.hide()
+
+    player.set_controls_enabled(previous_player_controls)
+
+    drone.set_controls_enabled(
+        previous_drone_mode_for_map
+    )
+
+    controls.set_process_unhandled_key_input(true)
+
+    controls.camera_manager.set_process_unhandled_key_input(
+        previous_drone_mode_for_map
+    )
+
+    Input.mouse_mode = previous_mouse_mode
+
+    print("[WorldMap] Closed")
