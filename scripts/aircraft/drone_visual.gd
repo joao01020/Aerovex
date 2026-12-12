@@ -22,6 +22,7 @@ func _ready() -> void:
 	create_arms()
 	create_camera()
 	create_landing_gear()
+	create_underbody()
 
 func create_materials() -> void:
 	carbon_fiber = preload(
@@ -266,12 +267,104 @@ func create_camera() -> void:
 func create_landing_gear() -> void:
 	for x in [-0.23, 0.23]:
 		for z in [-0.32, 0.32]:
+			var leg := make_box(
+				self,
+				Vector3(x, -0.135, z),
+				Vector3(0.055, 0.15, 0.075),
+				graphite
+			)
+
+			leg.rotation.z = -signf(x) * 0.18
+
 			make_box(
 				self,
-				Vector3(x, -0.13, z),
-				Vector3(0.07, 0.10, 0.12),
+				Vector3(x + signf(x) * 0.014, -0.215, z),
+				Vector3(0.085, 0.03, 0.14),
 				dark
 			)
+
+			make_box(
+				self,
+				Vector3(x, -0.075, z),
+				Vector3(0.11, 0.045, 0.15),
+				carbon_fiber
+			)
+
+
+func create_underbody() -> void:
+	# Lower protective panel.
+	make_box(
+		self,
+		Vector3(0, -0.112, 0.04),
+		Vector3(0.36, 0.055, 0.58),
+		carbon_fiber
+	)
+
+	# Electronics compartment.
+	make_box(
+		self,
+		Vector3(0, -0.15, 0.13),
+		Vector3(0.28, 0.045, 0.31),
+		graphite
+	)
+
+	# Cooling slots.
+	for i in range(5):
+		make_box(
+			self,
+			Vector3(0, -0.175, 0.04 + i * 0.043),
+			Vector3(0.19, 0.008, 0.018),
+			dark
+		)
+
+	# Downward optical sensor module.
+	make_box(
+		self,
+		Vector3(0, -0.145, -0.20),
+		Vector3(0.25, 0.075, 0.15),
+		dark
+	)
+
+	for side in [-1.0, 1.0]:
+		make_cylinder(
+			self,
+			Vector3(side * 0.07, -0.187, -0.20),
+			0.035, 0.018, metal
+		)
+
+		make_cylinder(
+			self,
+			Vector3(side * 0.07, -0.198, -0.20),
+			0.025, 0.012, glass
+		)
+
+	# Lower chassis fasteners.
+	for x in [-0.15, 0.15]:
+		for z in [-0.21, 0.29]:
+			make_cylinder(
+				self,
+				Vector3(x, -0.143, z),
+				0.012, 0.009, metal
+			)
+
+	# Camera mounting brackets.
+	for side in [-1.0, 1.0]:
+		make_box(
+			self,
+			Vector3(side * 0.135, -0.125, -0.46),
+			Vector3(0.035, 0.13, 0.095),
+			graphite
+		)
+
+		var pivot := make_cylinder(
+			self,
+			Vector3(side * 0.145, -0.14, -0.48),
+			0.037, 0.025, metal
+		)
+
+		pivot.rotation.z = PI / 2.0
+
+	print("[DroneVisual] Underbody details generated")
 
 func _process(delta: float) -> void:
 	var power: float = get_parent().get_rotor_power()
