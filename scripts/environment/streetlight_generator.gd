@@ -1,7 +1,17 @@
 extends Node3D
 
 @export var pole_height: float = 7.0
-@export var active_light_limit: int = 12
+const WORKING_RATIO := 0.10
+const FAULTY_RATIO := 0.10
+
+enum LampState { OFF, WORKING, FAULTY }
+
+var lamp_states: Array[int] = []
+var active_lamp_indices: Array[int] = []
+var faulty_timers: Dictionary = {}
+var faulty_levels: Dictionary = {}
+var faulty_rng := RandomNumberGenerator.new()
+var lamp_visual_materials: Dictionary = {}
 
 var lamp_positions: Array[Vector3] = []
 var lights: Array[OmniLight3D] = []
@@ -16,7 +26,6 @@ const LIGHT_COLORS: Array[Color] = [
 ]
 
 var lamp_color_indices: Array[int] = []
-var lamp_materials: Array[StandardMaterial3D] = []
 
 var update_timer: float = 0.0
 
@@ -26,6 +35,7 @@ var update_timer: float = 0.0
 func _ready() -> void:
 	generate_streetlights()
 	assign_lamp_colors()
+	assign_lamp_states()
 	create_batches()
 	create_light_pool()
 
@@ -159,6 +169,112 @@ func assign_lamp_colors() -> void:
 		lamp_color_indices[j] = temporary
 
 
+func assign_lamp_states() -> void:
+	var city = get_node("../City")
+	var spacing: float = city.block_size + city.road_width
+	var center := float(city.blocks - 1) / 2.0
+	var middle := floori(float(city.blocks) / 2.0)
+
+	var commercial_centers: Array[Vector3] = []
+	var park_centers: Array[Vector3] = []
+
+	for x in range(city.blocks):
+		for z in range(city.blocks):
+			var origin := Vector3(
+				(float(x) - center) * spacing,
+				0.0,
+				(float(z) - center) * spacing
+			)
+
+			if z == city.blocks - 1:
+				park_centers.append(origin)
+			elif z > 0 and x <= middle:
+				if x != middle or z != middle:
+					commercial_centers.append(origin)
+
+	lamp_states.resize(lamp_positions.size())
+	lamp_states.fill(LampState.OFF)
+
+	var selection_rng := RandomNumberGenerator.new()
+	selection_rng.seed = 913827
+
+	var working_candidates: Array[int] = []
+	var faulty_candidates: Array[int] = []
+
+	for i in range(lamp_positions.size()):
+		var park_distance := distance_to_zone(
+			lamp_positions[i], park_centers, city.block_size
+		)
+
+		var commercial_distance := distance_to_zone(
+			lamp_positions[i], commercial_centers, city.block_size
+		)
+
+		if park_distance <= 8.0:
+			faulty_candidates.append(i)
+		elif commercial_distance <= 8.0:
+			working_candidates.append(i)
+
+	shuffle_candidates(working_candidates, selection_rng)
+	shuffle_candidates(faulty_candidates, selection_rng)
+
+	var working_count := mini(
+		roundi(lamp_positions.size() * WORKING_RATIO),
+		working_candidates.size()
+	)
+
+	var faulty_count := mini(
+		roundi(lamp_positions.size() * FAULTY_RATIO),
+		faulty_candidates.size()
+	)
+
+	for i in range(working_count):
+		lamp_states[working_candidates[i]] = LampState.WORKING
+
+	for i in range(faulty_count):
+		lamp_states[faulty_candidates[i]] = LampState.FAULTY
+
+	faulty_rng.seed = 182731
+
+	print(
+		"[Streetlights] Working: ", working_count,
+		" | Faulty: ", faulty_count,
+		" | Off: ", lamp_positions.size() - working_count - faulty_count
+	)
+
+
+func distance_to_zone(
+	position_value: Vector3,
+	centers: Array[Vector3],
+	block_width: float
+) -> float:
+	var nearest := INF
+	var half_width := block_width * 0.5
+
+	for center in centers:
+		var dx := maxf(
+			absf(position_value.x - center.x) - half_width, 0.0
+		)
+		var dz := maxf(
+			absf(position_value.z - center.z) - half_width, 0.0
+		)
+
+		nearest = minf(nearest, Vector2(dx, dz).length())
+
+	return nearest
+
+
+func shuffle_candidates(
+	candidates: Array[int],
+	selection_rng: RandomNumberGenerator
+) -> void:
+	for i in range(candidates.size() - 1, 0, -1):
+		var j := selection_rng.randi_range(0, i)
+		var temporary := candidates[i]
+		candidates[i] = candidates[j]
+		candidates[j] = temporary
+
+
 func create_batches() -> void:
 	var metal := preload(
 		"res://assets/materials/environment/streetlight_metal.tres"
@@ -170,27 +286,40 @@ func create_batches() -> void:
 		"StreetlightGeometry"
 	)
 
-	for color_index in range(LIGHT_COLORS.size()):
+	var off_material := StandardMaterial3D.new()
+	off_material.albedo_color = Color("#e3dfd2")
+
+	var off_transforms: Array[Transform3D] = []
+
+	for i in range(lamp_transforms.size()):
+		if lamp_states[i] == LampState.OFF:
+			off_transforms.append(lamp_transforms[i])
+			continue
+
 		var material := StandardMaterial3D.new()
 		material.albedo_color = Color("#e3dfd2")
 		material.emission_enabled = true
-		material.emission = LIGHT_COLORS[color_index]
+		material.emission = LIGHT_COLORS[lamp_color_indices[i]]
 		material.emission_energy_multiplier = 0.0
 
-		lamp_materials.append(material)
+		lamp_visual_materials[i] = material
 
-		var transforms: Array[Transform3D] = []
+		var transforms: Array[Transform3D] = [
+			lamp_transforms[i]
+		]
 
-		for i in range(lamp_transforms.size()):
-			if lamp_color_indices[i] == color_index:
-				transforms.append(lamp_transforms[i])
+		create_batch(
+			transforms,
+			material,
+			"StreetlightLamp_%d" % i
+		)
 
-		if not transforms.is_empty():
-			create_batch(
-				transforms,
-				material,
-				"StreetlightLamps_%d" % color_index
-			)
+	if not off_transforms.is_empty():
+		create_batch(
+			off_transforms,
+			off_material,
+			"StreetlightLampsOff"
+		)
 
 
 func create_batch(
@@ -225,11 +354,16 @@ func create_batch(
 
 
 func create_light_pool() -> void:
-	for i in range(active_light_limit):
+	for i in range(lamp_positions.size()):
+		if lamp_states[i] == LampState.OFF:
+			continue
+
 		var light := OmniLight3D.new()
 
-		light.light_color = Color("#fff0ce")
-		light.light_energy = 1.8
+		light.name = "Streetlight_%d" % i
+		light.position = lamp_positions[i]
+		light.light_color = LIGHT_COLORS[lamp_color_indices[i]]
+		light.light_energy = 0.0
 		light.omni_range = 14.0
 		light.omni_attenuation = 1.5
 		light.shadow_enabled = false
@@ -237,74 +371,72 @@ func create_light_pool() -> void:
 
 		add_child(light)
 		lights.append(light)
+		active_lamp_indices.append(i)
+
+		if lamp_states[i] == LampState.FAULTY:
+			faulty_timers[i] = faulty_rng.randf_range(0.5, 4.0)
+			faulty_levels[i] = 1.0
+
+	print("[Streetlights] Fixed light sources: ", lights.size())
 
 
 func _process(delta: float) -> void:
 	update_timer += delta
 
-	if update_timer < 0.25:
+	if update_timer < 0.1:
 		return
 
+	var elapsed := update_timer
 	update_timer = 0.0
-	update_lighting()
+
+	update_lighting(elapsed)
 
 
-func update_lighting() -> void:
+func update_lighting(elapsed: float) -> void:
 	if not is_instance_valid(atmosphere):
 		return
 
-	if not atmosphere.has_method("get_daylight"):
-		return
-
 	var daylight: float = atmosphere.get_daylight()
+	var intensity := 1.0 - smoothstep(0.15, 0.65, daylight)
 
-	var intensity := 1.0 - smoothstep(
-		0.15,
-		0.65,
-		daylight
-	)
-
-	for material in lamp_materials:
-		material.emission_energy_multiplier = intensity * 3.0
-
-	if intensity < 0.01:
-		for light in lights:
-			light.visible = false
-
-		return
-
-	var camera := get_viewport().get_camera_3d()
-
-	if camera == null:
-		return
-
-	var camera_position := camera.global_position
-
-	var candidates: Array[int] = []
-
-	for i in range(lamp_positions.size()):
-		candidates.append(i)
-
-	candidates.sort_custom(
-		func(a: int, b: int) -> bool:
-			return (
-				lamp_positions[a].distance_squared_to(camera_position)
-				< lamp_positions[b].distance_squared_to(camera_position)
-			)
+	var disabled := (
+		"--disable-streetlights" in OS.get_cmdline_user_args()
 	)
 
 	for i in range(lights.size()):
+		var lamp_index := active_lamp_indices[i]
 		var light := lights[i]
+		var level := 1.0
 
-		if i >= candidates.size():
-			light.visible = false
-			continue
+		if lamp_states[lamp_index] == LampState.FAULTY:
+			faulty_timers[lamp_index] -= elapsed
 
-		var lamp_index := candidates[i]
-		var lamp_position := lamp_positions[lamp_index]
-		var distance := lamp_position.distance_to(camera_position)
+			if faulty_timers[lamp_index] <= 0.0:
+				if faulty_levels[lamp_index] > 0.0:
+					faulty_levels[lamp_index] = 0.0
+					faulty_timers[lamp_index] = (
+						faulty_rng.randf_range(0.3, 3.5)
+					)
+				else:
+					faulty_levels[lamp_index] = (
+						faulty_rng.randf_range(0.35, 1.0)
+					)
+					faulty_timers[lamp_index] = (
+						faulty_rng.randf_range(0.2, 5.0)
+					)
 
-		light.position = lamp_position
-		light.light_color = LIGHT_COLORS[lamp_color_indices[lamp_index]]
-		light.visible = distance < 100.0
-		light.light_energy = intensity * 1.8
+			level = float(faulty_levels[lamp_index])
+
+		var energy := intensity * level
+
+		if disabled:
+			energy = 0.0
+
+		light.visible = energy > 0.01
+		light.light_energy = energy * 1.8
+
+		var material: StandardMaterial3D = (
+			lamp_visual_materials[lamp_index]
+		)
+
+		material.emission_energy_multiplier = energy * 3.0

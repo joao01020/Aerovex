@@ -1,5 +1,13 @@
 extends RefCounted
 
+const CommercialComplex = preload(
+    "res://scripts/environment/buildings/commercial/commercial_complex.gd"
+)
+
+const CommercialTower = preload(
+    "res://scripts/environment/buildings/commercial/commercial_tower.gd"
+)
+
 var city: Node3D
 
 var rng := RandomNumberGenerator.new()
@@ -30,6 +38,16 @@ func generate(
 			rng.randf_range(min_height, max_height) / 3.0
 		)
 	)
+
+	if origin == CommercialComplex.POSITION:
+		consume_replaced_building_rng(style, floors)
+		CommercialComplex.new().generate(city, origin)
+		return
+
+	if CommercialTower.TOWERS.has(origin):
+		consume_replaced_building_rng(style, floors)
+		CommercialTower.new(city).generate(origin)
+		return
 
 	match style:
 		0:
@@ -434,3 +452,27 @@ func concrete_box(
 		size_value,
 		color
 	)
+
+
+func consume_replaced_building_rng(
+	style: int,
+	floors: int
+) -> void:
+	match style:
+		1:
+			# Traditional facade color.
+			rng.randi_range(0, 3)
+
+			# Sixteen window color variations per floor.
+			# One random value is shared by two facade windows.
+			for i in range((floors - 1) * 8):
+				rng.randf_range(0.0, 0.15)
+
+		2:
+			var lower_floors := maxi(2, floors / 2)
+
+			for i in range((lower_floors - 1) * 8):
+				rng.randf_range(0.0, 0.15)
+
+	# Original rooftop antenna selection.
+	rng.randf()

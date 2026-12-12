@@ -1,5 +1,15 @@
 extends Node3D
 
+const IndustrialStorage = preload(
+    "res://scripts/environment/buildings/industrial/industrial_storage.gd"
+)
+
+const PowerGridGenerator = preload(
+    "res://scripts/environment/infrastructure/power_grid_generator.gd"
+)
+
+const ResidentialGraffiti = preload("res://scripts/environment/buildings/residential/residential_graffiti.gd")
+
 const StreamingChunkConfig = preload(
 	"res://scripts/world/streaming/chunk_config.gd"
 )
@@ -103,7 +113,11 @@ func _ready() -> void:
 	add_child(vegetation_generator)
 
 	generate_city()
+	PowerGridGenerator.new().generate(
+		self, residential_details.power_connections
+	)
 	create_urban_vegetation()
+	preload("res://scripts/environment/infrastructure/bench_generator.gd").new().generate(self)
 	vegetation_generator.print_summary()
 	create_windows_batch()
 	create_residential_windows_batch()
@@ -119,6 +133,8 @@ func _ready() -> void:
 	create_facade_panels_batch()
 	create_industrial_wall_batch()
 	create_industrial_gate_batch()
+	residential_doors.create_batches()
+	residential_details.create_meter_batches()
 	create_glass_batch()
 
 	if "--enable-world-streaming" in OS.get_cmdline_user_args():
@@ -196,6 +212,19 @@ const ResidentialDetails = preload(
 
 var residential_details: ResidentialDetails
 
+const ResidentialDoors = preload(
+	"res://scripts/environment/buildings/residential/residential_doors.gd"
+)
+
+var residential_doors: ResidentialDoors
+
+
+const ResidentialLayout = preload(
+	"res://scripts/environment/buildings/residential/residential_layout.gd"
+)
+
+var residential_layout: ResidentialLayout
+
 
 func select_residential_brick_houses() -> void:
 	residential_brick_positions.clear()
@@ -229,6 +258,14 @@ func select_residential_brick_houses() -> void:
 
 	residential_details = ResidentialDetails.new(self, city_seed)
 	residential_details.select_houses(candidates)
+
+	residential_doors = ResidentialDoors.new(self, city_seed)
+	residential_doors.assign_houses(candidates)
+
+	residential_layout = ResidentialLayout.new(city_seed)
+	residential_layout.assign_houses(candidates)
+	residential_layout.print_summary()
+
 
 	var selection_rng := RandomNumberGenerator.new()
 	selection_rng.seed = city_seed + 58321
@@ -329,6 +366,18 @@ func create_residential_block(origin: Vector3) -> void:
 			create_house(house_position)
 
 
+const ResidentialGenerator = preload(
+	"res://scripts/environment/buildings/residential/residential_generator.gd"
+)
+
+const ResidentialRoof = preload(
+	"res://scripts/environment/buildings/residential/residential_roof.gd"
+)
+
+var residential_generator := ResidentialGenerator.new()
+var residential_roof := ResidentialRoof.new()
+
+
 func create_house(origin: Vector3) -> void:
 	var width := rng.randf_range(7.0, 9.0)
 	var depth := rng.randf_range(7.0, 9.0)
@@ -345,64 +394,289 @@ func create_house(origin: Vector3) -> void:
 		rng.randi_range(0, colors.size() - 1)
 	]
 
+
+	var style := residential_layout.get_style(origin)
+
+	var volumes := residential_generator.create_plan(
+		style, width, height, depth
+	)
+
+	var antenna_position := Vector3.ZERO
+	var highest_roof := -INF
+	var chimney_position := Vector3.ZERO
+	var highest_chimney_roof := -INF
+	var antenna_rng := RandomNumberGenerator.new()
+	antenna_rng.seed = hash(origin) + city_seed + 91371
+
+	for index in range(volumes.size()):
+		var offset: Vector3 = volumes[index]["offset"]
+		var size_value: Vector3 = volumes[index]["size"]
+		var base := origin + offset
+
+		create_residential_volume(
+			origin, base, size_value, color
+		)
+
+		var roof_type := ResidentialRoof.Type.FLAT
+		var pitch := 25.0
+
+		match style:
+			ResidentialLayout.Style.TRADITIONAL:
+				roof_type = ResidentialRoof.Type.HIP
+				pitch = 28.0
+
+			ResidentialLayout.Style.SHED_ROOF:
+				roof_type = ResidentialRoof.Type.SHED
+				pitch = 15.0
+
+			ResidentialLayout.Style.SIMPLE:
+				roof_type = ResidentialRoof.Type.GABLE
+
+			ResidentialLayout.Style.L_SHAPED:
+				roof_type = ResidentialRoof.Type.GABLE
+
+		if style != ResidentialLayout.Style.TWO_STORY or index > 0:
+			create_architectural_roof(
+				base, size_value, roof_type, pitch,
+				origin, color
+			)
+
+			var local_x := antenna_rng.randf_range(
+				-size_value.x * 0.2,
+				size_value.x * 0.2
+			)
+
+			var local_z := antenna_rng.randf_range(
+				-size_value.z * 0.2,
+				size_value.z * 0.2
+			)
+
+			var roof_height := residential_roof.get_surface_height(
+				roof_type,
+				size_value.x,
+				size_value.z,
+				pitch,
+				local_x,
+				local_z
+			)
+
+			var candidate := base + Vector3(
+				local_x,
+				size_value.y + roof_height - 0.025,
+				local_z
+			)
+
+			if candidate.y > highest_roof:
+				highest_roof = candidate.y
+				antenna_position = candidate
+
+			var chimney_x := size_value.x * 0.28
+			var chimney_z := size_value.z * 0.22
+
+			var chimney_height := residential_roof.get_surface_height(
+				roof_type,
+				size_value.x,
+				size_value.z,
+				pitch,
+				chimney_x,
+				chimney_z
+			)
+
+			var chimney_candidate := base + Vector3(
+				chimney_x,
+				size_value.y + chimney_height,
+				chimney_z
+			)
+
+			if chimney_candidate.y > highest_chimney_roof:
+				highest_chimney_roof = chimney_candidate.y
+				chimney_position = chimney_candidate
+
+
+		create_architectural_openings(
+			base, size_value, index == 0
+		)
+
+		if index == 0:
+			ResidentialGraffiti.generate(self, origin, base, size_value)
+
+			residential_doors.generate(
+				origin, base, size_value
+			)
+
+			residential_details.generate_power_meter(
+				origin,
+				base,
+				size_value
+			)
+
+	if highest_chimney_roof > -INF:
+		residential_details.generate_roof_chimney(
+			origin, chimney_position
+		)
+
+	if highest_roof > -INF:
+		residential_details.generate_roof_antenna(
+			origin, antenna_position
+		)
+
+
+func create_residential_volume(
+	house_origin: Vector3,
+	base: Vector3,
+	size_value: Vector3,
+	color: Color
+) -> void:
+
 	create_box(
-		origin + Vector3(0, height / 2.0 + 0.2, 0),
-		Vector3(width, height, depth),
+		base + Vector3(0, size_value.y * 0.5 + 0.2, 0),
+		size_value,
 		color,
 		true
 	)
 
-	if residential_brick_positions.has(origin):
+	if residential_brick_positions.has(house_origin):
 		residential_bricks_transforms.append(
 			box_transforms.pop_back()
 		)
 		box_colors.pop_back()
 		residential_bricks_colors.append(Color.WHITE)
-	elif residential_concrete_positions.has(origin):
+
+	elif residential_concrete_positions.has(house_origin):
 		residential_concrete_transforms.append(
 			box_transforms.pop_back()
 		)
 		box_colors.pop_back()
 		residential_concrete_colors.append(Color.WHITE)
 
-	create_roof_tiles(
-		origin + Vector3(0, height + 0.45, 0),
-		Vector3(width + 0.6, 0.5, depth + 0.6),
-		Color.WHITE
+
+func create_architectural_roof(
+	base: Vector3,
+	size_value: Vector3,
+	roof_type: int,
+	pitch: float,
+	house_origin: Vector3,
+	color: Color
+) -> void:
+
+	if roof_type == ResidentialRoof.Type.FLAT:
+		create_roof_tiles(
+			base + Vector3(0, size_value.y + 0.45, 0),
+			Vector3(
+				size_value.x + 0.6,
+				0.5,
+				size_value.z + 0.6
+			),
+			Color.WHITE
+		)
+		return
+
+	var extension_mesh := residential_roof.create_wall_extension(
+		roof_type,
+		size_value.x,
+		size_value.z,
+		pitch
 	)
 
-	create_box(
-		origin + Vector3(0, 1.3, -depth / 2.0 - 0.03),
-		Vector3(1.2, 2.2, 0.06),
-		Color("#51483e"),
-		false
+	var extension := MeshInstance3D.new()
+	extension.name = "ResidentialWallExtension"
+	extension.mesh = extension_mesh
+
+	if residential_brick_positions.has(house_origin):
+		extension.material_override = preload(
+			"res://assets/materials/environment/residential_bricks.tres"
+		)
+	elif residential_concrete_positions.has(house_origin):
+		extension.material_override = preload(
+			"res://assets/materials/environment/residential_concrete.tres"
+		)
+	else:
+		var wall_material := StandardMaterial3D.new()
+		wall_material.albedo_color = color
+		wall_material.roughness = 0.85
+		extension.material_override = wall_material
+
+	extension.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	add_child(extension)
+	extension.position = base + Vector3(
+		0, size_value.y + 0.2, 0
 	)
 
-	for side in [-1.0, 1.0]:
+	extension.create_convex_collision()
+
+	var mesh := residential_roof.create_mesh(
+		roof_type,
+		size_value.x,
+		size_value.z,
+		pitch
+	)
+
+	var visual := MeshInstance3D.new()
+	visual.name = "ResidentialSlopedRoof"
+	visual.mesh = mesh
+	visual.material_override = preload(
+		"res://assets/materials/environment/roof_tiles.tres"
+	)
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	add_child(visual)
+
+	visual.position = base + Vector3(
+		0, size_value.y + 0.38, 0
+	)
+
+	visual.create_trimesh_collision()
+
+
+func create_architectural_openings(
+	base: Vector3,
+	size_value: Vector3,
+	ground_floor: bool
+) -> void:
+
+	var width := size_value.x
+	var depth := size_value.z
+
+	var window_offsets: Array[float] = [0.0]
+
+	if width >= 5.0:
+		window_offsets = [-width * 0.28, width * 0.28]
+	elif ground_floor:
+		window_offsets.clear()
+
+	for offset in window_offsets:
 		add_residential_window(
-			origin + Vector3(
-				side * width * 0.28,
-				1.9,
-				-depth / 2.0 - 0.02
+			base + Vector3(
+				offset, 1.9, -depth * 0.5 - 0.02
 			),
 			PI
 		)
 
 		add_residential_window(
-			origin + Vector3(
-				side * width * 0.28,
-				1.9,
-				depth / 2.0 + 0.02
+			base + Vector3(
+				offset, 1.9, depth * 0.5 + 0.02
 			),
 			0.0
 		)
 
-	residential_details.generate(origin, width, height, depth)
 
+
+const IndustrialFactory = preload(
+    "res://scripts/environment/buildings/industrial/industrial_factory.gd"
+)
 
 
 func create_industrial_block(origin: Vector3) -> void:
 	var height := rng.randf_range(5.0, 8.0)
+
+	if origin.distance_to(IndustrialStorage.STORAGE_POSITION) < 0.1:
+		IndustrialStorage.new().generate(self, origin)
+		return
+
+	IndustrialFactory.new().generate(
+	    self, origin, height + 0.7
+	)
 
 	create_industrial_wall(
 		origin + Vector3(0, height / 2.0 + 0.2, 0),
@@ -438,9 +712,17 @@ func create_industrial_block(origin: Vector3) -> void:
 			)
 
 
+const FootballCourt = preload(
+	"res://scripts/environment/infrastructure/football_court.gd"
+)
+
+
 func create_park_block(origin: Vector3, park_index: int) -> void:
 	create_park_ground(origin)
-	create_park_path(origin)
+	if park_index == FootballCourt.PARK_INDEX:
+		FootballCourt.new().generate(self, origin)
+	else:
+		create_park_path(origin)
 
 	var positions: Array[Vector2] = []
 
@@ -490,8 +772,8 @@ func create_urban_vegetation() -> void:
 		Vector3(4.0, 0.0, 3.5),
 
 		# Residential sidewalks
-		Vector3(22.8, 0.0, 11.8),
-		Vector3(22.8, 0.0, -24.2),
+		Vector3(22.8, 0.0, 6.8),
+		Vector3(22.8, 0.0, -29.2),
 
 	]
 
@@ -613,7 +895,7 @@ func create_roads() -> void:
 	var marking_height := 0.002
 	var marking_spacing := 6.0
 	var marking_color := Color("#f4d34f")
-	var intersection_margin := 1.0
+	var intersection_margin := 3.4
 
 	var road_centers: Array[float] = []
 
@@ -680,7 +962,185 @@ func create_roads() -> void:
 		vertical_start, extent, vertical_road, false
 	)
 
+	create_northern_road(extent)
+
+	create_crosswalks(road_centers)
+
 	print("[Roads] Worn access segments: 2")
+
+
+func create_crosswalks(road_centers: Array[float]) -> void:
+	var stripe_width := 0.45
+	var stripe_gap := 0.45
+	var crossing_depth := 3.0
+	var curb_margin := 0.4
+
+	var stripe_count := floori(
+		(road_width - curb_margin * 2.0 + stripe_gap)
+		/ (stripe_width + stripe_gap)
+	)
+
+	var total_width := (
+		float(stripe_count) * stripe_width
+		+ float(stripe_count - 1) * stripe_gap
+	)
+
+	var crossing_offset := (
+		road_width * 0.5
+		+ crossing_depth * 0.5
+		+ 0.2
+	)
+
+	var crossing_count := (
+		road_centers.size() * road_centers.size() * 4
+	)
+
+	var clean_transforms: Array[Transform3D] = []
+	var worn_transforms: Array[Transform3D] = []
+	var worn_indices: Array[int] = []
+
+	var paint_rng := RandomNumberGenerator.new()
+	paint_rng.seed = 82731
+
+	var candidates: Array[int] = []
+
+	for i in range(crossing_count):
+		candidates.append(i)
+
+	for i in range(candidates.size() - 1, 0, -1):
+		var j := paint_rng.randi_range(0, i)
+		var temporary := candidates[i]
+		candidates[i] = candidates[j]
+		candidates[j] = temporary
+
+	var worn_count := roundi(crossing_count * 0.10)
+
+	for i in range(worn_count):
+		worn_indices.append(candidates[i])
+
+	var crossing_index := 0
+
+	for road_x in road_centers:
+		for road_z in road_centers:
+			for direction in range(4):
+				var worn := worn_indices.has(crossing_index)
+
+				for stripe in range(stripe_count):
+					var offset := (
+						-total_width * 0.5
+						+ stripe_width * 0.5
+						+ float(stripe)
+						* (stripe_width + stripe_gap)
+					)
+
+					var position_value := Vector3.ZERO
+					var angle := 0.0
+
+					match direction:
+						0:
+							position_value = Vector3(
+								road_x + offset,
+								0.018,
+								road_z - crossing_offset
+							)
+						1:
+							position_value = Vector3(
+								road_x + offset,
+								0.018,
+								road_z + crossing_offset
+							)
+						2:
+							position_value = Vector3(
+								road_x - crossing_offset,
+								0.018,
+								road_z + offset
+							)
+							angle = PI * 0.5
+						3:
+							position_value = Vector3(
+								road_x + crossing_offset,
+								0.018,
+								road_z + offset
+							)
+							angle = PI * 0.5
+
+					if worn and paint_rng.randf() < 0.5:
+						angle += PI
+
+					var transform_value := Transform3D(
+						Basis(Vector3.UP, angle),
+						position_value
+					)
+
+					if worn:
+						worn_transforms.append(transform_value)
+					else:
+						clean_transforms.append(transform_value)
+
+				crossing_index += 1
+
+	var clean_material := StandardMaterial3D.new()
+	clean_material.albedo_color = Color("#deddd4")
+	clean_material.roughness = 1.0
+
+	var worn_material := preload(
+		"res://assets/materials/environment/crosswalk_paint.tres"
+	).duplicate() as StandardMaterial3D
+
+	worn_material.vertex_color_use_as_albedo = false
+
+	create_crosswalk_batch(
+		"CleanCrosswalkBatch",
+		clean_transforms,
+		clean_material,
+		stripe_width,
+		crossing_depth
+	)
+
+	create_crosswalk_batch(
+		"WornCrosswalkBatch",
+		worn_transforms,
+		worn_material,
+		stripe_width,
+		crossing_depth
+	)
+
+	print(
+		"[Crosswalks] Clean: ", crossing_count - worn_count,
+		" | Worn: ", worn_count,
+		" | Stripes: ",
+		clean_transforms.size() + worn_transforms.size()
+	)
+
+
+func create_crosswalk_batch(
+	batch_name: String,
+	transforms: Array[Transform3D],
+	material: Material,
+	stripe_width: float,
+	crossing_depth: float
+) -> void:
+	if transforms.is_empty():
+		return
+
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(stripe_width, crossing_depth)
+	mesh.material = material
+
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = mesh
+	batch.instance_count = transforms.size()
+
+	for i in range(transforms.size()):
+		batch.set_instance_transform(i, transforms[i])
+
+	var visual := MultiMeshInstance3D.new()
+	visual.name = batch_name
+	visual.multimesh = batch
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	add_child(visual)
 
 
 func create_worn_road_segment(
@@ -1852,3 +2312,21 @@ func create_residential_window_batch(
 	visual.multimesh = batch
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(visual)
+
+
+func create_northern_road(extent: float) -> void:
+	var road_center := -extent - road_width * 0.5
+
+	create_worn_road_segment(
+		-extent,
+		extent,
+		road_center,
+		true
+	)
+
+	print(
+		"[Roads] Northern road created | Length: ",
+		extent * 2.0,
+		" | Width: ",
+		road_width
+	)

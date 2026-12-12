@@ -24,7 +24,12 @@ func get_height(x: float, z: float) -> float:
 
 	var irregularity := noise.get_noise_2d(x, z) * 5.0
 
-	var distance_from_city := maxf(absf(x), absf(z))
+	var adjusted_z := z
+
+	if z < 0.0:
+		adjusted_z = minf(0.0, z + 12.0)
+
+	var distance_from_city := maxf(absf(x), absf(adjusted_z))
 	var blend := smoothstep(90.0, 140.0, distance_from_city)
 
 	return (hills + irregularity) * blend
