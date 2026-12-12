@@ -518,6 +518,11 @@ func create_house(origin: Vector3) -> void:
 		if index == 0:
 			ResidentialGraffiti.generate(self, origin, base, size_value)
 
+			if origin.distance_to(Vector3(42.5, 0, 6.5)) < 0.1:
+				preload(
+					"res://scripts/environment/buildings/residential/residential_fence.gd"
+				).new().generate(self, origin, base.x)
+
 			residential_doors.generate(
 				origin, base, size_value
 			)
