@@ -43,6 +43,7 @@ func _ready() -> void:
     pole_material.roughness = 0.8
 
     generate_cameras()
+    create_atm_camera()
 
     surveillance.drone_detected.connect(
         on_drone_detected
@@ -243,3 +244,52 @@ func on_player_detected(camera_id: String) -> void:
         surveillance.reset_exposure()
 
     print("[Incident] Player incident started: ", started)
+
+
+func create_atm_camera() -> void:
+    var atm := get_parent().find_child(
+        "CommercialATM", true, false
+    ) as Node3D
+
+    if not is_instance_valid(atm):
+        push_warning("[Surveillance] ATM not found")
+        return
+
+    var camera := SecurityCamera.new()
+
+    camera.name = "ATMSecurityCamera"
+    camera.device_id = "atm-camera-001"
+    camera.camera_type = SecurityCamera.CameraType.BULLET
+    camera.automatic_scan = false
+    camera.detection_range = 8.0
+    camera.field_of_view = 75.0
+
+    add_child(camera)
+
+    camera.global_position = atm.to_global(
+        Vector3(-1.5, 3.0, -0.27)
+    )
+
+    var target := atm.to_global(
+        Vector3(0, 1.15, 1.1)
+    )
+
+    var outward := atm.global_transform.basis.z.normalized()
+
+    camera.look_at(
+        camera.global_position + outward,
+        Vector3.UP
+    )
+
+    camera.camera_head.look_at(target, Vector3.UP)
+
+    if surveillance.register_camera(camera, 5.0):
+        cameras.append(camera)
+
+        print(
+            "[Surveillance] ATM camera registered at: ",
+            camera.global_position
+        )
+    else:
+        camera.queue_free()
+        push_error("[Surveillance] ATM camera registration failed")
