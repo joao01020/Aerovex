@@ -12,7 +12,6 @@ const STATUS_DESTROYED := Color("#ff4040")
 
 var speed_label: Label
 var altitude_label: Label
-var heading_label: Label
 var vertical_label: Label
 
 var status_label: Label
@@ -65,7 +64,6 @@ func _ready() -> void:
     recovery_label.hide()
     create_speed_panel(root)
     create_altitude_panel(root)
-    create_compass(root)
     create_damage_panel(root)
     create_telemetry_panel(root)
 
@@ -195,29 +193,6 @@ func create_altitude_panel(root: Control) -> void:
     )
 
 
-func create_compass(root: Control) -> void:
-    var panel := create_panel(
-        root, 0.5, 0.0, 0.5, 0.0,
-        -100, 75, 100, 120
-    )
-
-    heading_label = create_label(
-        panel, "N  000°", Vector2.ZERO, 22
-    )
-
-    heading_label.set_anchors_and_offsets_preset(
-        Control.PRESET_FULL_RECT
-    )
-
-    heading_label.horizontal_alignment = (
-        HORIZONTAL_ALIGNMENT_CENTER
-    )
-
-    heading_label.vertical_alignment = (
-        VERTICAL_ALIGNMENT_CENTER
-    )
-
-
 func create_damage_panel(root: Control) -> void:
     var panel := create_panel(
         root, 1.0, 0.0, 1.0, 0.0,
@@ -287,10 +262,6 @@ func _process(_delta: float) -> void:
         % telemetry.vertical_speed
     )
 
-    heading_label.text = "%s  %03d°" % [
-        telemetry.get_cardinal_direction(),
-        int(telemetry.heading)
-    ]
 
     pitch_label.text = (
         "PITCH: %+.1f°" % telemetry.pitch
