@@ -3,6 +3,7 @@ extends RefCounted
 const STORAGE_POSITION := Vector3(72, 0, -72)
 
 var root: Node3D
+var pipeline_body: StaticBody3D
 
 var steel: StandardMaterial3D
 var dark_metal: StandardMaterial3D
@@ -30,6 +31,10 @@ func generate(city: Node3D, origin: Vector3) -> void:
     create_silo(Vector3(3, 0.6, 2), 2.5, 17.0, "4")
 
     create_silo(Vector3(8, 0.6, 6), 1.5, 5.0, "3")
+
+    pipeline_body = StaticBody3D.new()
+    pipeline_body.name = "PipelineCollision"
+    root.add_child(pipeline_body)
 
     create_pipeline()
     create_pump(Vector3(-5, 0.6, -4.5))
@@ -157,24 +162,6 @@ func create_silo(
 
     label.rotation.y = PI
 
-    # Outlet pipe.
-    var outlet := tank_base + Vector3(
-        0, 0.9, -radius
-    )
-
-    create_pipe(
-        outlet,
-        outlet + Vector3(0, 0, -1.1),
-        0.13,
-        steel
-    )
-
-    create_pipe(
-        outlet + Vector3(0, 0, -1.1),
-        outlet + Vector3(0, -0.65, -1.1),
-        0.13,
-        steel
-    )
 
 
 func create_railing(
@@ -243,57 +230,166 @@ func create_ladder(
 
 
 func create_pipeline() -> void:
+    var main_height := 1.5
+    var main_z := -5.5
+
+    var main_start := Vector3(-8, main_height, main_z)
+    var main_end := Vector3(8, main_height, main_z)
+
+    create_pipe(main_start, main_end, 0.18, steel)
+
+    # Seal the unused end of the main pipeline.
     create_pipe(
-        Vector3(-8, 1.5, -5.5),
-        Vector3(8, 1.5, -5.5),
-        0.18,
+        main_start - Vector3.RIGHT * 0.08,
+        main_start + Vector3.RIGHT * 0.04,
+        0.24,
+        dark_metal
+    )
+
+    # Connect the large silos to their pumps.
+    create_silo_connection(-5.0, -1.0, -4.5)
+    create_silo_connection(3.0, -0.5, -4.5)
+
+    # Connect the smaller silo directly to the main line.
+    var small_outlet := Vector3(8, 2.0, 4.5)
+    var small_corner := Vector3(8, 2.0, 3.5)
+    var small_lower := Vector3(8, main_height, 3.5)
+
+    create_pipe(
+        small_outlet - Vector3.FORWARD * 0.08,
+        small_corner,
+        0.13,
         steel
     )
 
+    create_pipe(small_corner, small_lower, 0.13, steel)
+    create_pipe(small_lower, main_end, 0.13, steel)
+
+    create_pipe_joint(small_corner, 0.13)
+    create_pipe_joint(small_lower, 0.13)
+    create_pipe_joint(main_end, 0.18)
+
     create_pipe(
-        Vector3(-8, 1.5, -5.5),
-        Vector3(-8, 0.8, -5.5),
-        0.18,
+        small_outlet,
+        small_outlet + Vector3.FORWARD * 0.12,
+        0.19,
+        dark_metal
+    )
+
+    # Structural supports.
+    for x in [-7.0, -1.0, 6.0]:
+        create_pipe_support(Vector3(x, main_height, main_z))
+
+    for z in [-2.0, 1.0]:
+        create_pipe_support(Vector3(8, main_height, z))
+
+
+func create_silo_connection(
+    x: float,
+    outlet_z: float,
+    pump_z: float
+) -> void:
+    var outlet := Vector3(x, 2.0, outlet_z)
+    var corner := outlet + Vector3.FORWARD * 0.65
+    var lower := Vector3(x, 1.1, corner.z)
+    var pump_inlet := Vector3(x, 1.1, pump_z + 0.30)
+
+    create_pipe(
+        outlet - Vector3.FORWARD * 0.08,
+        corner,
+        0.13,
         steel
     )
 
-    for x in [-5.0, 3.0, 8.0]:
-        create_pipe(
-            Vector3(x, 1.5, -5.5),
-            Vector3(x, 1.5, -1.5),
-            0.12,
-            steel
-        )
+    create_pipe(corner, lower, 0.13, steel)
+    create_pipe(lower, pump_inlet, 0.13, steel)
 
-        create_box(
-            Vector3(x, 1.05, -5.5),
-            Vector3(0.16, 0.9, 0.16),
-            dark_metal
-        )
+    create_pipe_joint(corner, 0.13)
+    create_pipe_joint(lower, 0.13)
+
+    # Silo outlet flange.
+    create_pipe(
+        outlet,
+        outlet + Vector3.FORWARD * 0.12,
+        0.19,
+        dark_metal
+    )
+
+    # Pump outlet flange.
+    create_pipe(
+        pump_inlet,
+        pump_inlet + Vector3.BACK * 0.12,
+        0.18,
+        dark_metal
+    )
+
+    create_pipe_joint(Vector3(x, 1.5, -5.5), 0.18)
+
+
+func create_pipe_joint(
+    location: Vector3,
+    radius: float
+) -> void:
+    var joint := SphereMesh.new()
+    joint.radius = radius
+    joint.height = radius * 2.0
+    joint.radial_segments = 12
+    joint.rings = 6
+
+    add_mesh(joint, location, steel)
+
+    var shape := SphereShape3D.new()
+    shape.radius = radius
+
+    var collider := CollisionShape3D.new()
+    collider.shape = shape
+    pipeline_body.add_child(collider)
+    collider.position = location
+
+
+func create_pipe_support(location: Vector3) -> void:
+    var height := location.y - 0.6
+
+    create_box(
+        Vector3(location.x, 0.6 + height * 0.5, location.z),
+        Vector3(0.16, height, 0.16),
+        dark_metal,
+        true
+    )
+
+    create_box(
+        Vector3(location.x, 0.65, location.z),
+        Vector3(0.38, 0.10, 0.38),
+        dark_metal,
+        true
+    )
 
 
 func create_pump(base: Vector3) -> void:
     create_box(
         base + Vector3.UP * 0.12,
         Vector3(1.5, 0.24, 0.9),
-        concrete
+        concrete,
+        true
     )
 
     create_box(
         base + Vector3.UP * 0.5,
         Vector3(0.9, 0.6, 0.65),
-        blue
+        blue,
+        true
     )
 
     create_cylinder(
         base + Vector3(0.65, 0.5, 0),
         0.35,
         0.55,
-        blue
+        blue,
+        true
     )
 
     create_pipe(
-        base + Vector3(0, 0.8, 0),
+        base + Vector3(0, 0.65, -0.20),
         base + Vector3(0, 0.9, -1.0),
         0.12,
         steel
@@ -323,6 +419,16 @@ func create_pipe(
         Vector3.UP,
         (end - start).normalized()
     )
+
+    if is_instance_valid(pipeline_body) and radius >= 0.12:
+        var shape := CylinderShape3D.new()
+        shape.radius = radius
+        shape.height = mesh.height
+
+        var collider := CollisionShape3D.new()
+        collider.shape = shape
+        pipeline_body.add_child(collider)
+        collider.transform = visual.transform
 
 
 func create_cylinder(

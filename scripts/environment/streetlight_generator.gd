@@ -135,36 +135,31 @@ func create_pole(
 
 	var arm := base + Vector3(0, pole_height, 0)
 
-	var arm_size := Vector3(
-		absf(direction.x) * 1.6 + 0.12,
-		0.12,
-		absf(direction.z) * 1.6 + 0.12
+	var heading := Vector3(direction.x, 0, direction.z).normalized()
+	var rotation := Basis.looking_at(heading, Vector3.UP)
+
+	# Orient the arm along the road-facing direction.
+	geometry_transforms.append(
+		Transform3D(
+			rotation.scaled_local(Vector3(0.12, 0.12, 1.72)),
+			arm + heading * 0.8
+		)
 	)
 
-	add_geometry(
-		arm + direction * 0.8,
-		arm_size
+	var lamp := arm + heading * 1.6
+
+	# Keep consistent housing dimensions at every orientation.
+	geometry_transforms.append(
+		Transform3D(
+			rotation.scaled_local(Vector3(0.30, 0.18, 0.65)),
+			lamp
+		)
 	)
 
-	var lamp := arm + direction * 1.6
-
-	var lamp_size := Vector3(
-		absf(direction.x) * 0.65 + 0.3,
-		0.18,
-		absf(direction.z) * 0.65 + 0.3
-	)
-
-	add_geometry(lamp, lamp_size)
-
+	# Align the light diffuser with the housing.
 	lamp_transforms.append(
 		Transform3D(
-			Basis.IDENTITY.scaled(
-				Vector3(
-					lamp_size.x * 0.85,
-					0.06,
-					lamp_size.z * 0.85
-				)
-			),
+			rotation.scaled_local(Vector3(0.255, 0.06, 0.5525)),
 			lamp - Vector3(0, 0.10, 0)
 		)
 	)
