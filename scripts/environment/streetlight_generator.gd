@@ -9,7 +9,14 @@ var lights: Array[OmniLight3D] = []
 var geometry_transforms: Array[Transform3D] = []
 var lamp_transforms: Array[Transform3D] = []
 
-var lamp_material := StandardMaterial3D.new()
+const LIGHT_COLORS: Array[Color] = [
+	Color("#fff0ce"),
+	Color("#ffd18a"),
+	Color("#fff1d6")
+]
+
+var lamp_color_indices: Array[int] = []
+var lamp_materials: Array[StandardMaterial3D] = []
 
 var update_timer: float = 0.0
 
@@ -18,6 +25,7 @@ var update_timer: float = 0.0
 
 func _ready() -> void:
 	generate_streetlights()
+	assign_lamp_colors()
 	create_batches()
 	create_light_pool()
 
@@ -30,7 +38,7 @@ func _ready() -> void:
 func generate_streetlights() -> void:
 	for road in [-54.0, -18.0, 18.0, 54.0]:
 		for index in range(5):
-			var p := -72.0 + float(index) * 36.0
+			var p := -72.0 + float(index) * 36.0 + 3.0
 
 			create_pole(
 				Vector3(road + 4.6, 0.2, p),
@@ -126,6 +134,31 @@ func add_geometry(
 	)
 
 
+func assign_lamp_colors() -> void:
+	lamp_color_indices.clear()
+
+	var count := lamp_positions.size()
+	var current_count := roundi(count * 0.50)
+	var warm_count := roundi(count * 0.35)
+
+	for i in range(count):
+		if i < current_count:
+			lamp_color_indices.append(0)
+		elif i < current_count + warm_count:
+			lamp_color_indices.append(1)
+		else:
+			lamp_color_indices.append(2)
+
+	var color_rng := RandomNumberGenerator.new()
+	color_rng.seed = 82731
+
+	for i in range(count - 1, 0, -1):
+		var j := color_rng.randi_range(0, i)
+		var temporary := lamp_color_indices[i]
+		lamp_color_indices[i] = lamp_color_indices[j]
+		lamp_color_indices[j] = temporary
+
+
 func create_batches() -> void:
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color("#69737c")
@@ -138,16 +171,27 @@ func create_batches() -> void:
 		"StreetlightGeometry"
 	)
 
-	lamp_material.albedo_color = Color("#e3dfd2")
-	lamp_material.emission_enabled = true
-	lamp_material.emission = Color("#fff0c5")
-	lamp_material.emission_energy_multiplier = 0.0
+	for color_index in range(LIGHT_COLORS.size()):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color("#e3dfd2")
+		material.emission_enabled = true
+		material.emission = LIGHT_COLORS[color_index]
+		material.emission_energy_multiplier = 0.0
 
-	create_batch(
-		lamp_transforms,
-		lamp_material,
-		"StreetlightLamps"
-	)
+		lamp_materials.append(material)
+
+		var transforms: Array[Transform3D] = []
+
+		for i in range(lamp_transforms.size()):
+			if lamp_color_indices[i] == color_index:
+				transforms.append(lamp_transforms[i])
+
+		if not transforms.is_empty():
+			create_batch(
+				transforms,
+				material,
+				"StreetlightLamps_%d" % color_index
+			)
 
 
 func create_batch(
@@ -221,9 +265,8 @@ func update_lighting() -> void:
 		daylight
 	)
 
-	lamp_material.emission_energy_multiplier = (
-		intensity * 3.0
-	)
+	for material in lamp_materials:
+		material.emission_energy_multiplier = intensity * 3.0
 
 	if intensity < 0.01:
 		for light in lights:
@@ -238,13 +281,16 @@ func update_lighting() -> void:
 
 	var camera_position := camera.global_position
 
-	var candidates: Array[Vector3] = lamp_positions.duplicate()
+	var candidates: Array[int] = []
+
+	for i in range(lamp_positions.size()):
+		candidates.append(i)
 
 	candidates.sort_custom(
-		func(a: Vector3, b: Vector3) -> bool:
+		func(a: int, b: int) -> bool:
 			return (
-				a.distance_squared_to(camera_position)
-				< b.distance_squared_to(camera_position)
+				lamp_positions[a].distance_squared_to(camera_position)
+				< lamp_positions[b].distance_squared_to(camera_position)
 			)
 	)
 
@@ -255,10 +301,11 @@ func update_lighting() -> void:
 			light.visible = false
 			continue
 
-		var distance: float = candidates[i].distance_to(
-			camera_position
-		)
+		var lamp_index := candidates[i]
+		var lamp_position := lamp_positions[lamp_index]
+		var distance := lamp_position.distance_to(camera_position)
 
-		light.position = candidates[i]
+		light.position = lamp_position
+		light.light_color = LIGHT_COLORS[lamp_color_indices[lamp_index]]
 		light.visible = distance < 100.0
 		light.light_energy = intensity * 1.8

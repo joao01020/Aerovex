@@ -8,6 +8,7 @@ var rotor_health: Array[float] = [
 	100.0, 100.0, 100.0, 100.0
 ]
 
+var carbon_fiber: StandardMaterial3D
 var graphite: StandardMaterial3D
 var dark: StandardMaterial3D
 var metal: StandardMaterial3D
@@ -23,9 +24,13 @@ func _ready() -> void:
 	create_landing_gear()
 
 func create_materials() -> void:
-	graphite = make_material(
-		Color("#454b50"), 0.25, 0.45
-	)
+	carbon_fiber = preload(
+		"res://assets/materials/drone/carbon_fiber.tres"
+	).duplicate() as StandardMaterial3D
+
+	graphite = preload(
+		"res://assets/materials/drone/plastic.tres"
+	).duplicate() as StandardMaterial3D
 
 	dark = make_material(
 		Color("#14171b"), 0.1, 0.65
@@ -129,7 +134,7 @@ func create_arms() -> void:
 				0.085,
 				direction.length()
 			),
-			graphite
+			carbon_fiber
 		)
 
 		arm.rotation.y = atan2(
@@ -355,7 +360,12 @@ func update_damage(
 	integrity: float,
 	motors: Array
 ) -> void:
-	graphite.albedo_color = Color("#454b50").lerp(
+	carbon_fiber.albedo_color = Color.WHITE.lerp(
+		Color("#555555"),
+		clampf(1.0 - integrity / 100.0, 0.0, 1.0)
+	)
+
+	graphite.albedo_color = Color.WHITE.lerp(
 		Color("#181819"),
 		1.0 - integrity / 100.0
 	)
@@ -377,7 +387,8 @@ func update_damage(
 			rotor.get_child(4).hide()
 
 func repair_visual() -> void:
-	graphite.albedo_color = Color("#454b50")
+	carbon_fiber.albedo_color = Color.WHITE
+	graphite.albedo_color = Color.WHITE
 
 	for i in range(rotors.size()):
 		rotor_health[i] = 100.0

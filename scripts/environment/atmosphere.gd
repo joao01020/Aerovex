@@ -23,6 +23,8 @@ func _ready() -> void:
 	find_glass_material()
 	update_atmosphere()
 
+	create_cloud_system()
+
 	print("[Atmosphere] Day/night cycle initialized")
 
 
@@ -65,17 +67,18 @@ func create_moon_light() -> void:
 
 
 func find_glass_material() -> void:
-	var glass := get_node_or_null(
-		"../City/ReflectiveGlassBatch"
-	) as MultiMeshInstance3D
+	var city := get_node_or_null("../City")
 
-	if glass == null:
+	if city == null:
+		return
+
+	if not city.has_method("get_glass_material"):
 		return
 
 	glass_material = (
-		glass.multimesh.mesh.surface_get_material(0)
-		as ShaderMaterial
+		city.call("get_glass_material") as ShaderMaterial
 	)
+
 
 
 func _process(_delta: float) -> void:
@@ -295,3 +298,12 @@ func get_world_time() -> String:
 	var seconds := total_seconds % 60
 
 	return "%02d:%02d:%02d" % [hours, minutes, seconds]
+
+
+func create_cloud_system() -> void:
+	var cloud_system = preload(
+		"res://scripts/environment/clouds/cloud_generator.gd"
+	).new()
+
+	cloud_system.name = "CloudSystem"
+	add_child(cloud_system)

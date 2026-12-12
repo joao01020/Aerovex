@@ -1,0 +1,19 @@
+[gd_resource type="StandardMaterial3D" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/environment/plaza/volcanic_herringbone_01_diff_1k.jpg" id="1_diff"]
+[ext_resource type="Texture2D" path="res://assets/textures/environment/plaza/volcanic_herringbone_01_nor_gl_1k.jpg" id="2_normal"]
+[ext_resource type="Texture2D" path="res://assets/textures/environment/plaza/volcanic_herringbone_01_arm_1k.jpg" id="3_arm"]
+
+[resource]
+albedo_texture = ExtResource("1_diff")
+metallic = 0.0
+roughness = 1.0
+roughness_texture = ExtResource("3_arm")
+roughness_texture_channel = 1
+normal_enabled = true
+normal_scale = 0.6
+normal_texture = ExtResource("2_normal")
+uv1_scale = Vector3(33.6, 22.4, 1)
+uv1_triplanar = false
+uv1_world_triplanar = false
+texture_filter = 5

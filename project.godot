@@ -14,6 +14,10 @@ config/name="Aerovex"
 run/main_scene="res://scenes/world/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
+[autoload]
+
+PerformanceMonitor="*res://scripts/debug/performance_monitor.gd"
+
 [display]
 
 window/size/viewport_width=1280

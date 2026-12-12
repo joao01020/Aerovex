@@ -21,8 +21,12 @@ func _ready() -> void:
 
 
 func create_structure() -> void:
-    box("Floor", Vector3(0, 0.05, 0),
+    var floor_visual := box("Floor", Vector3(0, 0.05, 0),
         Vector3(10, 0.1, 8), FLOOR)
+
+    floor_visual.material_override = preload(
+        "res://assets/materials/environment/interior_floor.tres"
+    )
 
     box("RearWall", Vector3(0, 1.6, -3.9),
         Vector3(10, 3, 0.2), WALL)
@@ -256,7 +260,16 @@ func box(
     visual.name = object_name
     visual.mesh = mesh
     visual.position = location
-    visual.material_override = get_material(color)
+    if object_name in ["TableTop", "Shelf"]:
+        visual.material_override = preload(
+            "res://assets/materials/environment/furniture_wood.tres"
+        )
+    elif color == WALL:
+        visual.material_override = preload(
+            "res://assets/materials/environment/interior_wall.tres"
+        )
+    else:
+        visual.material_override = get_material(color)
 
     visual.cast_shadow = (
         GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -312,8 +325,8 @@ func create_entrance_door() -> void:
 
     panel.mesh = mesh
     panel.position = Vector3(0.77, 1.08, 0)
-    panel.material_override = get_material(
-        Color("#695344")
+    panel.material_override = preload(
+        "res://assets/materials/environment/door_wood.tres"
     )
 
     panel.cast_shadow = (

@@ -70,7 +70,7 @@ func generate_terrain() -> void:
 			var pz := float(z) * step - half
 			var height := get_height(px, pz)
 
-			surface.set_color(terrain_color(height))
+			surface.set_uv(Vector2(px / 90.0, pz / 90.0))
 			surface.add_vertex(Vector3(px, height, pz))
 
 	var stride := resolution + 1
@@ -94,9 +94,7 @@ func generate_terrain() -> void:
 
 	var mesh := surface.commit()
 
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
+	var material := preload("res://assets/materials/environment/terrain.tres")
 
 	var visual := MeshInstance3D.new()
 	visual.name = "TerrainMesh"

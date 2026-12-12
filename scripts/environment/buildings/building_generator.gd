@@ -49,11 +49,10 @@ func create_modern(
 	var height := float(floors) * 3.0
 	var color := Color("#697f8b")
 
-	box(
+	concrete_box(
 		origin + Vector3(0, height / 2.0 + 0.2, 0),
 		Vector3(width, height, depth),
-		color,
-		true
+		color
 	)
 
 	for floor_index in range(1, floors):
@@ -75,7 +74,7 @@ func create_modern(
 			FRAME
 		)
 
-	create_entrance(origin, width, depth)
+	create_entrance(origin, width, depth, true)
 	create_rooftop(origin, width, depth, height)
 
 
@@ -98,11 +97,10 @@ func create_traditional(
 		rng.randi_range(0, palette.size() - 1)
 	]
 
-	box(
+	concrete_box(
 		origin + Vector3(0, height / 2.0 + 0.2, 0),
 		Vector3(width, height, depth),
-		color,
-		true
+		color
 	)
 
 	for floor_index in range(1, floors):
@@ -142,11 +140,10 @@ func create_stepped(
 	var upper_width := width * 0.72
 	var upper_depth := depth * 0.72
 
-	box(
+	concrete_box(
 		origin + Vector3(0, lower_height / 2.0 + 0.2, 0),
 		Vector3(width, lower_height, depth),
-		CONCRETE,
-		true
+		CONCRETE
 	)
 
 	var upper_origin := origin + Vector3(
@@ -155,11 +152,10 @@ func create_stepped(
 		0
 	)
 
-	box(
+	concrete_box(
 		upper_origin + Vector3(0, upper_height / 2.0 + 0.2, 0),
 		Vector3(upper_width, upper_height, upper_depth),
-		Color("#89969d"),
-		true
+		Color("#89969d")
 	)
 
 	for floor_index in range(1, lower_floors):
@@ -285,16 +281,25 @@ func create_floor_band(
 func create_entrance(
 	origin: Vector3,
 	width: float,
-	depth: float
+	depth: float,
+	use_facade_panels: bool = false
 ) -> void:
 	var front := -depth / 2.0
 
 	# Ground floor facade.
-	box(
-		origin + Vector3(0, 1.7, front - 0.05),
-		Vector3(width * 0.85, 2.8, 0.1),
-		DARK
-	)
+	if use_facade_panels:
+		city.call(
+			"create_facade_panels",
+			origin + Vector3(0, 1.7, front - 0.05),
+			Vector3(width * 0.85, 2.8, 0.1),
+			Color.WHITE
+		)
+	else:
+		box(
+			origin + Vector3(0, 1.7, front - 0.05),
+			Vector3(width * 0.85, 2.8, 0.1),
+			DARK
+		)
 
 	for side in [-1.0, 1.0]:
 		box(
@@ -383,11 +388,10 @@ func create_rooftop(
 
 	# Rooftop antenna.
 	if rng.randf() > 0.5:
-		box(
+		city.call(
+			"register_rooftop_antenna",
 			origin + Vector3(-width * 0.18, height + 3.2, 0),
-			Vector3(0.08, 2.0, 0.08),
-			FRAME,
-			true
+			FRAME
 		)
 
 
@@ -416,4 +420,17 @@ func box(
 		size_value,
 		color,
 		collision
+	)
+
+
+func concrete_box(
+	position_value: Vector3,
+	size_value: Vector3,
+	color: Color
+) -> void:
+	city.call(
+		"create_building_concrete",
+		position_value,
+		size_value,
+		color
 	)

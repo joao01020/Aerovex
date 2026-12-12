@@ -1,5 +1,27 @@
 extends Node3D
 
+const StreamingChunkConfig = preload(
+	"res://scripts/world/streaming/chunk_config.gd"
+)
+
+const SpatialBatcher = preload(
+	"res://scripts/world/streaming/spatial_batcher.gd"
+)
+
+@export var spatial_batching_enabled: bool = true
+@export var streaming_chunk_config: StreamingChunkConfig = StreamingChunkConfig.new()
+
+const CityStreamingController = preload(
+    "res://scripts/world/streaming/city_streaming_controller.gd"
+)
+
+var city_streaming_controller: CityStreamingController
+
+var spatial_batcher := SpatialBatcher.new()
+var shared_glass_material: ShaderMaterial
+
+
+
 const CityMapData = preload(
 	"res://scripts/navigation/city_map_data.gd"
 )
@@ -9,12 +31,22 @@ const BuildingGenerator = preload(
 )
 
 const ReconnaissanceBuilding = preload(
-    "res://scripts/environment/buildings/reconnaissance_building.gd"
+	"res://scripts/environment/buildings/reconnaissance_building.gd"
 )
 
 const RECONNAISSANCE_POSITION := Vector3(-42.5, 0, -29.5)
 
+const VegetationGenerator = preload(
+	"res://scripts/environment/vegetation/vegetation_generator.gd"
+)
+
+var vegetation_generator: VegetationGenerator
+
 var building_generator: RefCounted
+
+const MAX_BUILDING_BEACONS: int = 8
+
+var rooftop_antennas: Array[Dictionary] = []
 
 @export var city_seed: int = 2026
 @export var blocks: int = 5
@@ -31,6 +63,17 @@ var glass_colors: Array[Color] = []
 
 var box_transforms: Array[Transform3D] = []
 var box_colors: Array[Color] = []
+var building_concrete_transforms: Array[Transform3D] = []
+var building_concrete_colors: Array[Color] = []
+var roof_tiles_transforms: Array[Transform3D] = []
+var roof_tiles_colors: Array[Color] = []
+var facade_panels_transforms: Array[Transform3D] = []
+var facade_panels_colors: Array[Color] = []
+var industrial_wall_transforms: Array[Transform3D] = []
+var industrial_wall_colors: Array[Color] = []
+var industrial_gate_transforms: Array[Transform3D] = []
+var industrial_gate_colors: Array[Color] = []
+var pavement_transforms: Array[Transform3D] = []
 
 
 var building_colors: Array[Color] = [
@@ -42,23 +85,97 @@ var building_colors: Array[Color] = [
 ]
 
 func _ready() -> void:
+
+	if "--disable-spatial-batching" in OS.get_cmdline_user_args():
+		spatial_batching_enabled = false
+
+	print("[City] Spatial batching: ", spatial_batching_enabled)
+
 	rng.seed = city_seed
 	building_generator = BuildingGenerator.new(
 		self,
 		city_seed
 	)
-	create_box(
-		Vector3(0, -0.025, 0),
-		Vector3(172, 0.06, 172),
-		Color("#30343a"),
-		false
-	)
+	create_asphalt_surface()
+
+	vegetation_generator = VegetationGenerator.new()
+	vegetation_generator.name = "Vegetation"
+	add_child(vegetation_generator)
 
 	generate_city()
+	create_urban_vegetation()
+	vegetation_generator.print_summary()
 	create_windows_batch()
 	create_roads()
+	create_building_beacons()
 	create_boxes_batch()
+	create_pavement_batch()
+	create_building_concrete_batch()
+	create_roof_tiles_batch()
+	create_facade_panels_batch()
+	create_industrial_wall_batch()
+	create_industrial_gate_batch()
 	create_glass_batch()
+
+	if "--enable-world-streaming" in OS.get_cmdline_user_args():
+		call_deferred("_initialize_world_streaming")
+
+func _initialize_world_streaming() -> void:
+	if not spatial_batching_enabled:
+		print("[CityStreaming] Spatial batching required")
+		return
+
+	if is_instance_valid(city_streaming_controller):
+		return
+
+	var world := get_parent()
+
+	if not is_instance_valid(world):
+		return
+
+	var player := world.get_node_or_null("Player") as Node3D
+	var drone := world.get_node_or_null("Drone") as Node3D
+
+	if not is_instance_valid(player):
+		print("[CityStreaming] Player unavailable")
+		return
+
+	if not is_instance_valid(drone):
+		print("[CityStreaming] Drone unavailable")
+		return
+
+	var controller := CityStreamingController.new()
+	controller.name = "CityStreamingController"
+	controller.visual_handoff_enabled = (
+		"--enable-visual-handoff" in OS.get_cmdline_user_args()
+	)
+	controller.unloading_enabled = (
+		"--enable-world-unloading" in OS.get_cmdline_user_args()
+	)
+	controller.prediction_enabled = (
+		"--enable-world-prediction" in OS.get_cmdline_user_args()
+	)
+
+	controller.hlod_enabled = (
+		"--enable-world-hlod" in OS.get_cmdline_user_args()
+	)
+
+	add_child(controller)
+
+	if not controller.initialize(
+		self,
+		streaming_chunk_config,
+		player,
+		drone
+	):
+		print("[CityStreaming] Initialization failed")
+		controller.queue_free()
+		return
+
+	city_streaming_controller = controller
+
+	print("[CityStreaming] Experimental integration enabled")
+
 
 func generate_city() -> void:
 	var spacing := block_size + road_width
@@ -73,12 +190,7 @@ func generate_city() -> void:
 				(float(z) - center) * spacing
 			)
 
-			create_box(
-				origin + Vector3(0, 0.1, 0),
-				Vector3(block_size, 0.2, block_size),
-				Color("#92969a"),
-				true
-			)
+			create_pavement(origin, x == middle and z == middle)
 
 			if x == middle and z == middle:
 				continue
@@ -86,7 +198,7 @@ func generate_city() -> void:
 			if z == 0:
 				create_industrial_block(origin)
 			elif z == blocks - 1:
-				create_park_block(origin)
+				create_park_block(origin, x)
 			elif x > middle:
 				create_residential_block(origin)
 			else:
@@ -153,11 +265,10 @@ func create_house(origin: Vector3) -> void:
 		true
 	)
 
-	create_box(
+	create_roof_tiles(
 		origin + Vector3(0, height + 0.45, 0),
 		Vector3(width + 0.6, 0.5, depth + 0.6),
-		Color("#805347"),
-		true
+		Color.WHITE
 	)
 
 	create_box(
@@ -190,28 +301,25 @@ func create_house(origin: Vector3) -> void:
 func create_industrial_block(origin: Vector3) -> void:
 	var height := rng.randf_range(5.0, 8.0)
 
-	create_box(
+	create_industrial_wall(
 		origin + Vector3(0, height / 2.0 + 0.2, 0),
 		Vector3(22, height, 19),
-		Color("#858e96"),
-		true
+		Color.WHITE
 	)
 
-	create_box(
+	create_industrial_wall(
 		origin + Vector3(0, height + 0.45, 0),
 		Vector3(23, 0.5, 20),
-		Color("#535d66"),
-		true
+		Color.WHITE
 	)
 
 	for i in range(3):
 		var x := (float(i) - 1.0) * 6.0
 
-		create_box(
+		create_industrial_gate(
 			origin + Vector3(x, 2.2, -9.54),
 			Vector3(4.5, 4.0, 0.08),
-			Color("#414a52"),
-			false
+			Color.WHITE
 		)
 
 		for row in range(8):
@@ -227,37 +335,94 @@ func create_industrial_block(origin: Vector3) -> void:
 			)
 
 
-func create_park_block(origin: Vector3) -> void:
-	create_box(
-		origin + Vector3(0, 0.23, 0),
-		Vector3(26, 0.06, 26),
-		Color("#64834d"),
-		false
+func create_park_block(origin: Vector3, park_index: int) -> void:
+	create_park_ground(origin)
+	create_park_path(origin)
+
+	var positions: Array[Vector2] = []
+
+	match park_index:
+		1:
+			positions = [
+				Vector2(-10.0, -10.0),
+				Vector2(-6.5, -8.0),
+				Vector2(-10.5, -4.5),
+				Vector2(10.0, 9.5),
+				Vector2(4.5, 11.0),
+				Vector2(6.5, -9.0)
+			]
+		2:
+			positions = [
+				Vector2(-10.0, 9.5),
+				Vector2(-3.0, 4.5),
+				Vector2(8.0, -10.0),
+				Vector2(11.0, -6.0),
+				Vector2(5.5, -4.0)
+			]
+
+	# Keep vegetation independent from city generation.
+	var saved_rng_state := rng.state
+	rng.seed = 2026 + park_index * 7919
+
+	for offset in positions:
+		create_tree(origin + Vector3(offset.x, 0.0, offset.y))
+
+	rng.state = saved_rng_state
+
+	# Preserve the original city RNG sequence.
+	for i in range(4):
+		rng.randf_range(2.5, 3.5)
+
+
+func create_urban_vegetation() -> void:
+	var positions: Array[Vector3] = [
+		# Central plaza
+		Vector3(-9.5, 0.0, -8.0),
+		Vector3(-5.0, 0.0, -5.0),
+		Vector3(-10.0, 0.0, 1.5),
+		Vector3(8.0, 0.0, 8.5),
+		Vector3(3.5, 0.0, -10.0),
+		Vector3(9.5, 0.0, -3.0),
+		Vector3(-2.5, 0.0, 9.5),
+		Vector3(4.0, 0.0, 3.5),
+
+		# Residential sidewalks
+		Vector3(22.8, 0.0, 11.8),
+		Vector3(22.8, 0.0, -24.2),
+
+	]
+
+	var saved_rng_state := rng.state
+	rng.seed = 82731
+
+	for position_value in positions:
+		create_urban_tree_bed(position_value)
+		create_tree(position_value)
+
+	rng.state = saved_rng_state
+
+
+func create_urban_tree_bed(origin: Vector3) -> void:
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(1.5, 1.5)
+	mesh.material = preload(
+		"res://assets/materials/environment/park_ground.tres"
 	)
 
-	var path_color := Color("#c4b8a1")
-
-	create_box(
-		origin + Vector3(0, 0.28, 0),
-		Vector3(2.5, 0.04, 26),
-		path_color,
-		false
-	)
-
-	create_box(
-		origin + Vector3(0, 0.28, 0),
-		Vector3(26, 0.04, 2.5),
-		path_color,
-		false
-	)
-
-	for x in [-8.0, 8.0]:
-		for z in [-8.0, 8.0]:
-			create_tree(origin + Vector3(x, 0, z))
+	var visual := MeshInstance3D.new()
+	visual.name = "UrbanTreeBed"
+	visual.mesh = mesh
+	visual.position = origin + Vector3(0.0, 0.205, 0.0)
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(visual)
 
 
 func create_tree(origin: Vector3) -> void:
 	var height := rng.randf_range(2.5, 3.5)
+
+	if vegetation_generator != null:
+		if vegetation_generator.create_tree(origin, height):
+			return
 
 	create_box(
 		origin + Vector3(0, height / 2.0 + 0.2, 0),
@@ -305,6 +470,18 @@ func create_windows_batch() -> void:
 	material.roughness = 0.8
 	mesh.material = material
 
+	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+		var count := spatial_batcher.create_world_batches(
+			self,
+			"CityWindowsBatch",
+			mesh,
+			window_transforms,
+			[],
+			streaming_chunk_config
+		)
+		assert(count == window_transforms.size())
+		return
+
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = mesh
@@ -325,26 +502,122 @@ func create_roads() -> void:
 	var spacing := block_size + road_width
 	var center := float(blocks - 1) / 2.0
 	var extent := center * spacing + block_size / 2.0
+	var park_road := (center - 0.5) * spacing
+	var half_road := road_width / 2.0
+
+	var marking_width := 0.18
+	var marking_length := 3.0
+	var marking_height := 0.002
+	var marking_spacing := 6.0
+	var marking_color := Color("#f4d34f")
+	var intersection_margin := 1.0
+
+	var road_centers: Array[float] = []
 
 	for i in range(blocks - 1):
-		var road := (float(i) - center + 0.5) * spacing
+		road_centers.append(
+			(float(i) - center + 0.5) * spacing
+		)
 
-		for j in range(-int(extent), int(extent), 6):
-			var p := float(j)
+	var horizontal_end := road_centers[0] - half_road
+	var vertical_road := road_centers[2]
+	var vertical_start := park_road + half_road
 
-			create_box(
-				Vector3(road, 0.015, p),
-				Vector3(0.15, 0.02, 3.0),
-				Color("#e5cf75"),
-				false
-			)
+	for road in road_centers:
+		var p := -extent + marking_length / 2.0
 
-			create_box(
-				Vector3(p, 0.015, road),
-				Vector3(3.0, 0.02, 0.15),
-				Color("#e5cf75"),
-				false
-			)
+		while p + marking_length / 2.0 <= extent:
+			var inside_intersection := false
+
+			for crossing in road_centers:
+				var clearance := (
+					half_road
+					+ marking_length / 2.0
+					+ intersection_margin
+				)
+
+				if absf(p - crossing) < clearance:
+					inside_intersection = true
+					break
+
+			if not inside_intersection:
+				var worn_vertical := (
+					is_equal_approx(road, vertical_road)
+					and p + marking_length / 2.0 > vertical_start
+				)
+
+				var worn_horizontal := (
+					is_equal_approx(road, park_road)
+					and p - marking_length / 2.0 < horizontal_end
+				)
+
+				if not worn_vertical:
+					create_box(
+						Vector3(road, 0.015, p),
+						Vector3(marking_width, marking_height, marking_length),
+						marking_color,
+						false
+					)
+
+				if not worn_horizontal:
+					create_box(
+						Vector3(p, 0.015, road),
+						Vector3(marking_length, marking_height, marking_width),
+						marking_color,
+						false
+					)
+
+			p += marking_spacing
+
+	create_worn_road_segment(
+		-extent, horizontal_end, park_road, true
+	)
+
+	create_worn_road_segment(
+		vertical_start, extent, vertical_road, false
+	)
+
+	print("[Roads] Worn access segments: 2")
+
+
+func create_worn_road_segment(
+	start: float,
+	end: float,
+	road: float,
+	horizontal: bool
+) -> void:
+	var length := end - start
+
+	if length <= 0.0:
+		return
+
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(road_width, length)
+
+	var material := preload(
+		"res://assets/materials/environment/asphalt_worn.tres"
+	).duplicate() as StandardMaterial3D
+
+	material.uv1_scale = Vector3(
+		1.0, length / road_width, 1.0
+	)
+
+	var visual := MeshInstance3D.new()
+	visual.name = "WornRoadSegment"
+	visual.mesh = mesh
+	visual.material_override = material
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var midpoint := (start + end) / 2.0
+
+	if horizontal:
+		visual.position = Vector3(midpoint, 0.009, road)
+		visual.rotation.y = PI / 2.0
+	else:
+		visual.position = Vector3(road, 0.009, midpoint)
+
+	add_child(visual)
+
 
 func create_box(
 	position_value: Vector3,
@@ -388,6 +661,20 @@ func create_boxes_batch() -> void:
 	material.roughness = 0.85
 
 	mesh.material = material
+
+	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+		var count := spatial_batcher.create_world_batches(
+			self,
+			"CityGeometryBatch",
+			mesh,
+			box_transforms,
+			box_colors,
+			streaming_chunk_config
+		)
+		assert(count == box_transforms.size())
+		box_transforms.clear()
+		box_colors.clear()
+		return
 
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
@@ -455,6 +742,21 @@ func create_glass_batch() -> void:
 	)
 
 	mesh.material = material
+	shared_glass_material = material
+
+	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+		var count := spatial_batcher.create_world_batches(
+			self,
+			"ReflectiveGlassBatch",
+			mesh,
+			glass_transforms,
+			glass_colors,
+			streaming_chunk_config
+		)
+		assert(count == glass_transforms.size())
+		glass_transforms.clear()
+		glass_colors.clear()
+		return
 
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
@@ -522,3 +824,669 @@ func create_reconnaissance_building(origin: Vector3) -> void:
 	building.name = "ReconnaissanceBuilding"
 	building.position = origin + Vector3(0, 0.2, 0)
 	add_child(building)
+
+
+func get_glass_material() -> ShaderMaterial:
+	return shared_glass_material
+
+
+func create_asphalt_surface() -> void:
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(172.0, 172.0)
+
+	var visual := MeshInstance3D.new()
+	visual.name = "AsphaltSurface"
+	visual.mesh = mesh
+	visual.position.y = 0.005
+	visual.material_override = preload(
+		"res://assets/materials/environment/asphalt.tres"
+	)
+	visual.cast_shadow = (
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+
+	add_child(visual)
+
+
+func create_pavement(origin: Vector3, is_plaza: bool = false) -> void:
+	var size_value := Vector3(block_size, 0.2, block_size)
+	var position_value := origin + Vector3(0, 0.1, 0)
+
+	if is_plaza:
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3.ONE
+		mesh.material = preload(
+			"res://assets/materials/environment/plaza_worn.tres"
+		)
+		var visual := MeshInstance3D.new()
+		visual.name = "CentralPlaza"
+		visual.mesh = mesh
+		visual.position = position_value
+		visual.scale = size_value
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(visual)
+	else:
+		pavement_transforms.append(
+			Transform3D(
+				Basis.IDENTITY.scaled(size_value),
+				position_value
+			)
+		)
+
+	var body := StaticBody3D.new()
+	add_child(body)
+	body.position = position_value
+
+	var shape := BoxShape3D.new()
+	shape.size = size_value
+
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	body.add_child(collider)
+
+
+func create_pavement_batch() -> void:
+	if pavement_transforms.is_empty():
+		return
+
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE
+	mesh.material = preload(
+		"res://assets/materials/environment/concrete_worn.tres"
+	)
+
+	var colors: Array[Color] = []
+
+	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+		var count := spatial_batcher.create_world_batches(
+			self,
+			"CityPavementBatch",
+			mesh,
+			pavement_transforms,
+			colors,
+			streaming_chunk_config
+		)
+		assert(count == pavement_transforms.size())
+	else:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = mesh
+		batch.instance_count = pavement_transforms.size()
+
+		for i in range(pavement_transforms.size()):
+			batch.set_instance_transform(
+				i,
+				pavement_transforms[i]
+			)
+
+		var visual := MultiMeshInstance3D.new()
+		visual.name = "CityPavementBatch"
+		visual.multimesh = batch
+		visual.cast_shadow = (
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		add_child(visual)
+
+	print(
+		"[Pavement] Batched surfaces: ",
+		pavement_transforms.size()
+	)
+
+	pavement_transforms.clear()
+
+
+var park_ground_mesh: PlaneMesh
+
+
+func create_park_ground(origin: Vector3) -> void:
+	if park_ground_mesh == null:
+		park_ground_mesh = PlaneMesh.new()
+		park_ground_mesh.size = Vector2(26.0, 26.0)
+		park_ground_mesh.material = preload(
+			"res://assets/materials/environment/park_ground.tres"
+		)
+
+	var visual := MeshInstance3D.new()
+	visual.name = "ParkGround"
+	visual.mesh = park_ground_mesh
+	visual.position = origin + Vector3(0, 0.26, 0)
+	visual.cast_shadow = (
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+
+	add_child(visual)
+
+
+func create_building_concrete(
+	position_value: Vector3,
+	size_value: Vector3,
+	color: Color
+) -> void:
+	create_box(position_value, size_value, color, true)
+
+	building_concrete_transforms.append(
+		box_transforms.pop_back()
+	)
+
+	building_concrete_colors.append(
+		box_colors.pop_back()
+	)
+
+
+func create_building_concrete_batch() -> void:
+	if building_concrete_transforms.is_empty():
+		return
+
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE
+	mesh.material = preload(
+		"res://assets/materials/environment/building_concrete.tres"
+	)
+
+	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+		var count := spatial_batcher.create_world_batches(
+			self,
+			"CityBuildingConcreteBatch",
+			mesh,
+			building_concrete_transforms,
+			building_concrete_colors,
+			streaming_chunk_config
+		)
+
+		assert(count == building_concrete_transforms.size())
+	else:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = true
+		batch.mesh = mesh
+		batch.instance_count = building_concrete_transforms.size()
+
+		for i in range(batch.instance_count):
+			batch.set_instance_transform(
+				i,
+				building_concrete_transforms[i]
+			)
+			batch.set_instance_color(
+				i,
+				building_concrete_colors[i]
+			)
+
+		var visual := MultiMeshInstance3D.new()
+		visual.name = "CityBuildingConcreteBatch"
+		visual.multimesh = batch
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(visual)
+
+	print(
+		"[BuildingConcrete] Batched volumes: ",
+		building_concrete_transforms.size()
+	)
+
+	building_concrete_transforms.clear()
+	building_concrete_colors.clear()
+
+
+func create_roof_tiles(
+	position_value: Vector3,
+	size_value: Vector3,
+	color: Color
+) -> void:
+	create_box(position_value, size_value, color, true)
+
+	roof_tiles_transforms.append(
+		box_transforms.pop_back()
+	)
+
+	roof_tiles_colors.append(
+		box_colors.pop_back()
+	)
+
+
+func create_roof_tiles_batch() -> void:
+	if roof_tiles_transforms.is_empty():
+		return
+
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE
+	mesh.material = preload(
+		"res://assets/materials/environment/roof_tiles.tres"
+	)
+
+	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+		var count := spatial_batcher.create_world_batches(
+			self,
+			"CityRoofTilesBatch",
+			mesh,
+			roof_tiles_transforms,
+			roof_tiles_colors,
+			streaming_chunk_config
+		)
+
+		assert(count == roof_tiles_transforms.size())
+	else:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = true
+		batch.mesh = mesh
+		batch.instance_count = roof_tiles_transforms.size()
+
+		for i in range(batch.instance_count):
+			batch.set_instance_transform(
+				i,
+				roof_tiles_transforms[i]
+			)
+			batch.set_instance_color(
+				i,
+				roof_tiles_colors[i]
+			)
+
+		var visual := MultiMeshInstance3D.new()
+		visual.name = "CityRoofTilesBatch"
+		visual.multimesh = batch
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(visual)
+
+	print(
+		"[RoofTiles] Batched volumes: ",
+		roof_tiles_transforms.size()
+	)
+
+	roof_tiles_transforms.clear()
+	roof_tiles_colors.clear()
+
+
+func create_facade_panels(
+	position_value: Vector3,
+	size_value: Vector3,
+	color: Color
+) -> void:
+	create_box(position_value, size_value, color, false)
+
+	facade_panels_transforms.append(
+		box_transforms.pop_back()
+	)
+
+	facade_panels_colors.append(
+		box_colors.pop_back()
+	)
+
+
+func create_facade_panels_batch() -> void:
+	if facade_panels_transforms.is_empty():
+		return
+
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE
+	mesh.material = preload(
+		"res://assets/materials/environment/facade_panels.tres"
+	)
+
+	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+		var count := spatial_batcher.create_world_batches(
+			self,
+			"CityFacadePanelsBatch",
+			mesh,
+			facade_panels_transforms,
+			facade_panels_colors,
+			streaming_chunk_config
+		)
+
+		assert(count == facade_panels_transforms.size())
+	else:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = true
+		batch.mesh = mesh
+		batch.instance_count = facade_panels_transforms.size()
+
+		for i in range(batch.instance_count):
+			batch.set_instance_transform(
+				i,
+				facade_panels_transforms[i]
+			)
+			batch.set_instance_color(
+				i,
+				facade_panels_colors[i]
+			)
+
+		var visual := MultiMeshInstance3D.new()
+		visual.name = "CityFacadePanelsBatch"
+		visual.multimesh = batch
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(visual)
+
+	print(
+		"[FacadePanels] Batched volumes: ",
+		facade_panels_transforms.size()
+	)
+
+	facade_panels_transforms.clear()
+	facade_panels_colors.clear()
+
+
+func create_industrial_wall(
+	position_value: Vector3,
+	size_value: Vector3,
+	color: Color
+) -> void:
+	create_box(position_value, size_value, color, true)
+
+	industrial_wall_transforms.append(
+		box_transforms.pop_back()
+	)
+
+	industrial_wall_colors.append(
+		box_colors.pop_back()
+	)
+
+
+func create_industrial_wall_batch() -> void:
+	if industrial_wall_transforms.is_empty():
+		return
+
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE
+	mesh.material = preload(
+		"res://assets/materials/environment/industrial_wall.tres"
+	)
+
+	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+		var count := spatial_batcher.create_world_batches(
+			self,
+			"CityIndustrialWallBatch",
+			mesh,
+			industrial_wall_transforms,
+			industrial_wall_colors,
+			streaming_chunk_config
+		)
+
+		assert(count == industrial_wall_transforms.size())
+	else:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = true
+		batch.mesh = mesh
+		batch.instance_count = industrial_wall_transforms.size()
+
+		for i in range(batch.instance_count):
+			batch.set_instance_transform(
+				i,
+				industrial_wall_transforms[i]
+			)
+			batch.set_instance_color(
+				i,
+				industrial_wall_colors[i]
+			)
+
+		var visual := MultiMeshInstance3D.new()
+		visual.name = "CityIndustrialWallBatch"
+		visual.multimesh = batch
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(visual)
+
+	print(
+		"[IndustrialWall] Batched volumes: ",
+		industrial_wall_transforms.size()
+	)
+
+	industrial_wall_transforms.clear()
+	industrial_wall_colors.clear()
+
+
+func create_industrial_gate(
+	position_value: Vector3,
+	size_value: Vector3,
+	color: Color
+) -> void:
+	create_box(position_value, size_value, color, false)
+
+	industrial_gate_transforms.append(
+		box_transforms.pop_back()
+	)
+
+	industrial_gate_colors.append(
+		box_colors.pop_back()
+	)
+
+
+func create_industrial_gate_batch() -> void:
+	if industrial_gate_transforms.is_empty():
+		return
+
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE
+	mesh.material = preload(
+		"res://assets/materials/environment/industrial_gate.tres"
+	)
+
+	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+		var count := spatial_batcher.create_world_batches(
+			self,
+			"CityIndustrialGateBatch",
+			mesh,
+			industrial_gate_transforms,
+			industrial_gate_colors,
+			streaming_chunk_config
+		)
+
+		assert(count == industrial_gate_transforms.size())
+	else:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = true
+		batch.mesh = mesh
+		batch.instance_count = industrial_gate_transforms.size()
+
+		for i in range(batch.instance_count):
+			batch.set_instance_transform(
+				i,
+				industrial_gate_transforms[i]
+			)
+			batch.set_instance_color(
+				i,
+				industrial_gate_colors[i]
+			)
+
+		var visual := MultiMeshInstance3D.new()
+		visual.name = "CityIndustrialGateBatch"
+		visual.multimesh = batch
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(visual)
+
+	print(
+		"[IndustrialGate] Batched volumes: ",
+		industrial_gate_transforms.size()
+	)
+
+	industrial_gate_transforms.clear()
+	industrial_gate_colors.clear()
+
+
+var park_path_mesh: ArrayMesh
+
+
+func create_park_path(origin: Vector3) -> void:
+	if park_path_mesh == null:
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+		add_park_path_section(surface, -1.25, 1.25, -13.0, 13.0)
+		add_park_path_section(surface, -13.0, -1.25, -1.25, 1.25)
+		add_park_path_section(surface, 1.25, 13.0, -1.25, 1.25)
+
+		park_path_mesh = surface.commit()
+		park_path_mesh.surface_set_material(
+			0,
+			preload("res://assets/materials/environment/park_path.tres")
+		)
+
+	var visual := MeshInstance3D.new()
+	visual.name = "ParkPath"
+	visual.mesh = park_path_mesh
+	visual.position = origin + Vector3(0, 0.30, 0)
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(visual)
+
+
+func add_park_path_section(
+	surface: SurfaceTool,
+	min_x: float,
+	max_x: float,
+	min_z: float,
+	max_z: float
+) -> void:
+	var vertices: Array[Vector3] = [
+		Vector3(min_x, 0, min_z),
+		Vector3(max_x, 0, min_z),
+		Vector3(max_x, 0, max_z),
+		Vector3(min_x, 0, max_z)
+	]
+
+	for index in [0, 1, 2, 0, 2, 3]:
+		var vertex := vertices[index]
+
+		surface.set_normal(Vector3.UP)
+		surface.set_uv(Vector2(vertex.x, vertex.z) / 2.0)
+		surface.add_vertex(vertex)
+
+
+func register_rooftop_antenna(
+	center: Vector3,
+	color: Color
+) -> void:
+	rooftop_antennas.append({
+		"center": center,
+		"color": color
+	})
+
+
+func create_building_beacons() -> void:
+	rooftop_antennas.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool:
+			var first: Vector3 = a["center"]
+			var second: Vector3 = b["center"]
+			return first.y > second.y
+	)
+
+	var antenna_transforms: Array[Transform3D] = []
+	var antenna_colors: Array[Color] = []
+	var beacon_transforms: Array[Transform3D] = []
+	var beacon_colors: Array[Color] = []
+
+	var beacon_rng := RandomNumberGenerator.new()
+	beacon_rng.seed = city_seed + 7193
+
+	for i in range(rooftop_antennas.size()):
+		var antenna := rooftop_antennas[i]
+		var center: Vector3 = antenna["center"]
+		var color: Color = antenna["color"]
+
+		if i >= MAX_BUILDING_BEACONS:
+			create_box(
+				center,
+				Vector3(0.08, 2.0, 0.08),
+				color,
+				true
+			)
+			continue
+
+		antenna_transforms.append(
+			Transform3D(
+				Basis.IDENTITY.scaled(Vector3(0.08, 2.0, 0.08)),
+				center
+			)
+		)
+
+		antenna_colors.append(color)
+
+		var body := StaticBody3D.new()
+		add_child(body)
+		body.position = center
+
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(0.08, 2.0, 0.08)
+
+		var collider := CollisionShape3D.new()
+		collider.shape = shape
+		body.add_child(collider)
+
+		beacon_transforms.append(
+			Transform3D(
+				Basis.IDENTITY.scaled(Vector3(0.25, 0.25, 0.25)),
+				center + Vector3(0, 1.125, 0)
+			)
+		)
+
+		beacon_colors.append(
+			Color(
+				beacon_rng.randf(),
+				beacon_rng.randf(),
+				0.0,
+				1.0
+			)
+		)
+
+	var antenna_mesh := BoxMesh.new()
+	antenna_mesh.size = Vector3.ONE
+
+	var antenna_material := StandardMaterial3D.new()
+	antenna_material.vertex_color_use_as_albedo = true
+	antenna_material.roughness = 0.85
+	antenna_mesh.material = antenna_material
+
+	var beacon_mesh := BoxMesh.new()
+	beacon_mesh.size = Vector3.ONE
+
+	var beacon_material := ShaderMaterial.new()
+	beacon_material.shader = preload(
+		"res://assets/shaders/environment/beacon.gdshader"
+	)
+	beacon_mesh.material = beacon_material
+
+	create_beacon_batch(
+		"RooftopAntennaBatch",
+		antenna_mesh,
+		antenna_transforms,
+		antenna_colors
+	)
+
+	create_beacon_batch(
+		"BuildingBeaconBatch",
+		beacon_mesh,
+		beacon_transforms,
+		beacon_colors
+	)
+
+	print("[BuildingBeacons] Active: ", beacon_transforms.size())
+
+	rooftop_antennas.clear()
+
+
+func create_beacon_batch(
+	batch_name: String,
+	mesh: Mesh,
+	transforms: Array[Transform3D],
+	colors: Array[Color]
+) -> void:
+	if transforms.is_empty():
+		return
+
+	if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
+		var count := spatial_batcher.create_world_batches(
+			self,
+			batch_name,
+			mesh,
+			transforms,
+			colors,
+			streaming_chunk_config
+		)
+		assert(count == transforms.size())
+		return
+
+	spatial_batcher.create_global_batch(
+		self,
+		batch_name,
+		mesh,
+		transforms,
+		colors
+	)
