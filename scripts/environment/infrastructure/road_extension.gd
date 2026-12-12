@@ -1,5 +1,14 @@
 extends RefCounted
 
+const OverpassLayout = preload(
+    "res://scripts/environment/infrastructure/railway_overpass_layout.gd"
+)
+
+
+const AvenueLayout = preload(
+    "res://scripts/environment/infrastructure/western_avenue_layout.gd"
+)
+
 const RoadsideGuardrail = preload(
     "res://scripts/environment/infrastructure/roadside_guardrail.gd"
 )
@@ -53,7 +62,13 @@ func generate(city: Node3D) -> void:
     marking_material.roughness = 1.0
 
     for index in range(RoadLayout.ROUTES.size()):
+        if index == 2:
+            continue
+
         create_road(index)
+
+    create_western_avenue()
+    create_railway_overpass()
 
     create_batch(
         "RoadGuardrails",
@@ -71,38 +86,10 @@ func generate(city: Node3D) -> void:
 
 
 func create_road(index: int) -> void:
-    var curve := RoadLayout.create_curve(index)
-    var length := curve.get_baked_length()
-    var count := ceili(length / RoadLayout.SAMPLE_DISTANCE)
-
-    var points: Array[Vector3] = []
-    var distances: Array[float] = []
-
-    for i in range(count + 1):
-        var distance := minf(
-            float(i) * RoadLayout.SAMPLE_DISTANCE,
-            length
-        )
-
-        var point := curve.sample_baked(distance)
-
-        var ground_height := float(
-            terrain.call("get_base_height", point.x, point.z)
-        )
-
-        var transition := smoothstep(0.0, 8.0, distance)
-
-        point.y = lerpf(
-            0.006,
-            ground_height + 0.08,
-            transition
-        )
-
-        if index == 1:
-            point.y += RoadLayout.viaduct_height(distance)
-
-        points.append(point)
-        distances.append(distance)
+    var profile = terrain.call("get_road_profile", index)
+    var points: Array[Vector3] = profile.points
+    var distances: Array[float] = profile.distances
+    var length: float = profile.length
 
     create_surface(
         "CurvedRoad_%d" % index,
@@ -198,10 +185,10 @@ func create_surface(
         var d := a + 3
 
         if reverse:
-            for vertex in [a, c, b, b, c, d]:
+            for vertex in [a, b, c, b, d, c]:
                 surface.add_index(vertex)
         else:
-            for vertex in [a, b, c, b, d, c]:
+            for vertex in [a, c, b, b, c, d]:
                 surface.add_index(vertex)
 
     surface.generate_normals()
@@ -223,7 +210,8 @@ func create_surface(
 
 func create_guardrail(
     points: Array[Vector3],
-    index: int
+    index: int,
+    half_width: float = 4.0
 ) -> void:
     var point := points[index]
     var next := points[index + 1]
@@ -232,8 +220,8 @@ func create_guardrail(
     var end_side := get_side(points, index + 1)
 
     for sign_value in [-1.0, 1.0]:
-        var a: Vector3 = point + start_side * sign_value * 4.12
-        var b: Vector3 = next + end_side * sign_value * 4.12
+        var a: Vector3 = point + start_side * sign_value * (half_width + 0.12)
+        var b: Vector3 = next + end_side * sign_value * (half_width + 0.12)
 
         var direction := (b - a).normalized()
         var horizontal := Vector3(
@@ -302,3 +290,328 @@ func create_batch(
     )
 
     root.add_child(visual)
+
+
+func create_western_avenue() -> void:
+    var points: Array[Vector3] = []
+    var distances: Array[float] = []
+
+    var length := AvenueLayout.END_Z - AvenueLayout.START_Z
+
+    for i in range(int(length) + 1):
+        points.append(Vector3(
+            AvenueLayout.CENTER_X,
+            AvenueLayout.SURFACE_HEIGHT,
+            AvenueLayout.START_Z + float(i)
+        ))
+
+        distances.append(float(i))
+
+    create_surface(
+        "WesternAvenue",
+        points,
+        distances,
+        AvenueLayout.WIDTH * 0.5,
+        0.0,
+        asphalt_material,
+        true
+    )
+
+    var white := StandardMaterial3D.new()
+    white.albedo_color = Color("#d9d9d2")
+    white.roughness = 1.0
+
+    var white_markings: Array[Transform3D] = []
+    var yellow_markings: Array[Transform3D] = []
+
+    for i in range(int(length)):
+        var z := AvenueLayout.START_Z + float(i)
+
+        if AvenueLayout.near_junction(z):
+            continue
+
+        for offset in [-0.12, 0.12]:
+            add_aligned_box(
+                yellow_markings,
+                Vector3(
+                    AvenueLayout.CENTER_X + float(offset),
+                    AvenueLayout.SURFACE_HEIGHT + 0.018,
+                    z + 0.5
+                ),
+                Vector3.FORWARD,
+                Vector3(0.10, 0.012, 1.0)
+            )
+
+        for side in [-1.0, 1.0]:
+            add_aligned_box(
+                white_markings,
+                Vector3(
+                    AvenueLayout.CENTER_X
+                    + float(side) * (AvenueLayout.WIDTH * 0.5 - 0.30),
+                    AvenueLayout.SURFACE_HEIGHT + 0.018,
+                    z + 0.5
+                ),
+                Vector3.FORWARD,
+                Vector3(0.12, 0.012, 1.0)
+            )
+
+        if i % 6 == 0:
+            for offset in [-3.8, 3.8]:
+                add_aligned_box(
+                    white_markings,
+                    Vector3(
+                        AvenueLayout.CENTER_X + float(offset),
+                        AvenueLayout.SURFACE_HEIGHT + 0.018,
+                        z + 1.0
+                    ),
+                    Vector3.FORWARD,
+                    Vector3(0.12, 0.012, 2.0)
+                )
+
+    create_batch(
+        "AvenueLaneMarkings",
+        white_markings,
+        white
+    )
+
+    create_batch(
+        "AvenueCenterMarkings",
+        yellow_markings,
+        marking_material
+    )
+
+    print("[WesternAvenue] Four road connections initialized.")
+
+
+func smooth_road_profile(
+    points: Array[Vector3]
+) -> void:
+    for iteration in range(12):
+        var previous := points.duplicate()
+
+        for i in range(1, points.size() - 1):
+            var weight := smoothstep(
+                0.0, 8.0, float(i)
+            ) * smoothstep(
+                0.0, 8.0,
+                float(points.size() - 1 - i)
+            )
+
+            var average: float = (
+                previous[i - 1].y
+                + previous[i + 1].y
+            ) * 0.5
+
+            points[i].y = lerpf(
+                previous[i].y,
+                average,
+                weight * 0.65
+            )
+
+
+func create_railway_overpass() -> void:
+    var profile = terrain.call("get_overpass_profile")
+    var points: Array[Vector3] = profile.points
+    var distances: Array[float] = profile.distances
+    var length: float = profile.length
+
+    var half_width := OverpassLayout.WIDTH * 0.5
+
+    var white := StandardMaterial3D.new()
+    white.albedo_color = Color("#d9d9d2")
+    white.roughness = 1.0
+
+    var white_markings: Array[Transform3D] = []
+    var yellow_markings: Array[Transform3D] = []
+
+    # Asphalt deck.
+    create_surface(
+        "RailwayOverpassRoad",
+        points,
+        distances,
+        half_width,
+        0.0,
+        asphalt_material,
+        true
+    )
+
+    # Concrete underside.
+    create_surface(
+        "RailwayOverpassUnderside",
+        points,
+        distances,
+        half_width,
+        -0.65,
+        CONCRETE,
+        false,
+        true
+    )
+
+    var structure: Array[Transform3D] = []
+
+    for i in range(points.size() - 1):
+        var a := points[i]
+        var b := points[i + 1]
+        var direction := (b - a).normalized()
+
+        # Concrete edge beams.
+        for side in [-1.0, 1.0]:
+            var edge_a: Vector3 = (
+                a + get_side(points, i)
+                * float(side) * (half_width - 0.15)
+            )
+
+            var edge_b: Vector3 = (
+                b + get_side(points, i + 1)
+                * float(side) * (half_width - 0.15)
+            )
+
+            add_aligned_box(
+                structure,
+                (edge_a + edge_b) * 0.5
+                - Vector3.UP * 0.30,
+                (edge_b - edge_a).normalized(),
+                Vector3(
+                    0.30,
+                    0.65,
+                    edge_a.distance_to(edge_b) + 0.03
+                )
+            )
+
+        if distances[i] >= 8.0 and distances[i + 1] <= length - 8.0:
+            create_guardrail(points, i, half_width)
+
+        # Continuous double yellow center line.
+        for offset in [-0.12, 0.12]:
+            add_overpass_marking(
+                yellow_markings,
+                points, i,
+                float(offset), 0.10
+            )
+
+        # Continuous white edge lines.
+        for side in [-1.0, 1.0]:
+            add_overpass_marking(
+                white_markings,
+                points, i,
+                float(side) * (half_width - 0.30),
+                0.12
+            )
+
+        # Dashed white lane separators.
+        if i % 6 < 2:
+            for side in [-1.0, 1.0]:
+                add_overpass_marking(
+                    white_markings,
+                    points, i,
+                    float(side) * (half_width * 0.5 - 0.20),
+                    0.12
+                )
+
+        # Keep pillars outside the railway corridor.
+        if i % 16 != 0:
+            continue
+
+        if absf(a.x + 280.0) < 12.0:
+            continue
+
+        var ground := float(
+            terrain.call("get_height", a.x, a.z)
+        )
+
+        var pillar_height := a.y - 0.65 - ground
+
+        if pillar_height < 0.5:
+            continue
+
+        create_overpass_pillar(
+            Vector3(
+                a.x,
+                ground + pillar_height * 0.5,
+                a.z
+            ),
+            Vector3(1.4, pillar_height, 1.4)
+        )
+
+        add_aligned_box(
+            structure,
+            a - Vector3.UP * 0.85,
+            direction,
+            Vector3(OverpassLayout.WIDTH - 0.20, 0.40, 1.2)
+        )
+
+    create_batch(
+        "RailwayOverpassStructure",
+        structure,
+        CONCRETE
+    )
+
+    create_batch(
+        "OverpassWhiteMarkings",
+        white_markings,
+        white
+    )
+
+    create_batch(
+        "OverpassYellowMarkings",
+        yellow_markings,
+        marking_material
+    )
+
+    print(
+        "[RailwayOverpass] Length: ",
+        snappedf(length, 0.1),
+        " meters"
+    )
+
+
+
+func add_overpass_marking(
+    transforms: Array[Transform3D],
+    points: Array[Vector3],
+    index: int,
+    offset: float,
+    width: float
+) -> void:
+    var a := points[index] + get_side(points, index) * offset
+    var b := points[index + 1] + get_side(points, index + 1) * offset
+
+    var length := a.distance_to(b)
+
+    if length < 0.001:
+        return
+
+    add_aligned_box(
+        transforms,
+        (a + b) * 0.5 + Vector3.UP * 0.018,
+        (b - a).normalized(),
+        Vector3(width, 0.012, length)
+    )
+
+
+func create_overpass_pillar(
+    center: Vector3,
+    size: Vector3
+) -> void:
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    mesh.material = CONCRETE
+
+    var visual := MeshInstance3D.new()
+    visual.mesh = mesh
+    visual.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
+
+    root.add_child(visual)
+    visual.position = center
+
+    var body := StaticBody3D.new()
+    visual.add_child(body)
+
+    var shape := BoxShape3D.new()
+    shape.size = size
+
+    var collision := CollisionShape3D.new()
+    collision.shape = shape
+    body.add_child(collision)

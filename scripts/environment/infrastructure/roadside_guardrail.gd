@@ -8,6 +8,7 @@ const OFFSET := 3.85
 const HEIGHT := 0.80
 const POST_SPACING := 3.0
 const START_DISTANCE := 12.0
+const END_CLEARANCE := 12.0
 
 var root: Node3D
 var post_transforms: Array[Transform3D] = []
@@ -75,6 +76,9 @@ func create_rail(
 
     for i in range(points.size() - 1):
         if distances[i] < START_DISTANCE:
+            continue
+
+        if distances[i + 1] > distances[-1] - END_CLEARANCE:
             continue
 
         var normal_a := get_side(points, i) * side
@@ -164,22 +168,10 @@ func create_rail(
 
 
 func get_rail_height(
-    distance: float,
-    total_length: float
+    _distance: float,
+    _total_length: float
 ) -> float:
-    var entrance := smoothstep(
-        START_DISTANCE,
-        START_DISTANCE + 4.0,
-        distance
-    )
-
-    var exit := smoothstep(
-        0.0,
-        4.0,
-        total_length - distance
-    )
-
-    return lerpf(0.22, HEIGHT, entrance * exit)
+    return HEIGHT
 
 
 func create_posts(material: Material) -> void:

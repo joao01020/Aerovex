@@ -14,21 +14,6 @@ func generate(city: Node3D) -> void:
     root.name = "TrafficSigns"
     city.add_child(root)
 
-    for z in [-42.0, -30.0, 30.0, 42.0]:
-        create_sign(
-            root,
-            Vector3(-49.5, 0.2, z),
-            180.0,
-            TrafficSign.SignType.NO_PARKING
-        )
-
-        create_sign(
-            root,
-            Vector3(-58.5, 0.2, z),
-            0.0,
-            TrafficSign.SignType.NO_PARKING
-        )
-
     for z in [-54.0, -18.0, 18.0, 54.0]:
         create_sign(
             root,
@@ -44,19 +29,21 @@ func generate(city: Node3D) -> void:
             TrafficSign.SignType.STOP
         )
 
-        create_sign(
-            root,
-            Vector3(-49.5, 0.2, z - 10.0),
-            180.0,
-            TrafficSign.SignType.PEDESTRIAN_CROSSING
-        )
+        if z not in [-18.0, 54.0]:
+            create_sign(
+                root,
+                Vector3(-49.5, 0.2, z - 10.0),
+                180.0,
+                TrafficSign.SignType.PEDESTRIAN_CROSSING
+            )
 
-        create_sign(
-            root,
-            Vector3(-58.5, 0.2, z + 10.0),
-            0.0,
-            TrafficSign.SignType.PEDESTRIAN_CROSSING
-        )
+        if z not in [-54.0, 18.0]:
+            create_sign(
+                root,
+                Vector3(-58.5, 0.2, z + 10.0),
+                0.0,
+                TrafficSign.SignType.PEDESTRIAN_CROSSING
+            )
 
     create_residential_warnings(root)
     create_bridge_warnings(root)

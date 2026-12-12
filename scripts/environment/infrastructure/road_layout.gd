@@ -6,19 +6,23 @@ const SAMPLE_DISTANCE := 1.0
 const ROUTES := [
     [
         Vector3(-84, 0, -54),
-        Vector3(-108, 0, -54),
-        Vector3(-135, 0, -72),
-        Vector3(-165, 0, -85),
-        Vector3(-195, 0, -72),
-        Vector3(-220, 0, -48)
+        Vector3(-106, 0, -54),
+        Vector3(-128, 0, -57),
+        Vector3(-150, 0, -61),
+        Vector3(-172, 0, -61),
+        Vector3(-194, 0, -56),
+        Vector3(-216, 0, -50),
+        Vector3(-237, 0, -48)
     ],
     [
         Vector3(-84, 0, -18),
-        Vector3(-108, 0, -18),
-        Vector3(-130, 0, -8),
-        Vector3(-155, 0, 5),
-        Vector3(-185, 0, 0),
-        Vector3(-215, 0, -12)
+        Vector3(-104, 0, -18),
+        Vector3(-126, 0, -15),
+        Vector3(-150, 0, -9),
+        Vector3(-174, 0, -6),
+        Vector3(-196, 0, -8),
+        Vector3(-218, 0, -12),
+        Vector3(-237, 0, -12)
     ],
     [
         Vector3(-84, 0, 54),
@@ -26,16 +30,19 @@ const ROUTES := [
         Vector3(-135, 0, 72),
         Vector3(-165, 0, 85),
         Vector3(-195, 0, 75),
-        Vector3(-220, 0, 48)
+        Vector3(-220, 0, 48),
+        Vector3(-229, 0, 48),
+        Vector3(-237, 0, 48)
     ],
     [
         Vector3(-84, 0, 18),
         Vector3(-105, 0, 18),
-        Vector3(-130, 0, 25),
-        Vector3(-155, 0, 36),
-        Vector3(-185, 0, 43),
-        Vector3(-210, 0, 34),
-        Vector3(-235, 0, 20)
+        Vector3(-130, 0, 20),
+        Vector3(-155, 0, 20),
+        Vector3(-185, 0, 20),
+        Vector3(-210, 0, 20),
+        Vector3(-229, 0, 20),
+        Vector3(-237, 0, 20)
     ]
 ]
 
@@ -63,6 +70,6 @@ static func create_curve(index: int) -> Curve3D:
 
 
 static func viaduct_height(distance: float) -> float:
-    return 8.0 \
-        * smoothstep(8.0, 42.0, distance) \
-        * (1.0 - smoothstep(105.0, 138.0, distance))
+    return 4.0 \
+        * smoothstep(0.0, 76.0, distance) \
+        * (1.0 - smoothstep(76.0, 152.0, distance))

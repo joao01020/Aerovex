@@ -193,12 +193,12 @@ func create_supports(
             terrain.call("get_height", point.x, point.z)
         )
 
-        var cap_top := point.y - DECK_DEPTH + 0.12
+        var cap_top := point.y - DECK_DEPTH + 0.25
         var cap_bottom := cap_top - 0.65
-        var bottom := ground - 1.0
+        var bottom := ground - 0.80
         var height := cap_bottom - bottom
 
-        if height < 2.5:
+        if cap_bottom - ground < 0.60:
             continue
 
         var direction := points[i + 1] - points[i - 1]
@@ -211,14 +211,20 @@ func create_supports(
 
         add_box(
             Vector3(point.x, bottom + height * 0.5, point.z),
-            Vector3(1.7, height + 0.1, 2.0),
+            Vector3(1.8, height + 0.10, 2.2),
             basis
         )
 
         add_box(
             Vector3(point.x, cap_top - 0.325, point.z),
-            Vector3(5.5, 0.65, 2.4),
+            Vector3(5.0, 0.65, 2.0),
             basis
+        )
+
+        add_box(
+            Vector3(point.x, ground - 0.40, point.z),
+            Vector3(3.8, 0.80, 3.8),
+            Basis.IDENTITY
         )
 
         last_support = distances[i]
