@@ -11,13 +11,13 @@ config_version=5
 [application]
 
 config/name="Aerovex"
-run/main_scene="res://scenes/world/main.tscn"
+run/main_scene="res://scenes/core/bootstrap.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
 
+StartupController="*res://scripts/core/startup/startup_controller.gd"
 WorldMarker="*res://scripts/debug/world_marker.gd"
-
 PerformanceMonitor="*res://scripts/debug/performance_monitor.gd"
 
 [display]
@@ -25,11 +25,11 @@ PerformanceMonitor="*res://scripts/debug/performance_monitor.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
+[physics]
+
+common/physics_interpolation=true
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-
-[physics]
-
-common/physics_interpolation=true

@@ -24,6 +24,12 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+    var startup := get_node_or_null("/root/StartupController")
+
+    if startup != null and startup.get("is_loading"):
+        last_frame_usec = 0
+        return
+
     var now := Time.get_ticks_usec()
 
     if last_frame_usec == 0:
