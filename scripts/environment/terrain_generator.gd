@@ -21,6 +21,10 @@ const RailwayLayout = preload(
 )
 
 
+const LaboratoryLayout = preload(
+    "res://scripts/environment/laboratory/laboratory_layout.gd"
+)
+
 const SubwayLayout = preload(
     "res://scripts/environment/subway/subway_layout.gd"
 )
@@ -186,6 +190,10 @@ func generate_terrain() -> void:
             surface.set_uv(Vector2(px / 90.0, pz / 90.0))
             surface.add_vertex(Vector3(px, height, pz))
 
+    var laboratory_enabled := (
+        "--enable-laboratory" in OS.get_cmdline_user_args()
+    )
+
     var stride := resolution + 1
 
     for z in range(resolution):
@@ -196,6 +204,9 @@ func generate_terrain() -> void:
             )
 
             if SubwayLayout.intersects_entrance(cell):
+                continue
+
+            if laboratory_enabled and LaboratoryLayout.intersects_entrance(cell):
                 continue
 
             var a := z * stride + x

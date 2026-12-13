@@ -193,6 +193,13 @@ func create_furniture() -> void:
         "res://scripts/buildings/props/workstation_cables.gd"
     ).new().generate(self, computer)
 
+    preload(
+        "res://scripts/buildings/props/investigation_board.gd"
+    ).new().generate(
+        self,
+        Vector3(0.0, 1.95, -3.775)
+    )
+
     create_storage()
     create_bed()
 

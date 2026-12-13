@@ -1,6 +1,10 @@
 extends Node3D
 
 
+const LaboratoryLayout = preload(
+    "res://scripts/environment/laboratory/laboratory_layout.gd"
+)
+
 const SubwayLayout = preload(
     "res://scripts/environment/subway/subway_layout.gd"
 )
@@ -722,6 +726,21 @@ const IndustrialFactory = preload(
 
 func create_industrial_block(origin: Vector3) -> void:
     var height := rng.randf_range(5.0, 8.0)
+
+    if (
+        "--enable-laboratory" in OS.get_cmdline_user_args()
+        and origin.distance_to(LaboratoryLayout.POSITION) < 0.1
+    ):
+        var laboratory := preload(
+            "res://scripts/environment/laboratory/laboratory_generator.gd"
+        ).new()
+
+        laboratory.name = "UndergroundLaboratory"
+        laboratory.position = origin
+        add_child(laboratory)
+
+        print("[Laboratory] Facility generated at: ", origin)
+        return
 
     if origin.distance_to(DataCenter.POSITION) < 0.1:
         DataCenter.new().generate(self, origin)
@@ -1623,6 +1642,16 @@ func create_asphalt_surface() -> void:
 
     var sections := SubwayLayout.subtract_entrance(commercial_area)
 
+    if "--enable-laboratory" in OS.get_cmdline_user_args():
+        var laboratory_sections: Array[Rect2] = []
+
+        for section in sections:
+            laboratory_sections.append_array(
+                LaboratoryLayout.subtract_entrance(section)
+            )
+
+        sections = laboratory_sections
+
     for i in range(sections.size()):
         var section := sections[i]
         var center := section.get_center()
@@ -1674,6 +1703,13 @@ func create_asphalt_section(
 
 
 func create_pavement(origin: Vector3, is_plaza: bool = false) -> void:
+    if (
+        "--enable-laboratory" in OS.get_cmdline_user_args()
+        and origin.distance_to(LaboratoryLayout.POSITION) < 0.1
+    ):
+        create_laboratory_pavement(origin)
+        return
+
     var size_value := Vector3(block_size, 0.2, block_size)
     var position_value := origin + Vector3(0, 0.1, 0)
 
@@ -1700,6 +1736,45 @@ func create_pavement(origin: Vector3, is_plaza: bool = false) -> void:
     var collider := CollisionShape3D.new()
     collider.shape = shape
     body.add_child(collider)
+
+
+func create_laboratory_pavement(origin: Vector3) -> void:
+    var area := Rect2(
+        Vector2(origin.x, origin.z) - Vector2.ONE * block_size * 0.5,
+        Vector2.ONE * block_size
+    )
+
+    var sections := LaboratoryLayout.subtract_entrance(area)
+
+    for section in sections:
+        var center := section.get_center()
+        var size_value := Vector3(
+            section.size.x, 0.2, section.size.y
+        )
+        var position_value := Vector3(
+            center.x, 0.1, center.y
+        )
+
+        pavement_transforms.append(
+            Transform3D(
+                Basis.IDENTITY.scaled(size_value),
+                position_value
+            )
+        )
+
+        var body := StaticBody3D.new()
+        body.name = "LaboratoryPavement"
+        add_child(body)
+        body.position = position_value
+
+        var shape := BoxShape3D.new()
+        shape.size = size_value
+
+        var collider := CollisionShape3D.new()
+        collider.shape = shape
+        body.add_child(collider)
+
+    print("[Laboratory] Pavement sections: ", sections.size())
 
 
 func create_pavement_batch() -> void:
