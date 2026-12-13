@@ -1,5 +1,11 @@
 extends Node3D
 
+const TerrainChunkBuilder = preload(
+    "res://scripts/environment/terrain/terrain_chunk_builder.gd"
+)
+
+@export var render_chunk_size: float = 200.0
+
 const OverpassLayout = preload(
     "res://scripts/environment/infrastructure/railway_overpass_layout.gd"
 )
@@ -209,7 +215,19 @@ func generate_terrain() -> void:
 
     var mesh := surface.commit()
 
-    var material := preload("res://assets/materials/environment/terrain.tres")
+    var material := preload(
+        "res://assets/materials/environment/terrain.tres"
+    ).duplicate() as ShaderMaterial
+
+    material.set_shader_parameter(
+        "distribution_texture",
+        preload("res://assets/textures/environment/terrain_distribution.png")
+    )
+
+    material.set_shader_parameter(
+        "distribution_world_size",
+        terrain_size
+    )
 
     var visual := MeshInstance3D.new()
     visual.name = "TerrainMesh"
@@ -222,6 +240,9 @@ func generate_terrain() -> void:
     add_child(visual)
 
     visual.create_trimesh_collision()
+
+    if "--disable-terrain-chunks" not in OS.get_cmdline_user_args():
+        create_render_chunks(visual, mesh, material)
 
     print("[Terrain] Size: ", terrain_size, " meters")
     print("[Terrain] Triangles: ", resolution * resolution * 2)
@@ -252,3 +273,44 @@ func get_road_profile(index: int) -> RoadProfile:
 
 func get_overpass_profile() -> RoadProfile:
     return overpass_profile
+
+
+func create_render_chunks(
+    original: MeshInstance3D,
+    mesh: ArrayMesh,
+    material: Material
+) -> void:
+    var chunks := TerrainChunkBuilder.build(
+        mesh,
+        terrain_size,
+        render_chunk_size
+    )
+
+    if chunks.is_empty():
+        return
+
+    var container := Node3D.new()
+    container.name = "TerrainRenderChunks"
+    add_child(container)
+
+    var triangle_count := 0
+
+    for index in range(chunks.size()):
+        var chunk := MeshInstance3D.new()
+        chunk.name = "TerrainChunk_%03d" % index
+        chunk.mesh = chunks[index]
+        chunk.material_override = material
+        chunk.cast_shadow = original.cast_shadow
+
+        container.add_child(chunk)
+
+        var arrays := chunks[index].surface_get_arrays(0)
+        var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+        triangle_count += int(indices.size() / 3.0)
+
+    original.hide()
+
+    print(
+        "[Terrain] Render chunks: ", chunks.size(),
+        " | Triangles: ", triangle_count
+    )

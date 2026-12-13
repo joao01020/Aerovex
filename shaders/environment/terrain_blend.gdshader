@@ -9,27 +9,11 @@ uniform float coast_amount : hint_range(0.0, 1.0) = 0.25;
 uniform float coast_scale = 15.0;
 
 uniform float rock_amount : hint_range(0.0, 1.0) = 0.35;
-uniform float patch_size = 32.0;
+uniform sampler2D distribution_texture : filter_linear, repeat_disable;
+uniform float distribution_world_size = 1000.0;
 
 varying vec3 terrain_position;
 varying float terrain_slope;
-
-float hash_value(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float value_noise(vec2 p) {
-    vec2 cell = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-
-    return mix(
-        mix(hash_value(cell), hash_value(cell + vec2(1.0, 0.0)), u.x),
-        mix(hash_value(cell + vec2(0.0, 1.0)),
-            hash_value(cell + vec2(1.0, 1.0)), u.x),
-        u.y
-    );
-}
 
 void vertex() {
     terrain_position = VERTEX;
@@ -39,7 +23,13 @@ void vertex() {
 void fragment() {
     vec2 position = terrain_position.xz;
 
-    float distribution = value_noise(position / patch_size);
+    vec2 distribution_uv = position / distribution_world_size + vec2(0.5);
+    vec2 distribution_sample = texture(
+        distribution_texture,
+        distribution_uv
+    ).rg;
+
+    float distribution = distribution_sample.r;
 
     float mountain_mask = smoothstep(
         90.0,
@@ -58,9 +48,7 @@ void fragment() {
     vec3 ground = texture(ground_texture, UV).rgb;
     vec3 rock = texture(rock_texture, UV).rgb;
 
-    float coast_distribution = value_noise(
-        position / 18.0 + vec2(37.0, 19.0)
-    );
+    float coast_distribution = distribution_sample.g;
 
     float elevation = smoothstep(
         5.0, 25.0, terrain_position.y
