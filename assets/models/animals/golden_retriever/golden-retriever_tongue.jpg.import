@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://g1gdq1cinyok"
-path="res://.godot/imported/golden-retriever_tongue.jpg-deb2402b11c1d60979b4d97237a6c764.ctex"
+path.s3tc="res://.godot/imported/golden-retriever_tongue.jpg-deb2402b11c1d60979b4d97237a6c764.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "af56027b1ccd303d918b6e9525165768"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/animals/golden_retriever/golden-retriever_tongue.jpg"
-dest_files=["res://.godot/imported/golden-retriever_tongue.jpg-deb2402b11c1d60979b4d97237a6c764.ctex"]
+dest_files=["res://.godot/imported/golden-retriever_tongue.jpg-deb2402b11c1d60979b4d97237a6c764.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

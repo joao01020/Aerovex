@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://qy463cej2p05"
-path="res://.godot/imported/Road009C_1K-JPG_Color.jpg-a42257048b3c8225110f5a19ced74e43.ctex"
+path.s3tc="res://.godot/imported/Road009C_1K-JPG_Color.jpg-a42257048b3c8225110f5a19ced74e43.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/environment/asphalt_worn/Road009C_1K-JPG_Color.jpg"
-dest_files=["res://.godot/imported/Road009C_1K-JPG_Color.jpg-a42257048b3c8225110f5a19ced74e43.ctex"]
+dest_files=["res://.godot/imported/Road009C_1K-JPG_Color.jpg-a42257048b3c8225110f5a19ced74e43.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -37,4 +38,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

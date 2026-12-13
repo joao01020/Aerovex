@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bnh3s307mqxvn"
-path="res://.godot/imported/rusty-abandoned-suv_diffuse.jpg-a1786753b75b07b8e50e7dd7e632c551.ctex"
+path.s3tc="res://.godot/imported/rusty-abandoned-suv_diffuse.jpg-a1786753b75b07b8e50e7dd7e632c551.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5c01fd9f2aed5296225b51150b6c01a5"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/vehicles/rusty_abandoned_suv/rusty-abandoned-suv_diffuse.jpg"
-dest_files=["res://.godot/imported/rusty-abandoned-suv_diffuse.jpg-a1786753b75b07b8e50e7dd7e632c551.ctex"]
+dest_files=["res://.godot/imported/rusty-abandoned-suv_diffuse.jpg-a1786753b75b07b8e50e7dd7e632c551.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
