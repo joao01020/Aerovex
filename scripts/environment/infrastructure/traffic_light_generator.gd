@@ -88,6 +88,9 @@ func generate(city: Node3D) -> void:
 
                     pedestrian_count += 1
 
+            if "--enable-intersection-batching" in OS.get_cmdline_user_args():
+                batch_static_geometry(controller)
+
             count += 1
 
 
@@ -128,3 +131,83 @@ func create_pedestrian(
 
     controller.add_child(signal_node)
     controller.register_pedestrian(signal_node, axis)
+
+
+func batch_static_geometry(controller: Node3D) -> void:
+    var groups: Dictionary = {}
+
+    for signal_node in controller.get_children():
+        if not signal_node is Node3D:
+            continue
+
+        for child in signal_node.get_children():
+            var visual := child as MeshInstance3D
+
+            if visual == null or visual.mesh == null:
+                continue
+
+            if visual.get_child_count() != 0:
+                continue
+
+            var material := visual.material_override
+
+            if material == null:
+                continue
+
+            var static_materials: Dictionary = signal_node.shared_materials
+
+            if material != static_materials.get("metal") and material != static_materials.get("housing"):
+                continue
+
+            if not groups.has(material):
+                groups[material] = []
+
+            groups[material].append(visual)
+
+    var removed := 0
+    var batches := 0
+
+    for material in groups:
+        var parts: Array = groups[material]
+
+        if parts.size() < 2:
+            continue
+
+        var tool := SurfaceTool.new()
+        tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+        for part in parts:
+            var visual := part as MeshInstance3D
+
+            var local_pose := (
+                controller.global_transform.affine_inverse()
+                * visual.global_transform
+            )
+
+            tool.append_from(visual.mesh, 0, local_pose)
+
+        var mesh := tool.commit()
+
+        if mesh == null:
+            continue
+
+        var merged := MeshInstance3D.new()
+        merged.name = "IntersectionStaticBatch"
+        merged.mesh = mesh
+        merged.material_override = material
+        merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+        controller.add_child(merged, true)
+
+        for part in parts:
+            part.get_parent().remove_child(part)
+            part.queue_free()
+
+        removed += parts.size() - 1
+        batches += 1
+
+    print(
+        "[IntersectionBatch] ", controller.name,
+        " | Batches: ", batches,
+        " | Visuals removed: ", removed
+    )

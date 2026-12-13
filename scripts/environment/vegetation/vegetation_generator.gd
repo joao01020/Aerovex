@@ -24,6 +24,13 @@ var _tree_count: int = 0
 
 
 func _ready() -> void:
+    if "--enable-vegetation-optimization" in OS.get_cmdline_user_args():
+        config = config.duplicate() as VegetationConfig
+        config.lod_distances = PackedFloat32Array([10.0, 30.0])
+        config.lod_hysteresis = 2.0
+
+        print("[Vegetation] Optimized LOD distances enabled")
+
     _manager = LodManager.new()
     _manager.name = "LodManager"
     _manager.update_interval = config.lod_update_interval

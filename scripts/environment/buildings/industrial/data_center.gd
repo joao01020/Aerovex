@@ -34,6 +34,11 @@ func generate(owner: Node3D, location: Vector3) -> void:
 	create_backup_generators()
 	create_security_perimeter()
 
+	if "--disable-industrial-batching" not in OS.get_cmdline_user_args():
+		var batcher = preload("res://scripts/environment/optimization/static_mesh_batcher.gd")
+		var removed: int = batcher.merge_children(root)
+		print("[DataCenter] Visuals removed: ", removed)
+
 	print("[DataCenter] Facility generated at: ", origin)
 
 

@@ -101,6 +101,21 @@ func start_game() -> void:
         loading_screen.queue_free()
 
     is_loading = false
+
+    if "--benchmark-auto" in OS.get_cmdline_user_args():
+        if headless:
+            push_error("[AutoBenchmark] Graphical mode required")
+            get_tree().quit(1)
+            return
+
+        var benchmark = preload(
+            "res://scripts/debug/automated_benchmark.gd"
+        ).new()
+
+        add_child(benchmark)
+        await benchmark.run(world)
+        return
+
     get_tree().paused = false
 
     print(

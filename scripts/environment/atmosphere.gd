@@ -195,6 +195,10 @@ func update_atmosphere() -> void:
 		(1.0 - daylight) * 0.22
 	)
 
+	if "--enable-light-culling" in OS.get_cmdline_user_args():
+		sun.visible = sun.light_energy > 0.0
+		moon.visible = moon.light_energy > 0.0
+
 	environment.ambient_light_color = (
 		Color("#a5aab5").lerp(
 			Color("#dce9ff"),

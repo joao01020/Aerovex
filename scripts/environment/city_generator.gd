@@ -1330,6 +1330,17 @@ func create_boxes_batch() -> void:
 
     mesh.material = material
 
+    if (
+        "--enable-distance-details" in OS.get_cmdline_user_args()
+        and spatial_batching_enabled
+        and streaming_chunk_config != null
+        and streaming_chunk_config.is_valid()
+    ):
+        create_distance_batches(mesh)
+        box_transforms.clear()
+        box_colors.clear()
+        return
+
     if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
         var count := spatial_batcher.create_world_batches(
             self,
@@ -1337,7 +1348,7 @@ func create_boxes_batch() -> void:
             mesh,
             box_transforms,
             box_colors,
-            streaming_chunk_config
+            get_render_batch_config()
         )
         assert(count == box_transforms.size())
         box_transforms.clear()
@@ -1379,6 +1390,76 @@ func create_boxes_batch() -> void:
 
     box_transforms.clear()
     box_colors.clear()
+
+
+
+func create_distance_batches(mesh: Mesh) -> void:
+    var groups: Array[Dictionary] = [
+        {"name": "CityGeometryBatch", "distance": 0.0},
+        {"name": "CitySmallDetailBatch", "distance": 80.0},
+        {"name": "CityFineDetailBatch", "distance": 45.0}
+    ]
+
+    for group in groups:
+        var transforms: Array[Transform3D] = []
+        var colors: Array[Color] = []
+        group["transforms"] = transforms
+        group["colors"] = colors
+
+    for index in range(box_transforms.size()):
+        var pose := box_transforms[index]
+        var dimensions := pose.basis.get_scale().abs()
+
+        var largest := maxf(
+            dimensions.x,
+            maxf(dimensions.y, dimensions.z)
+        )
+
+        var group_index := 0
+
+        if largest <= 0.30:
+            group_index = 2
+        elif largest <= 0.80:
+            group_index = 1
+
+        groups[group_index]["transforms"].append(pose)
+        groups[group_index]["colors"].append(box_colors[index])
+
+    var total := 0
+
+    for group in groups:
+        var first_child := get_child_count()
+
+        var count := spatial_batcher.create_world_batches(
+            self,
+            group["name"],
+            mesh,
+            group["transforms"],
+            group["colors"],
+            streaming_chunk_config
+        )
+
+        var distance: float = group["distance"]
+
+        if distance > 0.0:
+            for index in range(first_child, get_child_count()):
+                var visual := get_child(index) as MultiMeshInstance3D
+
+                if visual == null:
+                    continue
+
+                visual.visibility_range_end = distance
+                visual.visibility_range_end_margin = 8.0
+
+        total += count
+
+        print(
+            "[DistanceDetails] ", group["name"],
+            " | Instances: ", count,
+            " | Range: ", distance
+        )
+
+    assert(total == box_transforms.size())
 
 
 func create_glass(
@@ -1444,7 +1525,7 @@ func create_glass_batch() -> void:
             mesh,
             glass_transforms,
             glass_colors,
-            streaming_chunk_config
+            get_render_batch_config()
         )
         assert(count == glass_transforms.size())
         glass_transforms.clear()
@@ -1707,6 +1788,28 @@ func create_building_concrete(
     building_concrete_colors.append(
         box_colors.pop_back()
     )
+
+    if "--enable-occlusion-culling" in OS.get_cmdline_user_args():
+        create_building_occluder(position_value, size_value)
+
+
+func create_building_occluder(
+    position_value: Vector3,
+    size_value: Vector3
+) -> void:
+    if minf(size_value.x, minf(size_value.y, size_value.z)) <= 1.0:
+        return
+
+    var shape := BoxOccluder3D.new()
+    shape.size = size_value - Vector3.ONE * 0.2
+
+    var occluder := OccluderInstance3D.new()
+    occluder.name = "BuildingOccluder"
+    occluder.occluder = shape
+    occluder.position = position_value
+
+    add_child(occluder)
+
 
 
 func create_building_concrete_batch() -> void:
@@ -2560,3 +2663,20 @@ func create_pedestrian_streets() -> void:
         body.add_child(collider)
 
     print("[PedestrianStreets] Segments generated: 2")
+
+
+func get_render_batch_config() -> StreamingChunkConfig:
+    var args := OS.get_cmdline_user_args()
+
+    if "--enable-fine-batching" not in args:
+        return streaming_chunk_config
+
+    if "--enable-world-streaming" in args:
+        return streaming_chunk_config
+
+    var config := StreamingChunkConfig.new()
+    config.chunk_size = 18.0
+
+    print("[RenderBatch] Experimental chunk size: ", config.chunk_size)
+
+    return config

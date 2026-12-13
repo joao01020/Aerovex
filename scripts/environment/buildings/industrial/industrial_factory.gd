@@ -72,6 +72,11 @@ func generate(
         0.18
     )
 
+    if "--disable-industrial-batching" not in OS.get_cmdline_user_args():
+        var batcher = preload("res://scripts/environment/optimization/static_mesh_batcher.gd")
+        var removed: int = batcher.merge_children(factory)
+        print("[IndustrialFactory] Visuals removed: ", removed)
+
     print(
         "[IndustrialFactory] Initialized at: ",
         origin,

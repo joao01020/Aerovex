@@ -26,6 +26,7 @@ func generate(
 	root.rotation.y = -PI / 2.0
 
 	var graphite := create_material(GRAPHITE)
+	var glass := create_material(GLASS)
 	var metal: StandardMaterial3D = CORPORATE_METAL
 	var white := create_material(WHITE, true)
 	var accent := create_material(ACCENT, true)
@@ -48,7 +49,7 @@ func generate(
 			root,
 			Vector3(x, 1.50, 0.22),
 			Vector3(facade_width / 6.0 - 0.07, 2.30, 0.06),
-			create_material(GLASS)
+			glass
 		)
 
 	for index in range(7):
@@ -113,6 +114,12 @@ func generate(
 		Vector3(facade_width - 0.25, 0.025, 0.035),
 		accent
 	)
+
+	if "--disable-commercial-batching" not in OS.get_cmdline_user_args():
+		var batcher = preload(
+			"res://scripts/environment/optimization/static_mesh_batcher.gd"
+		)
+		batcher.merge_children(root)
 
 	print("[CorporateFacade] Illuminated signage generated.")
 

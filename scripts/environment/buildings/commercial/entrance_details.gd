@@ -126,6 +126,12 @@ static func create(
         PAINTED_METAL
     )
 
+    if "--disable-commercial-batching" not in OS.get_cmdline_user_args():
+        var batcher = preload(
+            "res://scripts/environment/optimization/static_mesh_batcher.gd"
+        )
+        batcher.merge_children(entrance)
+
 
 static func create_material(
     color: String,

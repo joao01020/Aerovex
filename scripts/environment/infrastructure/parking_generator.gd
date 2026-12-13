@@ -15,6 +15,10 @@ const PLAZA_MATERIAL = preload(
     "res://assets/materials/environment/plaza_worn.tres"
 )
 
+const PLAZA_OPTIMIZED_MATERIAL = preload(
+    "res://assets/materials/environment/plaza_optimized.tres"
+)
+
 
 func generate(
     city: Node3D,
@@ -106,7 +110,11 @@ func create_segment(
 
     var mesh := BoxMesh.new()
     mesh.size = size_value
-    mesh.material = PLAZA_MATERIAL
+    mesh.material = (
+        PLAZA_OPTIMIZED_MATERIAL
+        if "--enable-plaza-optimization" in OS.get_cmdline_user_args()
+        else PLAZA_MATERIAL
+    )
 
     var visual := MeshInstance3D.new()
     visual.mesh = mesh

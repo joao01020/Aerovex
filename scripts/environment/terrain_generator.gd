@@ -299,6 +299,9 @@ func create_render_chunks(
         var chunk := MeshInstance3D.new()
         chunk.name = "TerrainChunk_%03d" % index
         chunk.mesh = chunks[index]
+
+        if "--enable-terrain-lod" in OS.get_cmdline_user_args():
+            chunk.mesh = create_terrain_lod(chunks[index])
         chunk.material_override = material
         chunk.cast_shadow = original.cast_shadow
 
@@ -314,3 +317,34 @@ func create_render_chunks(
         "[Terrain] Render chunks: ", chunks.size(),
         " | Triangles: ", triangle_count
     )
+
+
+func create_terrain_lod(source: ArrayMesh) -> ArrayMesh:
+    var bounds := source.get_aabb()
+
+    # Preserve urban geometry and infrastructure corridors.
+    if bounds.position.x <= 200.0 and bounds.end.x >= -300.0:
+        return source
+
+    var importer := ImporterMesh.new()
+
+    importer.add_surface(
+        Mesh.PRIMITIVE_TRIANGLES,
+        source.surface_get_arrays(0)
+    )
+
+    importer.generate_lods(60.0, 0.0, [])
+
+    var optimized := importer.get_mesh()
+
+    if optimized == null:
+        return source
+
+    var lod_count: int = importer.get_surface_lod_count(0)
+
+    print(
+        "[TerrainLOD] Bounds: ", bounds,
+        " | Levels: ", lod_count
+    )
+
+    return optimized
