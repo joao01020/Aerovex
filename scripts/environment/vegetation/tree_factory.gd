@@ -61,10 +61,7 @@ func create_tree(
         tree.free()
         return null
 
-    visual.level_changed.connect(
-        func(_previous: int, _current: int) -> void:
-            configure_shadows(visual, config.cast_shadows)
-    )
+    configure_shadows(visual, config.cast_shadows)
 
     tree.add_child(visual)
 

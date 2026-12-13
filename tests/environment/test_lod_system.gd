@@ -84,8 +84,16 @@ func run_tests() -> void:
     )
 
     check(
-        instance.get_child_count() == 1,
-        "Only one active model"
+        instance.get_child_count() == 3,
+        "All LOD models prepared"
+    )
+
+    var original_model := instance.get_child(0) as Node3D
+    var original_id := original_model.get_instance_id()
+
+    check(
+        count_visible_models(instance) == 1,
+        "Only one model visible"
     )
 
     check(
@@ -109,8 +117,18 @@ func run_tests() -> void:
     )
 
     check(
-        instance.get_child_count() == 1,
-        "Previous model removed"
+        instance.get_child_count() == 3,
+        "Previous models retained"
+    )
+
+    check(
+        not original_model.visible,
+        "Previous model hidden"
+    )
+
+    check(
+        count_visible_models(instance) == 1,
+        "Only distant model visible"
     )
 
     check(
@@ -137,6 +155,21 @@ func run_tests() -> void:
     check(
         instance.current_level == 0,
         "Near level selected"
+    )
+
+    check(
+        instance.get_child(0).get_instance_id() == original_id,
+        "Original model reused"
+    )
+
+    check(
+        original_model.visible,
+        "Original model visible again"
+    )
+
+    check(
+        count_visible_models(instance) == 1,
+        "Exactly one visible model after reuse"
     )
 
     check(
@@ -234,3 +267,13 @@ func on_level_changed(
     _current: int
 ) -> void:
     transitions += 1
+
+
+func count_visible_models(instance: Node3D) -> int:
+    var count := 0
+
+    for child in instance.get_children():
+        if child is Node3D and child.visible:
+            count += 1
+
+    return count

@@ -9,7 +9,7 @@ signal level_changed(previous: int, current: int)
 var config: LodConfig
 var current_level: int = -1
 
-var _scenes: Array[PackedScene] = []
+var _models: Array[Node3D] = []
 var _active_model: Node3D
 
 
@@ -17,6 +17,9 @@ func configure(
     scenes: Array[PackedScene],
     lod_config: LodConfig
 ) -> bool:
+    if config != null:
+        return false
+
     if lod_config == null or not lod_config.is_valid():
         return false
 
@@ -27,8 +30,29 @@ func configure(
         if scene == null:
             return false
 
-    _scenes = scenes.duplicate()
+    var prepared: Array[Node3D] = []
+
+    for scene in scenes:
+        var node := scene.instantiate()
+
+        if not node is Node3D:
+            if node != null:
+                node.free()
+
+            for model in prepared:
+                model.free()
+
+            return false
+
+        var model := node as Node3D
+        model.hide()
+        prepared.append(model)
+
     config = lod_config
+    _models = prepared
+
+    for model in _models:
+        add_child(model)
 
     return true
 
@@ -50,26 +74,24 @@ func update_lod(camera_position: Vector3) -> bool:
 
 
 func set_level(level: int) -> bool:
-    if level < 0 or level >= _scenes.size():
+    if level < 0 or level >= _models.size():
         return false
 
     if level == current_level:
         return false
 
-    var model := _scenes[level].instantiate() as Node3D
+    var model := _models[level]
 
-    if model == null:
-        push_error("Invalid LOD model")
+    if not is_instance_valid(model):
         return false
 
     if is_instance_valid(_active_model):
-        remove_child(_active_model)
-        _active_model.queue_free()
+        _active_model.hide()
 
     var previous := current_level
 
     _active_model = model
-    add_child(_active_model)
+    _active_model.show()
 
     current_level = level
 
