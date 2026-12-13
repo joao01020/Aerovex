@@ -9,6 +9,10 @@ var green_parts: Array[MeshInstance3D] = []
 func _ready() -> void:
     initialize_materials()
     create_structure()
+
+    if "--disable-signal-batching" not in OS.get_cmdline_user_args():
+        optimize_geometry()
+
     set_signal(false, true)
 
 
@@ -150,3 +154,56 @@ func part(
     add_child(visual)
 
     return visual
+
+
+func optimize_geometry() -> void:
+    var housing_parts: Array[MeshInstance3D] = []
+
+    for child in get_children():
+        if child is MeshInstance3D:
+            if child.material_override == shared_materials["housing"]:
+                housing_parts.append(child)
+
+    merge_parts(housing_parts, "Housing")
+    merge_parts(red_parts, "RedSignal")
+    merge_parts(green_parts, "GreenSignal")
+
+
+func merge_parts(
+    parts: Array[MeshInstance3D],
+    visual_name: String
+) -> void:
+    if parts.size() <= 1:
+        return
+
+    var material := parts[0].material_override
+    var tool := SurfaceTool.new()
+
+    tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+    for visual in parts:
+        tool.append_from(
+            visual.mesh,
+            0,
+            visual.transform
+        )
+
+    var merged_mesh := tool.commit()
+
+    if merged_mesh == null:
+        return
+
+    var merged := MeshInstance3D.new()
+    merged.name = visual_name
+    merged.mesh = merged_mesh
+    merged.material_override = material
+    merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+    add_child(merged)
+
+    for visual in parts:
+        remove_child(visual)
+        visual.queue_free()
+
+    parts.clear()
+    parts.append(merged)

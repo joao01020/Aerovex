@@ -14,6 +14,10 @@ const COLORS := [
 func _ready() -> void:
     initialize_materials()
     create_structure()
+
+    if "--disable-signal-batching" not in OS.get_cmdline_user_args():
+        optimize_geometry()
+
     set_signal(0)
 
 
@@ -128,3 +132,44 @@ func part(
     visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
     add_child(visual)
+
+
+func optimize_geometry() -> void:
+    for key in ["metal", "housing"]:
+        var parts: Array[MeshInstance3D] = []
+        var material: Material = shared_materials[key]
+
+        for child in get_children():
+            if child is MeshInstance3D:
+                if child.material_override == material:
+                    parts.append(child)
+
+        if parts.size() <= 1:
+            continue
+
+        var tool := SurfaceTool.new()
+        tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+        for visual in parts:
+            tool.append_from(
+                visual.mesh,
+                0,
+                visual.transform
+            )
+
+        var merged_mesh := tool.commit()
+
+        if merged_mesh == null:
+            continue
+
+        var merged := MeshInstance3D.new()
+        merged.name = key.capitalize()
+        merged.mesh = merged_mesh
+        merged.material_override = material
+        merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+        add_child(merged)
+
+        for visual in parts:
+            remove_child(visual)
+            visual.queue_free()

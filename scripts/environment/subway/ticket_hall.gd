@@ -204,4 +204,13 @@ func _ready() -> void:
         "PLATAFORMA"
     )
 
+    if "--disable-static-mesh-batching" not in OS.get_cmdline_user_args():
+        var batcher = preload(
+            "res://scripts/environment/optimization/static_mesh_batcher.gd"
+        )
+
+        var removed: int = batcher.merge_children(self)
+
+        print("[TicketHall] Visuals removed: ", removed)
+
     print("[TicketHall] Ticket hall initialized.")

@@ -17,6 +17,15 @@ func _ready() -> void:
     create_entrance_door()
     create_electrical_system()
 
+    if "--disable-static-mesh-batching" not in OS.get_cmdline_user_args():
+        var batcher = preload(
+            "res://scripts/environment/optimization/static_mesh_batcher.gd"
+        )
+
+        var removed: int = batcher.merge_children(self)
+
+        print("[Residence] Visuals removed: ", removed)
+
     print("[Residence] Initialized")
 
 

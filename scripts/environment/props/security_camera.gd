@@ -49,6 +49,16 @@ func _ready() -> void:
 
     update_power()
 
+    if "--disable-static-mesh-batching" not in OS.get_cmdline_user_args():
+        var batcher = preload(
+            "res://scripts/environment/optimization/static_mesh_batcher.gd"
+        )
+
+        var removed: int = batcher.merge_children(self)
+        removed += batcher.merge_children(camera_head)
+
+        print("[SecurityCamera] Visuals removed: ", removed)
+
 
 func get_material(color: Color) -> StandardMaterial3D:
     if materials.has(color):

@@ -88,6 +88,9 @@ func create_segment(start: float, length: float) -> void:
 
     create_electrification(segment, -length * 0.5 + 0.5)
 
+    if "--disable-railway-batching" not in OS.get_cmdline_user_args():
+        optimize_segment(segment)
+
 
 func create_sleepers(
     parent: Node3D,
@@ -191,3 +194,59 @@ func box(
         var collision := CollisionShape3D.new()
         collision.shape = shape
         body.add_child(collision)
+
+
+func optimize_segment(segment: Node3D) -> void:
+    var groups: Dictionary = {}
+
+    for child in segment.get_children():
+        if not child is MeshInstance3D:
+            continue
+
+        var visual := child as MeshInstance3D
+
+        if visual.mesh == null:
+            continue
+
+        var material := visual.mesh.surface_get_material(0)
+
+        if not groups.has(material):
+            groups[material] = []
+
+        groups[material].append(visual)
+
+    for material in groups:
+        var parts: Array = groups[material]
+
+        if parts.size() <= 1:
+            continue
+
+        var tool := SurfaceTool.new()
+        tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+        for visual in parts:
+            tool.append_from(
+                visual.mesh,
+                0,
+                visual.transform
+            )
+
+        var merged_mesh := tool.commit()
+
+        if merged_mesh == null:
+            continue
+
+        var merged := MeshInstance3D.new()
+        merged.name = "RailwayMaterialBatch"
+        merged.mesh = merged_mesh
+        merged.material_override = material
+        merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+        segment.add_child(merged)
+
+        for visual in parts:
+            for child in visual.get_children():
+                child.reparent(segment, true)
+
+            segment.remove_child(visual)
+            visual.queue_free()

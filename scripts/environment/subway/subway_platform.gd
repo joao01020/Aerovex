@@ -228,6 +228,15 @@ func _ready() -> void:
 
     create_tunnels(CONCRETE)
 
+    if "--disable-static-mesh-batching" not in OS.get_cmdline_user_args():
+        var batcher = preload(
+            "res://scripts/environment/optimization/static_mesh_batcher.gd"
+        )
+
+        var removed: int = batcher.merge_children(self)
+
+        print("[SubwayPlatform] Visuals removed: ", removed)
+
     print("[SubwayPlatform] Platform and tunnels initialized.")
 
 
