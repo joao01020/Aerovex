@@ -1405,9 +1405,34 @@ func create_glass_batch() -> void:
 
     var material := ShaderMaterial.new()
 
-    material.shader = preload(
-        "res://assets/shaders/building_glass.gdshader"
-    )
+    if "--enable-optimized-glass" in OS.get_cmdline_user_args():
+        material.shader = preload(
+            "res://assets/shaders/building_glass_optimized.gdshader"
+        )
+
+        var noise := FastNoiseLite.new()
+        noise.seed = 2026
+        noise.noise_type = FastNoiseLite.TYPE_VALUE
+        noise.frequency = 0.03125
+        noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+
+        var cloud_texture := NoiseTexture2D.new()
+        cloud_texture.width = 512
+        cloud_texture.height = 512
+        cloud_texture.seamless = true
+        cloud_texture.generate_mipmaps = true
+        cloud_texture.noise = noise
+
+        material.set_shader_parameter(
+            "cloud_noise",
+            cloud_texture
+        )
+
+        print("[Glass] Optimized shader enabled")
+    else:
+        material.shader = preload(
+            "res://assets/shaders/building_glass.gdshader"
+        )
 
     mesh.material = material
     shared_glass_material = material
