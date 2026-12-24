@@ -31,6 +31,9 @@ enum FlightMode {
 @export var climb_speed: float = 4.0
 @export var descent_speed: float = 3.0
 
+@export var min_altitude: float = -20.0
+@export var max_altitude: float = 150.0
+
 @export var altitude_gain: float = 2.0
 @export var vertical_gain: float = 5.0
 @export var velocity_gain: float = 3.0
@@ -217,8 +220,8 @@ func update_altitude(
 
 	target_altitude = clampf(
 		target_altitude,
-		0.15,
-		150.0
+		min_altitude,
+		max_altitude
 	)
 
 	# Prevent excessive accumulated altitude error.
