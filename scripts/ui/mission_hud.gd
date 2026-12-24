@@ -207,8 +207,23 @@ func update_visibility(value: bool) -> void:
         animation.tween_callback(root.hide)
 
 
+func update_marker_priority() -> void:
+    var prioritize_home: bool = (
+        waypoint != null
+        and waypoint.waypoint_id in [
+            "residence",
+            "incident_computer"
+        ]
+    )
+
+    minimap.renderer.set_home_destination_priority(
+        prioritize_home
+    )
+
+
 func clear_operation_waypoint() -> void:
     waypoint = null
+    update_marker_priority()
     minimap.clear_destination()
     minimap.set_route(PackedVector2Array())
     route_elapsed = ROUTE_UPDATE_INTERVAL
@@ -369,6 +384,8 @@ func _process(delta: float) -> void:
             waypoint = null
             minimap.clear_destination()
 
+        update_marker_priority()
+
         mission_indicator.hide()
         mission_progress_panel.update_mission(null, drone_mode)
 
@@ -385,6 +402,7 @@ func _process(delta: float) -> void:
         waypoint = null
 
     update_waypoint(mission)
+    update_marker_priority()
 
     mission_indicator.hide()
 
@@ -573,6 +591,8 @@ func update_incident_interface(
         )
 
         minimap.set_destination(target)
+
+    update_marker_priority()
 
     minimap.set_distance(
         waypoint.get_horizontal_distance(

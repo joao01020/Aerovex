@@ -336,6 +336,10 @@ func begin_security_incident(
     return true
 
 
+const INCIDENT_RECOVERY_RADIUS: float = 10.0
+const INCIDENT_LANDING_TOLERANCE: float = 2.0
+
+
 func update_security_incident() -> void:
     synchronize_incident_recovery()
 
@@ -347,8 +351,12 @@ func update_security_incident() -> void:
     )
 
     var near_launch: bool = (
-        Vector2(offset.x, offset.z).length() <= 3.0
-        and absf(offset.y) <= 2.0
+        Vector2(offset.x, offset.z).length()
+        <= INCIDENT_RECOVERY_RADIUS
+    )
+
+    var valid_landing_height: bool = (
+        absf(offset.y) <= INCIDENT_LANDING_TOLERANCE
     )
 
     match state:
@@ -358,7 +366,11 @@ func update_security_incident() -> void:
                 print("[Incident] Launch area reached.")
 
         SecurityIncident.State.LAND_AND_DISARM:
-            if near_launch and drone.can_be_collected():
+            if (
+                near_launch
+                and valid_landing_height
+                and drone.can_be_collected()
+            ):
                 security_incident.advance(state)
                 print("[Incident] Drone landed and disarmed.")
 

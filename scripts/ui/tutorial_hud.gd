@@ -144,6 +144,8 @@ func refresh() -> void:
         heading_label.text = "MONITORAMENTO"
     elif tutorial.is_reconnaissance_step():
         heading_label.text = "RECONHECIMENTO"
+    elif tutorial.get_current_step() == tutorial.Step.DETECTION_CONSEQUENCES:
+        heading_label.text = "SEGURANÇA OPERACIONAL"
     elif tutorial.is_flight_step():
         heading_label.text = "TREINAMENTO DE VOO"
     else:

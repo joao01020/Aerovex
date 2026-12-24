@@ -20,6 +20,8 @@ enum Step {
     ROTATE_DRONE,
     CONTROL_ALTITUDE,
     SWITCH_CAMERA,
+    SURVEILLANCE_AWARENESS,
+    DETECTION_CONSEQUENCES,
     NAVIGATE,
     POSITION_ABOVE_ROOF,
     LAND_ON_ROOF,
@@ -53,16 +55,19 @@ enum Step {
 
 const LAUNCH_OFFSET := Vector3(7.5, 0, 0)
 const LAUNCH_RADIUS: float = 2.0
+const RECOVERY_RADIUS: float = 10.0
 
 const TAKEOFF_HEIGHT: float = 1.0
 const MOVEMENT_DISTANCE: float = 2.0
 const ROTATION_ANGLE: float = 30.0
 const ALTITUDE_DISTANCE: float = 1.0
+const SECURITY_INSTRUCTION_DURATION: float = 6.0
 
 var reference_position: Vector3 = Vector3.ZERO
 var reference_heading: float = 0.0
 var altitude_climbed: bool = false
 var peak_altitude: float = 0.0
+var security_instruction_elapsed: float = 0.0
 
 var current_step: Step = Step.ACCESS_COMPUTER
 var offer_visible: bool = false
@@ -85,6 +90,7 @@ func advance_to(step: Step) -> bool:
         return false
 
     current_step = step
+    security_instruction_elapsed = 0.0
     step_changed.emit(current_step)
 
     return true
@@ -215,7 +221,7 @@ func is_drone_near_launch_area() -> bool:
         drone.global_position - get_launch_position()
     )
 
-    return Vector2(offset.x, offset.z).length() <= 3.0
+    return Vector2(offset.x, offset.z).length() <= RECOVERY_RADIUS
 
 
 func is_delivery_step() -> bool:
@@ -347,6 +353,18 @@ func get_instruction() -> Dictionary:
             return {
                 "title": "Alterne a câmera do drone.",
                 "description": "Pressione C para mudar a perspectiva."
+            }
+
+        Step.SURVEILLANCE_AWARENESS:
+            return {
+                "title": "Evite as câmeras de segurança.",
+                "description": "Ganhe altitude e observe as câmeras indicadas no minimapa."
+            }
+
+        Step.DETECTION_CONSEQUENCES:
+            return {
+                "title": "Suas ações têm consequências.",
+                "description": "Se uma câmera piscar em vermelho no minimapa, você foi detectado. Sua missão poderá mudar."
             }
 
         Step.NAVIGATE:
@@ -546,7 +564,7 @@ func on_camera_changed(_fpv: bool) -> void:
     if controls.current_mode != controls.ControlMode.DRONE:
         return
 
-    advance_to(Step.NAVIGATE)
+    advance_to(Step.SURVEILLANCE_AWARENESS)
 
 
 func _process(_delta: float) -> void:
@@ -607,10 +625,10 @@ func _process(_delta: float) -> void:
     elif is_reconnaissance_step():
         update_reconnaissance()
     elif is_flight_step():
-        update_flight_training()
+        update_flight_training(_delta)
 
 
-func update_flight_training() -> void:
+func update_flight_training(delta: float) -> void:
     if controls.current_mode != controls.ControlMode.DRONE:
         return
 
@@ -621,6 +639,23 @@ func update_flight_training() -> void:
     var position: Vector3 = drone.global_position
 
     if status == "DESTROYED" or drone.reset_requested:
+        return
+
+    if current_step in [
+        Step.SURVEILLANCE_AWARENESS,
+        Step.DETECTION_CONSEQUENCES
+    ]:
+        if not drone.is_flying():
+            return
+
+        security_instruction_elapsed += delta
+
+        if security_instruction_elapsed >= SECURITY_INSTRUCTION_DURATION:
+            if current_step == Step.SURVEILLANCE_AWARENESS:
+                advance_to(Step.DETECTION_CONSEQUENCES)
+            else:
+                advance_to(Step.NAVIGATE)
+
         return
 
     match current_step:

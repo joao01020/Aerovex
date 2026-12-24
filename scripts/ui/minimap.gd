@@ -166,8 +166,8 @@ func _draw() -> void:
     draw_subway_marker()
     draw_surveillance()
     draw_route()
-    draw_destination()
     draw_home_marker()
+    draw_destination()
     draw_player()
     draw_border()
 
@@ -231,8 +231,93 @@ func draw_route() -> void:
     )
 
 
-func draw_destination() -> void:
+const MARKER_OVERLAP_DISTANCE: float = 25.0
+
+var home_destination_priority: bool = false
+
+
+func set_home_destination_priority(value: bool) -> void:
+    if home_destination_priority == value:
+        return
+
+    home_destination_priority = value
+    queue_redraw()
+
+
+func get_clamped_marker_position(
+    world_position: Vector2
+) -> Vector2:
+    var center := Vector2.ONE * MAP_RADIUS
+    var marker := world_to_screen(world_position)
+    var offset := marker - center
+    var limit := SAFE_RADIUS - MARKER_MARGIN
+
+    if offset.length() > limit:
+        marker = center + offset.normalized() * limit
+
+    return marker
+
+
+func markers_overlap(
+    first: Vector2,
+    second: Vector2
+) -> bool:
+    return first.distance_to(second) < MARKER_OVERLAP_DISTANCE
+
+
+func should_draw_home_marker() -> bool:
+    if home_marker == null:
+        return false
+
     if not has_destination:
+        return true
+
+    if home_destination_priority:
+        return true
+
+    var home_screen := get_clamped_marker_position(
+        Vector2(
+            home_marker.position.x,
+            home_marker.position.z
+        )
+    )
+
+    var destination_screen := get_clamped_marker_position(
+        destination
+    )
+
+    return not markers_overlap(
+        home_screen,
+        destination_screen
+    )
+
+
+func should_draw_destination_marker() -> bool:
+    if not has_destination:
+        return false
+
+    if not home_destination_priority or home_marker == null:
+        return true
+
+    var home_screen := get_clamped_marker_position(
+        Vector2(
+            home_marker.position.x,
+            home_marker.position.z
+        )
+    )
+
+    var destination_screen := get_clamped_marker_position(
+        destination
+    )
+
+    return not markers_overlap(
+        home_screen,
+        destination_screen
+    )
+
+
+func draw_destination() -> void:
+    if not should_draw_destination_marker():
         return
 
     var center := Vector2.ONE * MAP_RADIUS
@@ -339,7 +424,7 @@ func set_home_position(world_position: Vector3) -> void:
 
 
 func draw_home_marker() -> void:
-    if home_marker == null:
+    if not should_draw_home_marker():
         return
 
     var center := Vector2.ONE * MAP_RADIUS
