@@ -67,3 +67,44 @@ func release_drone() -> RigidBody3D:
     selection_changed.emit()
 
     return drone
+
+
+var _mission_items: Dictionary = {}
+
+
+func has_mission_item(item_id: String) -> bool:
+    return _mission_items.has(item_id)
+
+
+func store_mission_item(item_id: String) -> bool:
+    if item_id.strip_edges().is_empty():
+        return false
+
+    if has_mission_item(item_id):
+        return false
+
+    _mission_items[item_id] = true
+
+    inventory_changed.emit()
+
+    return true
+
+
+func remove_mission_item(item_id: String) -> bool:
+    if not has_mission_item(item_id):
+        return false
+
+    _mission_items.erase(item_id)
+
+    inventory_changed.emit()
+
+    return true
+
+
+func get_mission_items() -> Array[String]:
+    var result: Array[String] = []
+
+    for item_id in _mission_items:
+        result.append(str(item_id))
+
+    return result

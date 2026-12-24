@@ -1,5 +1,15 @@
 extends CanvasLayer
 
+const Mission02 = preload(
+    "res://scripts/missions/contracts/mission_02.gd"
+)
+
+const MessageNotification = preload(
+    "res://scripts/ui/message_notification.gd"
+)
+
+var message_notification: MessageNotification
+
 const CircularMinimap = preload(
     "res://scripts/ui/circular_minimap.gd"
 )
@@ -82,6 +92,7 @@ func _ready() -> void:
     navigation = NavigationService.new(city_map)
 
     create_interface()
+    create_message_notification()
 
     mission_progress_panel = MissionProgressPanel.new()
 
@@ -251,6 +262,10 @@ func update_preparation_waypoint() -> void:
 
 
 func update_waypoint(mission: Mission) -> void:
+    if mission.mission_id == Mission02.MISSION_ID:
+        update_mission_02_waypoint(mission)
+        return
+
     if tutorial.is_preparing_operation():
         update_preparation_waypoint()
         return
@@ -377,8 +392,10 @@ func _process(delta: float) -> void:
 
     if (
         mission == null
-        or mission.mission_id
-        != NightReconnaissance.MISSION_ID
+        or mission.mission_id not in [
+            NightReconnaissance.MISSION_ID,
+            Mission02.MISSION_ID
+        ]
     ):
         if waypoint != null:
             waypoint = null
@@ -411,7 +428,8 @@ func _process(delta: float) -> void:
     mission_progress_panel.update_mission(
         mission,
         drone_mode,
-        tutorial.is_preparing_operation()
+        mission.mission_id == NightReconnaissance.MISSION_ID
+        and tutorial.is_preparing_operation()
     )
 
     if waypoint == null:
@@ -684,3 +702,102 @@ func close_world_map() -> void:
     Input.mouse_mode = previous_mouse_mode
 
     print("[WorldMap] Closed")
+
+
+func create_message_notification() -> void:
+    message_notification = MessageNotification.new()
+
+    add_child(message_notification)
+
+    message_notification.set_anchors_and_offsets_preset(
+        Control.PRESET_TOP_RIGHT
+    )
+
+    message_notification.offset_left = -360
+    message_notification.offset_right = -24
+    message_notification.offset_top = 48
+    message_notification.offset_bottom = 48
+
+    mission_service.get_message_service().message_received.connect(
+        on_world_message_received
+    )
+
+
+func on_world_message_received(id: String) -> void:
+    if desktop.desktop_open:
+        return
+
+    if not id.begins_with("mission-02:location-update"):
+        return
+
+    var message: Dictionary = (
+        mission_service.get_message_service().get_message(id)
+    )
+
+    message_notification.display_message(message)
+
+
+func update_mission_02_waypoint(mission: Mission) -> void:
+    var station := get_node_or_null(
+        "../SubwayStation"
+    ) as Node3D
+
+    if station == null:
+        return
+
+    var arrival = mission.get_objective(
+        Mission02.REACH_STATION
+    )
+
+    var recovery = mission.get_objective(
+        Mission02.RECOVER_USB
+    )
+
+    if arrival == null or recovery == null:
+        return
+
+    var target_id: String
+    var target_title: String
+    var target_position: Vector3
+    var target_type = MissionWaypoint.Type.MISSION_TARGET
+
+    if not arrival.is_completed():
+        target_id = "subway_station"
+        target_title = "Estação Central"
+
+        target_position = station.to_global(
+            Vector3(0, 0.2, -7.0)
+        )
+
+    elif not recovery.is_completed():
+        if waypoint != null:
+            clear_operation_waypoint()
+
+        return
+
+    else:
+        target_id = "residence"
+        target_title = "Residência"
+
+        target_position = (
+            residence.global_position
+            + Vector3(0, 0, 6)
+        )
+
+        target_type = MissionWaypoint.Type.RETURN_POINT
+
+    if (
+        waypoint == null
+        or waypoint.waypoint_id != target_id
+        or waypoint.position.distance_to(target_position) > 1.0
+    ):
+        waypoint = MissionWaypoint.new(
+            target_id,
+            target_title,
+            target_position,
+            target_type
+        )
+
+        minimap.set_destination(target_position)
+
+        route_elapsed = ROUTE_UPDATE_INTERVAL

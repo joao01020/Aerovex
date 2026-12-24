@@ -193,6 +193,10 @@ func refresh() -> void:
         integrity
     )
 
+    wheel.update_mission_items(
+        inventory.has_mission_item("mission_02_usb")
+    )
+
     quick_slot.text = "[1] Drone  |  [0] Desequipar"
 
 

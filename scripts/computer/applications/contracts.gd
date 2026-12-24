@@ -579,19 +579,34 @@ func submit_contract(id: String) -> void:
         status_label.modulate = Color("#ffb347")
 
 
-func is_delivery_guided() -> bool:
+func get_guided_mission_id() -> String:
     var tutorial = get_tree().get_first_node_in_group(
         "tutorial_service"
     )
 
     if tutorial == null:
-        return false
+        return ""
 
-    return tutorial.get_current_step() in [
+    if tutorial.get_current_step() in [
         tutorial.Step.OPEN_CONTRACTS,
         tutorial.Step.SUBMIT_CONTRACT
-    ]
+    ]:
+        return NightReconnaissance.MISSION_ID
 
+    var second_step: int = tutorial.get_mission_02_step()
+    var steps = tutorial.Mission02Tutorial.Step
+
+    if second_step in [
+        steps.SELECT_CONTRACT,
+        steps.SUBMIT_CONTRACT
+    ]:
+        return "mission_02"
+
+    return ""
+
+
+func is_delivery_guided() -> bool:
+    return not get_guided_mission_id().is_empty()
 
 func _process(_delta: float) -> void:
     if not is_instance_valid(contract_highlight):
@@ -600,10 +615,12 @@ func _process(_delta: float) -> void:
     var highlight_contract := false
     var highlight_submit := false
 
-    if is_visible_in_tree() and is_delivery_guided():
-        if selected_id != NightReconnaissance.MISSION_ID:
+    var guided_id := get_guided_mission_id()
+
+    if is_visible_in_tree() and not guided_id.is_empty():
+        if selected_id != guided_id:
             for index in range(contract_list.item_count):
-                if contract_list.get_item_metadata(index) == NightReconnaissance.MISSION_ID:
+                if contract_list.get_item_metadata(index) == guided_id:
                     var rect := contract_list.get_item_rect(index)
 
                     contract_highlight.position = rect.position

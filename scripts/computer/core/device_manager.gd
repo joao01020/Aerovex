@@ -51,7 +51,12 @@ func connect_device(id: String) -> bool:
     if device == null or device.connected:
         return false
 
-    var address := get_available_port()
+    var address: String
+
+    if device.device_type == "Mass Storage":
+        address = get_available_storage_port()
+    else:
+        address = get_available_port()
 
     if address.is_empty():
         return false
@@ -142,3 +147,13 @@ func can_connect(id: String) -> bool:
     var guard: Callable = connection_guards[id]
 
     return guard.is_valid() and bool(guard.call())
+
+
+func get_available_storage_port() -> String:
+    for index in range(MAX_PORTS):
+        var address := "/dev/sd" + String.chr(98 + index)
+
+        if not ports.has(address):
+            return address
+
+    return ""

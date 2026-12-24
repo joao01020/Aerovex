@@ -30,7 +30,8 @@ var _player_detected: bool = false
 
 func register_camera(
     camera: SecurityCamera,
-    max_altitude: float
+    max_altitude: float,
+    spatial_detection: bool = false
 ) -> bool:
     if not is_instance_valid(camera):
         return false
@@ -61,6 +62,7 @@ func register_camera(
     _cameras[camera_id] = {
         "camera": camera,
         "max_altitude": max_altitude,
+        "spatial_detection": spatial_detection,
         "detection": detection,
         "player_detection": DetectionState.new(PLAYER_DETECTION_TIME)
     }
@@ -268,6 +270,15 @@ func is_target_exposed(
 
     if not is_instance_valid(camera.optical_origin):
         return false
+
+    if entry.get("spatial_detection", false):
+        return (
+            camera.is_position_in_view(target_position)
+            and has_clear_line_of_sight(
+                camera,
+                target_position
+            )
+        )
 
     var inside_area := CameraDetector.is_inside_detection_area(
         camera.optical_origin.global_position,

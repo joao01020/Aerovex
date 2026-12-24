@@ -453,6 +453,13 @@ func create_editor() -> void:
 
 
 func open_editor(path: String) -> void:
+    if filesystem.is_protected_file(path):
+        status_label.text = (
+            "Arquivo criptografado. "
+            + "Não é possível visualizar seu conteúdo."
+        )
+        return
+
     if editor_panel.visible:
         status_label.text = "Salve ou feche o editor atual."
         return

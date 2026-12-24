@@ -183,6 +183,10 @@ func _process(_delta: float) -> void:
         incident_tutorial_visible = false
         refresh()
 
+    if tutorial.is_completed():
+        update_mission_02_tutorial()
+        return
+
     var step: int = tutorial.get_current_step()
 
     if contract_postponed and step in [
@@ -339,3 +343,36 @@ func update_incident_tutorial() -> void:
 func on_offer_postponed() -> void:
     contract_postponed = true
     postpone_remaining = POSTPONE_DURATION
+
+
+func update_mission_02_tutorial() -> void:
+    var instruction: Dictionary = (
+        tutorial.get_mission_02_instruction()
+    )
+
+    if instruction.is_empty():
+        panel.hide()
+        return
+
+    heading_label.text = "ENTREGA DA OPERAÇÃO"
+
+    title_label.text = instruction.get("title", "")
+    description_label.text = instruction.get("description", "")
+
+    var viewport_width: float = (
+        get_viewport().get_visible_rect().size.x
+    )
+
+    var tutorial_width: float = minf(
+        460.0,
+        viewport_width - 48.0
+    )
+
+    panel.offset_left = -tutorial_width / 2.0
+    panel.offset_right = tutorial_width / 2.0
+
+    panel.offset_top = 48.0
+    panel.offset_bottom = 134.0
+
+    panel.modulate.a = 1.0
+    panel.show()

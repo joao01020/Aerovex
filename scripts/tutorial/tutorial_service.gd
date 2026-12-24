@@ -1,5 +1,17 @@
 extends Node
 
+const Mission02Tutorial = preload(
+    "res://scripts/tutorial/mission_02_tutorial.gd"
+)
+
+const Mission02Contract = preload(
+    "res://scripts/missions/contracts/mission_02.gd"
+)
+
+const MissionUSBData = preload(
+    "res://scripts/storage/mission_usb_data.gd"
+)
+
 signal step_changed(step: int)
 
 enum Step {
@@ -1042,6 +1054,8 @@ func update_delivery_tutorial() -> void:
                     print("[Tutorial] Financial tutorial completed.")
                     print("[Tutorial] First mission tutorial completed.")
 
+                    mission_service.receive_second_offer()
+
 
 func synchronize_recovery_progress() -> void:
     if current_step >= Step.RETURN_TO_COMPUTER:
@@ -1110,4 +1124,80 @@ func is_financial_step() -> bool:
     return (
         current_step >= Step.CHECK_PAYMENT
         and current_step <= Step.CHECK_BANK
+    )
+
+
+func get_mission_02_step() -> int:
+    var steps = Mission02Tutorial.Step
+
+    if not is_completed():
+        return steps.INACTIVE
+
+    if mission_service.has_security_incident():
+        return steps.INACTIVE
+
+    if not desktop.desktop_open:
+        return steps.INACTIVE
+
+    var mission = (
+        mission_service.get_manager().get_active_mission()
+    )
+
+    if mission == null:
+        return steps.INACTIVE
+
+    if mission.mission_id != Mission02Contract.MISSION_ID:
+        return steps.INACTIVE
+
+    var recovery = mission.get_objective(
+        Mission02Contract.RECOVER_USB
+    )
+
+    if recovery == null or not recovery.is_completed():
+        return steps.INACTIVE
+
+    var transfer = mission.get_objective(
+        Mission02Contract.TRANSFER_FILE
+    )
+
+    if transfer == null:
+        return steps.INACTIVE
+
+    if transfer.is_completed():
+        if not is_application_open("Contratos"):
+            return steps.OPEN_CONTRACTS
+
+        if not is_instance_valid(desktop.active_application):
+            return steps.OPEN_CONTRACTS
+
+        if desktop.active_application.selected_id != mission.mission_id:
+            return steps.SELECT_CONTRACT
+
+        return steps.SUBMIT_CONTRACT
+
+    if not inventory.has_mission_item(MissionUSBData.ITEM_ID):
+        return steps.INACTIVE
+
+    if not is_application_open("Dispositivos"):
+        return steps.OPEN_DEVICES
+
+    if not is_instance_valid(desktop.active_application):
+        return steps.OPEN_DEVICES
+
+    if desktop.active_application.selected_id != MissionUSBData.DEVICE_ID:
+        return steps.SELECT_USB
+
+    var device = desktop.device_manager.get_device(
+        MissionUSBData.DEVICE_ID
+    )
+
+    if device == null or not device.connected:
+        return steps.CONNECT_USB
+
+    return steps.TRANSFER_FILE
+
+
+func get_mission_02_instruction() -> Dictionary:
+    return Mission02Tutorial.get_instruction(
+        get_mission_02_step()
     )

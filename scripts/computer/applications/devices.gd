@@ -1,5 +1,9 @@
 extends VBoxContainer
 
+const USBData = preload(
+    "res://scripts/storage/mission_usb_data.gd"
+)
+
 const DesktopTheme = preload(
     "res://scripts/computer/desktop_theme.gd"
 )
@@ -219,8 +223,16 @@ func render_information() -> void:
     add_property("Fabricante", info["manufacturer"])
     add_property("Tipo", info["type"])
     add_property("Porta", info["port"] if info["connected"] else "--")
-    add_property("Firmware", info["firmware"])
-    add_property("Baud rate", info["baud_rate"])
+    if info.get("storage_device", false):
+        add_property(
+            "Capacidade",
+            "%.0f GB" % (
+                float(info["capacity_bytes"]) / 1000000000.0
+            )
+        )
+    else:
+        add_property("Firmware", info["firmware"])
+        add_property("Baud rate", info["baud_rate"])
 
     if info.has("chip"):
         add_property("Microcontrolador", info["chip"])
@@ -265,6 +277,8 @@ func render_information() -> void:
 
     if selected_id == DRONE_ID:
         render_drone_storage(device)
+    elif selected_id == USBData.DEVICE_ID:
+        render_usb_storage(device)
 
 
 func add_property(label: String, value) -> void:
@@ -348,6 +362,10 @@ func render_drone_storage(device) -> void:
 
 
 func transfer_selected() -> void:
+    if selected_id == USBData.DEVICE_ID:
+        transfer_usb_selected()
+        return
+
     if selected_id != DRONE_ID:
         return
 
@@ -444,6 +462,94 @@ func _process(_delta: float) -> void:
                     and not transfer_button.disabled
                 )
 
+    if tutorial != null and is_visible_in_tree():
+        var second_step: int = tutorial.get_mission_02_step()
+        var steps = tutorial.Mission02Tutorial.Step
+
+        if second_step == steps.SELECT_USB:
+            for index in range(device_list.item_count):
+                if device_list.get_item_metadata(index) == USBData.DEVICE_ID:
+                    var rect := device_list.get_item_rect(index)
+
+                    drone_highlight.position = rect.position
+                    drone_highlight.size = rect.size
+
+                    highlight_drone = true
+                    break
+
+        elif second_step == steps.CONNECT_USB:
+            highlight_connect = not connect_button.disabled
+
+        elif second_step == steps.TRANSFER_FILE:
+            highlight_transfer = (
+                transfer_button.visible
+                and not transfer_button.disabled
+            )
+
     drone_highlight.set_active(highlight_drone)
     connect_highlight.set_active(highlight_connect)
     transfer_highlight.set_active(highlight_transfer)
+
+
+func render_usb_storage(device) -> void:
+    details.add_text("\n")
+
+    details.push_color(Color("#79d5a4"))
+    details.add_text("ARMAZENAMENTO INTERNO\n")
+    details.pop()
+
+    if not device.connected:
+        details.add_text("Conecte o pendrive via USB.\n")
+        return
+
+    add_property("Arquivo", USBData.FILENAME)
+    add_property("Tipo", "Arquivo protegido")
+
+    details.add_text("Visualização indisponível.\n")
+
+    if filesystem == null:
+        return
+
+    if filesystem.exists(USBData.DOWNLOAD_PATH):
+        details.add_text("Arquivo já transferido.\n")
+        return
+
+    transfer_button.show()
+    transfer_button.disabled = (
+        mission_service == null
+        or not manager.can_connect(USBData.DEVICE_ID)
+    )
+
+
+func transfer_usb_selected() -> void:
+    if mission_service == null or filesystem == null:
+        return
+
+    var device = manager.get_device(USBData.DEVICE_ID)
+
+    if device == null:
+        return
+
+    var connected: bool = (
+        device.connected
+        and manager.can_connect(USBData.DEVICE_ID)
+        and manager.get_device_by_port(device.port) == device
+    )
+
+    var result: Dictionary = (
+        mission_service.transfer_mission_usb(
+            filesystem,
+            connected
+        )
+    )
+
+    refresh()
+
+    if result.get("success", false):
+        status_label.text = "Arquivo transferido com sucesso."
+        status_label.modulate = Color("#79d5a4")
+    else:
+        status_label.text = "Não foi possível transferir o arquivo."
+        status_label.modulate = Color("#ffb347")
+
+        print("[USB] Transfer rejected: ", result.get("error"))

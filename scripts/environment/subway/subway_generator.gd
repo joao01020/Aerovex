@@ -1,5 +1,17 @@
 extends Node3D
 
+const SubwaySurveillance = preload(
+    "res://scripts/environment/subway/subway_surveillance.gd"
+)
+
+var subway_surveillance: SubwaySurveillance
+
+const USBDrive = preload(
+    "res://scripts/environment/mission_items/usb_drive.gd"
+)
+
+var mission_usb: USBDrive
+
 const Entrance = preload(
     "res://scripts/environment/subway/subway_entrance.gd"
 )
@@ -49,6 +61,10 @@ func _ready() -> void:
     platform = Platform.new()
     platform.name = "Platform"
     add_child(platform)
+
+    create_mission_usb()
+
+    call_deferred("initialize_surveillance")
 
     culling_enabled = (
         "--enable-subway-culling" in OS.get_cmdline_user_args()
@@ -138,3 +154,106 @@ func update_portal_visibility(location: Vector3) -> void:
     var underground := location.y <= UNDERGROUND_HEIGHT
 
     set_interiors_visible(underground or near_portal)
+
+
+func create_mission_usb() -> void:
+    var inventory := get_node_or_null(
+        "../PlayerInventory"
+    )
+
+    if inventory == null:
+        return
+
+    mission_usb = USBDrive.new()
+    mission_usb.name = "MissionUSB"
+
+    mission_usb.configure(inventory)
+
+    mission_usb.position = Vector3(
+        -2.4, -3.993, 4.8
+    )
+
+    hall.add_child(mission_usb)
+
+    mission_usb.hide()
+    mission_usb.set_collection_enabled(false)
+
+    mission_usb.collision_layer = 0
+    mission_usb.collision_mask = 0
+
+    print("[Subway] Mission USB initialized.")
+
+    if "--test-mission-usb" in OS.get_cmdline_user_args():
+        set_mission_usb_available(true)
+        print("[MissionUSB] Test mode enabled.")
+
+
+
+func set_mission_usb_available(enabled: bool) -> void:
+    if "--test-mission-usb" in OS.get_cmdline_user_args():
+        enabled = true
+
+    if not is_instance_valid(mission_usb):
+        return
+
+    mission_usb.visible = enabled
+    mission_usb.set_collection_enabled(enabled)
+
+    mission_usb.set_deferred(
+        "collision_layer",
+        1 if enabled else 0
+    )
+
+
+func initialize_surveillance() -> void:
+    if is_instance_valid(subway_surveillance):
+        return
+
+    var generator := get_node_or_null(
+        "../SurveillanceGenerator"
+    )
+
+    if not is_instance_valid(generator):
+        return
+
+    var service = generator.get_surveillance()
+
+    if not is_instance_valid(service):
+        return
+
+    subway_surveillance = SubwaySurveillance.new()
+    subway_surveillance.name = "SubwaySurveillance"
+
+    add_child(subway_surveillance)
+
+    subway_surveillance.initialize(self, service)
+
+
+func contains_player_position(world_position: Vector3) -> bool:
+    var location := to_local(world_position)
+
+    var inside_hall: bool = (
+        absf(location.x) <= 6.0
+        and location.z >= 2.0
+        and location.z <= 12.0
+        and location.y >= -4.5
+        and location.y <= -0.6
+    )
+
+    var inside_corridor: bool = (
+        absf(location.x) <= 1.8
+        and location.z >= 12.0
+        and location.z <= 22.0
+        and location.y >= -9.5
+        and location.y <= -0.6
+    )
+
+    var inside_platform: bool = (
+        absf(location.x) <= 4.0
+        and location.z >= 22.0
+        and location.z <= 62.0
+        and location.y >= -9.5
+        and location.y <= -5.0
+    )
+
+    return inside_hall or inside_corridor or inside_platform

@@ -1,5 +1,13 @@
 extends CanvasLayer
 
+const USBFlashDrive = preload(
+    "res://scripts/electronics/storage/usb_flash_drive.gd"
+)
+
+const USBData = preload(
+    "res://scripts/storage/mission_usb_data.gd"
+)
+
 const DesktopTheme = preload(
     "res://scripts/computer/desktop_theme.gd"
 )
@@ -128,6 +136,18 @@ func _ready() -> void:
     inventory.inventory_changed.connect(
         synchronize_drone_connection
     )
+
+    device_manager.set_connection_guard(
+        USBData.DEVICE_ID,
+        is_mission_usb_available
+    )
+
+    inventory.inventory_changed.connect(
+        synchronize_mission_usb_connection
+    )
+
+    synchronize_mission_usb_connection()
+
 
     create_desktop()
 
@@ -1174,6 +1194,20 @@ func update_dock_highlights() -> void:
         elif tutorial_service.is_financial_step():
             target = "Finanças"
 
+        var second_step: int = (
+            tutorial_service.get_mission_02_step()
+        )
+
+        var second_steps = (
+            tutorial_service.Mission02Tutorial.Step
+        )
+
+        if second_step == second_steps.OPEN_DEVICES:
+            target = "Dispositivos"
+
+        elif second_step == second_steps.OPEN_CONTRACTS:
+            target = "Contratos"
+
         if application_window.visible:
             if application_title.text == target:
                 target = ""
@@ -1325,3 +1359,33 @@ func get_incident_tutorial_instruction() -> Dictionary:
             }
 
     return {}
+
+
+func is_mission_usb_available() -> bool:
+    return inventory.has_mission_item(USBData.ITEM_ID)
+
+
+func synchronize_mission_usb_connection() -> void:
+    var device = device_manager.get_device(
+        USBData.DEVICE_ID
+    )
+
+    if is_mission_usb_available():
+        if device == null:
+            device_manager.register_device(
+                USBFlashDrive.new()
+            )
+
+        return
+
+    if device == null:
+        return
+
+    if device.connected:
+        device_manager.disconnect_device(
+            USBData.DEVICE_ID
+        )
+
+    device_manager.unregister_device(
+        USBData.DEVICE_ID
+    )

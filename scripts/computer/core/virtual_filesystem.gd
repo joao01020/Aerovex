@@ -19,6 +19,7 @@ var directories: Dictionary = {
 }
 
 var files: Dictionary = {}
+var protected_files: Dictionary = {}
 
 
 func normalize(path: String, cwd: String = HOME) -> String:
@@ -94,6 +95,9 @@ func make_directory(path: String) -> bool:
 
 
 func write_file(path: String, content: String) -> bool:
+    if is_protected_file(path):
+        return false
+
     path = normalize(path)
 
     if directories.has(path):
@@ -109,10 +113,16 @@ func write_file(path: String, content: String) -> bool:
 
 
 func read_file(path: String) -> String:
+    if is_protected_file(path):
+        return "Arquivo criptografado. Visualização indisponível."
+
     return str(files.get(normalize(path), ""))
 
 
 func remove_file(path: String) -> bool:
+    if is_protected_file(path):
+        return false
+
     path = normalize(path)
 
     if not files.has(path):
@@ -129,6 +139,9 @@ func exists(path: String) -> bool:
 
 
 func copy_file(source: String, destination: String) -> bool:
+    if is_protected_file(source):
+        return false
+
     source = normalize(source)
     destination = normalize(destination)
 
@@ -142,6 +155,9 @@ func copy_file(source: String, destination: String) -> bool:
 
 
 func move_file(source: String, destination: String) -> bool:
+    if is_protected_file(source):
+        return false
+
     source = normalize(source)
     destination = normalize(destination)
 
@@ -178,3 +194,38 @@ func rename_file(path: String, new_name: String) -> bool:
     var destination := path.get_base_dir().path_join(new_name)
 
     return move_file(path, destination)
+
+
+func is_protected_file(path: String) -> bool:
+    return protected_files.has(normalize(path))
+
+
+func write_protected_file(path: String, content: String) -> bool:
+    path = normalize(path)
+
+    if exists(path):
+        return false
+
+    if not directories.has(path.get_base_dir()):
+        return false
+
+    files[path] = content
+    protected_files[path] = true
+
+    changed.emit()
+
+    return true
+
+
+func remove_protected_file(path: String) -> bool:
+    path = normalize(path)
+
+    if not is_protected_file(path):
+        return false
+
+    protected_files.erase(path)
+    files.erase(path)
+
+    changed.emit()
+
+    return true

@@ -9,6 +9,7 @@ const ACCENT := Color("#7fffd0")
 const MUTED := Color("#94a3b8")
 
 var has_drone: bool = false
+var has_usb: bool = false
 var drone_selected: bool = false
 var integrity: float = 100.0
 var tutorial_highlight: bool = false
@@ -152,6 +153,13 @@ func draw_slot(center: Vector2, index: int) -> void:
             border.a = 0.6 + sin(pulse_time * 4.0) * 0.4
             border_width = 2.0
 
+    if index == 1 and has_usb:
+        fill = Color(0.12, 0.19, 0.20, 0.92)
+
+        if hovered_slot == 1:
+            border = ACCENT
+            border_width = 2.0
+
     draw_colored_polygon(points, fill)
 
     points.append(points[0])
@@ -171,6 +179,8 @@ func draw_slot(center: Vector2, index: int) -> void:
 
     if index == 0 and has_drone:
         draw_drone_icon(icon_position)
+    elif index == 1 and has_usb:
+        draw_usb_icon(icon_position)
     else:
         draw_circle(
             icon_position,
@@ -225,6 +235,30 @@ func draw_drone_icon(center: Vector2) -> void:
 
 
 func draw_center_information(center: Vector2) -> void:
+    if has_usb and (hovered_slot == 1 or not has_drone):
+        draw_centered_text(
+            "Pendrive",
+            center + Vector2(0, -10),
+            18,
+            Color.WHITE
+        )
+
+        draw_centered_text(
+            "Item de missão",
+            center + Vector2(0, 10),
+            11,
+            MUTED
+        )
+
+        draw_centered_text(
+            "Armazenado",
+            center + Vector2(0, 28),
+            11,
+            ACCENT
+        )
+
+        return
+
     if not has_drone:
         draw_centered_text(
             "Vazio",
@@ -299,3 +333,31 @@ func draw_centered_text(
         font_size,
         color
     )
+
+
+func update_mission_items(usb_available: bool) -> void:
+    if has_usb == usb_available:
+        return
+
+    has_usb = usb_available
+    queue_redraw()
+
+
+func draw_usb_icon(center: Vector2) -> void:
+    var color := ACCENT if hovered_slot == 1 else Color("#b9cbd0")
+
+    draw_rect(
+        Rect2(center + Vector2(-8, -8), Vector2(16, 26)),
+        color
+    )
+
+    draw_rect(
+        Rect2(center + Vector2(-5, -19), Vector2(10, 11)),
+        Color("#aab4be")
+    )
+
+    for x in [-3.0, 1.0]:
+        draw_rect(
+            Rect2(center + Vector2(x, -16), Vector2(2, 3)),
+            Color("#34414b")
+        )

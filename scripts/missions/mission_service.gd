@@ -12,6 +12,10 @@ const NightReconnaissance = preload(
     "res://scripts/missions/contracts/night_reconnaissance.gd"
 )
 
+const Mission02 = preload(
+    "res://scripts/missions/contracts/mission_02.gd"
+)
+
 const SecurityIncident = preload(
     "res://scripts/surveillance/security_incident.gd"
 )
@@ -58,6 +62,12 @@ func _ready() -> void:
         on_inventory_changed
     )
 
+    manager.changed.connect(
+        synchronize_mission_usb
+    )
+
+    call_deferred("synchronize_mission_usb")
+
 
 func initialize() -> bool:
     if _initialized:
@@ -97,6 +107,7 @@ func _physics_process(_delta: float) -> void:
         return
 
     update_rooftop_objective()
+    update_mission_02(_delta)
 
 
 func update_rooftop_objective() -> void:
@@ -179,6 +190,10 @@ func on_inventory_changed() -> void:
     var mission := manager.get_active_mission()
 
     if mission == null:
+        return
+
+    if mission.mission_id == Mission02.MISSION_ID:
+        update_usb_recovery_objective()
         return
 
     if mission.mission_id != NightReconnaissance.MISSION_ID:
@@ -279,6 +294,10 @@ func on_mission_submitted(
         mission.title
     ):
         push_error("[Finance] Mission payment rejected.")
+        return
+
+    if mission_id == Mission02.MISSION_ID:
+        send_mission_02_completion_message(reward)
 
 
 func get_security_incident() -> SecurityIncident:
@@ -575,3 +594,202 @@ func deliver_incident_resolution_message() -> void:
         )
 
     print("[Messages] Incident resolution message delivered.")
+
+
+func receive_second_offer() -> bool:
+    if not _initialized:
+        return false
+
+    if inbox.has_offer(Mission02.MISSION_ID):
+        return false
+
+    var previous := manager.get_mission(
+        NightReconnaissance.MISSION_ID
+    )
+
+    if previous == null:
+        return false
+
+    if previous.state != previous.State.COMPLETED:
+        return false
+
+    if not finance_service.has_received_reward(
+        NightReconnaissance.MISSION_ID
+    ):
+        return false
+
+    if not inbox.receive_offer(Mission02.create()):
+        return false
+
+    print("[Missions] Second contract offer delivered.")
+
+    return true
+
+
+func update_usb_recovery_objective() -> void:
+    var mission := manager.get_active_mission()
+
+    if mission == null:
+        return
+
+    if mission.mission_id != Mission02.MISSION_ID:
+        return
+
+    if not inventory.has_mission_item("mission_02_usb"):
+        return
+
+    if manager.advance_objective(
+        Mission02.MISSION_ID,
+        Mission02.RECOVER_USB,
+        1.0
+    ):
+        print("[Missions] USB recovery objective completed.")
+
+
+func synchronize_mission_usb() -> void:
+    var station := get_node_or_null("../SubwayStation")
+
+    if not is_instance_valid(station):
+        return
+
+    var mission := manager.get_active_mission()
+
+    var available: bool = (
+        mission != null
+        and mission.mission_id == Mission02.MISSION_ID
+        and mission.can_advance_objective(Mission02.RECOVER_USB)
+        and not inventory.has_mission_item("mission_02_usb")
+    )
+
+    station.set_mission_usb_available(available)
+
+
+var mission_02_search_time: float = 0.0
+var mission_02_hint_sent: bool = false
+
+
+func update_mission_02(delta: float) -> void:
+    var mission := manager.get_active_mission()
+
+    if mission == null:
+        return
+
+    if mission.mission_id != Mission02.MISSION_ID:
+        return
+
+    var station := get_node_or_null("../SubwayStation")
+    var character := get_node_or_null("../Player") as Node3D
+
+    if station == null or character == null:
+        return
+
+    if not station.contains_player_position(
+        character.global_position
+    ):
+        return
+
+    if mission.can_advance_objective(Mission02.REACH_STATION):
+        manager.advance_objective(
+            Mission02.MISSION_ID,
+            Mission02.REACH_STATION,
+            1.0
+        )
+
+        print("[Mission02] Station reached.")
+
+    if not mission.can_advance_objective(Mission02.RECOVER_USB):
+        return
+
+    if inventory.has_mission_item("mission_02_usb"):
+        return
+
+    if mission_02_hint_sent:
+        return
+
+    mission_02_search_time += delta
+
+    if mission_02_search_time < Mission02.HINT_DELAY:
+        return
+
+    var message_id := "mission-02:location-update"
+
+    if message_service.receive_message({
+        "id": message_id,
+        "sender": "Anônimo",
+        "subject": "Atualização",
+        "body": Mission02.HINT_MESSAGE
+    }):
+        mission_02_hint_sent = true
+
+        print("[Mission02] Location hint delivered.")
+    elif not message_service.get_message(message_id).is_empty():
+        mission_02_hint_sent = true
+
+
+func send_mission_02_completion_message(reward: int) -> void:
+    message_service.receive_message({
+        "id": "mission-02:completed",
+        "sender": "Anônimo",
+        "subject": "Serviço concluído",
+        "body": (
+            "Recebi o arquivo. Tudo conforme combinado.\n\n"
+            + "O pagamento de "
+            + finance_service.format_btc(reward)
+            + " já foi enviado.\n\n"
+            + "Agradeço pelo profissionalismo e pela discrição. "
+            + "Entrarei em contato quando tiver outro serviço."
+        )
+    })
+
+    print("[Mission02] Completion message delivered.")
+
+
+const MissionUSBTransfer = preload(
+    "res://scripts/storage/mission_usb_transfer.gd"
+)
+
+var mission_usb_transfer := MissionUSBTransfer.new()
+
+
+func transfer_mission_usb(
+    filesystem,
+    usb_connected: bool
+) -> Dictionary:
+    var mission := manager.get_active_mission()
+
+    if mission == null:
+        return {"success": false, "error": "no_active_mission"}
+
+    if mission.mission_id != Mission02.MISSION_ID:
+        return {"success": false, "error": "invalid_mission"}
+
+    if not mission.can_advance_objective(
+        Mission02.TRANSFER_FILE
+    ):
+        return {
+            "success": false,
+            "error": "objective_unavailable"
+        }
+
+    var result := mission_usb_transfer.transfer(
+        filesystem,
+        inventory.has_mission_item("mission_02_usb"),
+        usb_connected
+    )
+
+    if result.get("success", false):
+        if manager.advance_objective(
+            Mission02.MISSION_ID,
+            Mission02.TRANSFER_FILE,
+            1.0
+        ):
+            print("[Mission02] USB transfer completed.")
+        else:
+            filesystem.remove_protected_file(result["path"])
+
+            return {
+                "success": false,
+                "error": "objective_update_failed"
+            }
+
+    return result
