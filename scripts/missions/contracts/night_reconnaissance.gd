@@ -9,7 +9,8 @@ const MissionObjective = preload(
 )
 
 const MISSION_ID: String = "night_reconnaissance"
-const REWARD: int = 500
+# Mission reward in satoshis (0.00184000 BTC).
+const REWARD: int = 184000
 
 const POSITION_DRONE: String = "position_drone"
 const START_MONITORING: String = "start_monitoring"
@@ -23,13 +24,24 @@ static func create() -> Mission:
         MISSION_ID,
         "Acesso silencioso",
         (
-            "Preciso que você obtenha uma credencial "
-            + "da rede corporativa. Utilize seu drone "
-            + "para realizar o monitoramento e envie "
-            + "o arquivo recuperado."
+            "Preciso que você obtenha as credenciais de acesso "
+            + "de uma rede corporativa.\n\n"
+            + "Vamos utilizar o JohnHacked para simular uma rede "
+            + "falsa e recuperar uma credencial durante a operação.\n\n"
+            + "O alvo fica nos andares superiores de um edifício "
+            + "comercial. Por isso, você vai precisar de um drone.\n\n"
+            + "Não quero chamar a atenção da segurança do prédio.\n\n"
+            + "Assim que tiver o arquivo, envie para mim. "
+            + "O pagamento será feito em Bitcoin após a entrega.\n\n"
+            + "Aguardo seu retorno."
         ),
         "Anônimo",
-        REWARD
+        REWARD,
+        (
+            "Tenho um serviço para você. Preciso das credenciais "
+            + "de uma rede corporativa. Deixei os detalhes "
+            + "na sua caixa de entrada."
+        )
     )
 
     var objectives := [

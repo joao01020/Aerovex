@@ -1,5 +1,14 @@
 extends VBoxContainer
 
+const MoneyLabel = preload(
+    "res://scripts/finance/money_label.gd"
+)
+
+const Currency = preload(
+    "res://scripts/finance/currency.gd"
+)
+
+
 const DesktopTheme = preload(
     "res://scripts/computer/desktop_theme.gd"
 )
@@ -309,9 +318,15 @@ func render_details() -> void:
         make_label(mission.description)
     )
 
-    var reward := make_label(
-        "Recompensa: $ %d,00" % mission.reward,
-        20
+    var reward := MoneyLabel.new()
+
+    reward.add_theme_font_size_override("font_size", 20)
+    reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+    reward.configure(
+        get_tree().current_scene.get_node_or_null("FinanceService"),
+        mission.reward,
+        "Recompensa: "
     )
 
     reward.modulate = Color("#79d5a4")
@@ -499,9 +514,14 @@ func render_actions(mission: Mission) -> void:
             actions.add_child(warning)
 
         Mission.State.COMPLETED:
-            var completed := make_label(
-                "Contrato concluído. Recompensa: $%d,00."
-                % mission.reward
+            var completed := MoneyLabel.new()
+
+            completed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+            completed.configure(
+                get_tree().current_scene.get_node_or_null("FinanceService"),
+                mission.reward,
+                "Contrato concluído. Recompensa: "
             )
 
             completed.modulate = Color("#79d5a4")
@@ -548,8 +568,9 @@ func submit_contract(id: String) -> void:
 
     if manager.submit_mission(id):
         status_label.text = (
-            "Contrato concluído. Você recebeu $%d,00."
-            % mission.reward
+            "Contrato concluído. Você recebeu "
+            + Currency.format_btc(mission.reward)
+            + "."
         )
 
         status_label.modulate = Color("#79d5a4")

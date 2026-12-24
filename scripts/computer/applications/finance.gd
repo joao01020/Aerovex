@@ -1,201 +1,149 @@
 extends VBoxContainer
 
-const DesktopTheme = preload(
-    "res://scripts/computer/desktop_theme.gd"
+const WalletPanel = preload(
+    "res://scripts/computer/applications/finance/wallet_panel.gd"
 )
 
-const Transaction = preload(
-    "res://scripts/finance/transaction.gd"
+const MarketPanel = preload(
+    "res://scripts/computer/applications/finance/market_panel.gd"
 )
 
-const ACCENT := Color("#79d5a4")
-const MUTED := Color("#8294a6")
-const EXPENSE := Color("#ffb347")
+const ExchangePanel = preload(
+    "res://scripts/computer/applications/finance/exchange_panel.gd"
+)
 
-var service
+const BankPanel = preload(
+    "res://scripts/computer/applications/finance/bank_panel.gd"
+)
 
-var balance_label: Label
-var income_label: Label
-var expense_label: Label
-var history: VBoxContainer
+var service: Node
+var tabs: TabContainer
 
 
-func initialize(finance_service) -> void:
+func initialize(finance_service: Node) -> void:
     service = finance_service
 
     size_flags_horizontal = Control.SIZE_EXPAND_FILL
     size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-    add_theme_constant_override("separation", 10)
+    add_theme_constant_override("separation", 8)
 
-    var heading := make_label("Central financeira", 20)
+    var heading := Label.new()
+
+    heading.text = "Central financeira"
+
+    heading.add_theme_font_size_override(
+        "font_size", 20
+    )
+
     add_child(heading)
-
     add_child(HSeparator.new())
 
-    var balance_panel := VBoxContainer.new()
-    add_child(balance_panel)
+    tabs = TabContainer.new()
 
-    balance_panel.add_child(
-        make_label("SALDO DISPONÍVEL", 13, MUTED)
+    tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+    add_child(tabs)
+
+    add_panel("Carteira", WalletPanel.new())
+    add_panel("Mercado", MarketPanel.new())
+    add_panel("Corretora", ExchangePanel.new())
+    add_panel("Banco", BankPanel.new())
+
+    tabs.current_tab = 0
+
+    configure_tutorial_guidance()
+
+
+func add_panel(title: String, panel: Control) -> void:
+    panel.name = title
+
+    tabs.add_child(panel)
+
+    panel.call("initialize", service)
+
+    tabs.set_tab_title(
+        tabs.get_tab_count() - 1,
+        title
     )
 
-    balance_label = make_label("$0,00", 36, ACCENT)
-    balance_panel.add_child(balance_label)
 
-    var summary := HBoxContainer.new()
-    summary.add_theme_constant_override("separation", 16)
-    add_child(summary)
+func get_current_section() -> String:
+    if not is_instance_valid(tabs):
+        return ""
 
-    var income := VBoxContainer.new()
-    income.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    summary.add_child(income)
+    match tabs.current_tab:
+        0:
+            return "wallet"
+        1:
+            return "market"
+        2:
+            return "exchange"
+        3:
+            return "bank"
 
-    income.add_child(
-        make_label("Total recebido", 13, MUTED)
+    return ""
+
+
+func configure_tutorial_guidance() -> void:
+    var tutorial = get_tree().get_first_node_in_group(
+        "tutorial_service"
     )
 
-    income_label = make_label("$0,00", 20, ACCENT)
-    income.add_child(income_label)
-
-    var expenses := VBoxContainer.new()
-    expenses.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    summary.add_child(expenses)
-
-    expenses.add_child(
-        make_label("Total gasto", 13, MUTED)
-    )
-
-    expense_label = make_label("$0,00", 20)
-    expenses.add_child(expense_label)
-
-    add_child(HSeparator.new())
-
-    add_child(
-        make_label("Histórico de transações", 17)
-    )
-
-    var scroll := ScrollContainer.new()
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-
-    add_child(scroll)
-
-    history = VBoxContainer.new()
-    history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-    scroll.add_child(history)
-
-    service.get_wallet().changed.connect(refresh)
-
-    refresh()
-
-
-func make_label(
-    text: String,
-    font_size: int,
-    color: Color = Color.WHITE
-) -> Label:
-    var label := Label.new()
-
-    label.text = text
-    label.modulate = color
-
-    label.add_theme_font_size_override(
-        "font_size",
-        font_size
-    )
-
-    return label
-
-
-func format_money(amount: int) -> String:
-    return "$%d,00" % amount
-
-
-func refresh() -> void:
-    balance_label.text = format_money(
-        service.get_balance()
-    )
-
-    for child in history.get_children():
-        history.remove_child(child)
-        child.queue_free()
-
-    var transactions: Array[Dictionary] = (
-        service.get_transactions()
-    )
-
-    var total_income: int = 0
-    var total_expense: int = 0
-
-    for transaction in transactions:
-        if transaction["type"] == Transaction.Type.CREDIT:
-            total_income += int(transaction["amount"])
-        else:
-            total_expense += int(transaction["amount"])
-
-    income_label.text = format_money(total_income)
-    expense_label.text = format_money(total_expense)
-
-    if transactions.is_empty():
-        history.add_child(
-            make_label(
-                "Nenhuma movimentação registrada.",
-                14,
-                MUTED
-            )
-        )
-
+    if not is_instance_valid(tutorial):
         return
 
-    transactions.reverse()
+    tutorial.step_changed.connect(update_tutorial_guidance)
 
-    for transaction in transactions:
-        render_transaction(transaction)
-
-
-func render_transaction(transaction: Dictionary) -> void:
-    var row := HBoxContainer.new()
-    history.add_child(row)
-
-    var credit: bool = (
-        transaction["type"] == Transaction.Type.CREDIT
+    update_tutorial_guidance(
+        tutorial.get_current_step()
     )
 
-    var information := VBoxContainer.new()
 
-    information.size_flags_horizontal = (
-        Control.SIZE_EXPAND_FILL
+func update_tutorial_guidance(step: int) -> void:
+    var tutorial = get_tree().get_first_node_in_group(
+        "tutorial_service"
     )
 
-    row.add_child(information)
+    if not is_instance_valid(tutorial):
+        return
 
-    information.add_child(
-        make_label(
-            str(transaction["description"]),
-            15
+    var tab_bar := tabs.get_tab_bar()
+
+    for index in range(tabs.get_tab_count()):
+        tab_bar.set_tab_title(
+            index,
+            ["Carteira", "Mercado", "Corretora", "Banco"][index]
         )
-    )
 
-    information.add_child(
-        make_label(
-            "Recebimento" if credit else "Pagamento",
-            12,
-            MUTED
+    var target: int = -1
+
+    match step:
+        tutorial.Step.CHECK_PAYMENT:
+            target = 0
+
+        tutorial.Step.CHECK_MARKET:
+            target = 1
+
+        tutorial.Step.OPEN_EXCHANGE:
+            target = 2
+
+        tutorial.Step.CONVERT_BITCOIN:
+            target = 2
+
+        tutorial.Step.CHECK_BANK:
+            target = 3
+
+    if target >= 0:
+        tab_bar.set_tab_title(
+            target,
+            "» " + tab_bar.get_tab_title(target)
         )
-    )
 
-    var prefix := "+" if credit else "-"
+    var exchange_panel = tabs.get_tab_control(2)
 
-    row.add_child(
-        make_label(
-            prefix + format_money(
-                int(transaction["amount"])
-            ),
-            16,
-            ACCENT if credit else EXPENSE
+    if is_instance_valid(exchange_panel):
+        exchange_panel.set_tutorial_highlight(
+            step == tutorial.Step.CONVERT_BITCOIN
         )
-    )
-
-    history.add_child(HSeparator.new())

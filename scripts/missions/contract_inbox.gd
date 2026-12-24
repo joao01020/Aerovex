@@ -82,6 +82,7 @@ func get_offer(id: String) -> Dictionary:
         "id": mission.mission_id,
         "title": mission.title,
         "description": mission.description,
+        "summary": mission.summary,
         "contractor": mission.contractor,
         "reward": mission.reward,
         "state": offer["state"]

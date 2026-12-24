@@ -1171,7 +1171,7 @@ func update_dock_highlights() -> void:
         ]:
             target = "Contratos"
 
-        elif step == tutorial_service.Step.CHECK_PAYMENT:
+        elif tutorial_service.is_financial_step():
             target = "Finanças"
 
         if application_window.visible:

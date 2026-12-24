@@ -22,6 +22,7 @@ enum State {
 var mission_id: String
 var title: String
 var description: String
+var summary: String
 var contractor: String
 var reward: int
 
@@ -36,11 +37,13 @@ func _init(
     mission_title: String,
     mission_description: String,
     mission_contractor: String,
-    mission_reward: int
+    mission_reward: int,
+    mission_summary: String = ""
 ) -> void:
     mission_id = id
     title = mission_title
     description = mission_description
+    summary = mission_summary if not mission_summary.is_empty() else description
     contractor = mission_contractor
     reward = maxi(mission_reward, 0)
 
@@ -277,6 +280,7 @@ func get_information() -> Dictionary:
         "id": mission_id,
         "title": title,
         "description": description,
+        "summary": summary,
         "contractor": contractor,
         "reward": reward,
         "state": state,

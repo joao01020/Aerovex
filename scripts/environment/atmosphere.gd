@@ -1,6 +1,7 @@
 extends WorldEnvironment
 
 signal daylight_changed(value: float)
+signal world_time_advanced(seconds: float)
 
 @export var cycle_duration: float = 86400.0
 @export var current_hour: float = 23.0
@@ -101,6 +102,8 @@ func _process(_delta: float) -> void:
 		current_hour + elapsed * 24.0 / cycle_duration,
 		24.0
 	)
+
+	world_time_advanced.emit(elapsed * 86400.0 / cycle_duration)
 
 	update_timer += elapsed
 

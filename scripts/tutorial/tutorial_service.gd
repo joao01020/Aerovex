@@ -50,6 +50,10 @@ enum Step {
     OPEN_CONTRACTS,
     SUBMIT_CONTRACT,
     CHECK_PAYMENT,
+    CHECK_MARKET,
+    OPEN_EXCHANGE,
+    CONVERT_BITCOIN,
+    CHECK_BANK,
     COMPLETED
 }
 
@@ -227,7 +231,7 @@ func is_drone_near_launch_area() -> bool:
 func is_delivery_step() -> bool:
     return (
         current_step >= Step.RETURN_TO_COMPUTER
-        and current_step <= Step.CHECK_PAYMENT
+        and current_step <= Step.CHECK_BANK
     )
 
 
@@ -532,7 +536,31 @@ func get_instruction() -> Dictionary:
         Step.CHECK_PAYMENT:
             return {
                 "title": "Pagamento recebido!",
-                "description": "Abra Finanças para consultar seu saldo."
+                "description": "Abra Finanças e consulte sua recompensa em Bitcoin."
+            }
+
+        Step.CHECK_MARKET:
+            return {
+                "title": "Conheça o mercado.",
+                "description": "Acesse Mercado. O valor do Bitcoin varia com o passar do tempo."
+            }
+
+        Step.OPEN_EXCHANGE:
+            return {
+                "title": "Acesse a corretora.",
+                "description": "Selecione Corretora para converter Bitcoin em reais."
+            }
+
+        Step.CONVERT_BITCOIN:
+            return {
+                "title": "Realize sua primeira conversão.",
+                "description": "Selecione uma parte do seu Bitcoin e confirme a conversão. Você pode guardar o restante na carteira."
+            }
+
+        Step.CHECK_BANK:
+            return {
+                "title": "Consulte sua conta bancária.",
+                "description": "Acesse Banco para verificar seu saldo em reais."
             }
 
     return {}
@@ -993,9 +1021,26 @@ func update_delivery_tutorial() -> void:
                 advance_to(Step.CHECK_PAYMENT)
 
         Step.CHECK_PAYMENT:
-            if paid and is_application_open("Finanças"):
-                advance_to(Step.COMPLETED)
-                print("[Tutorial] First mission tutorial completed.")
+            if paid and is_finance_section_open("wallet"):
+                advance_to(Step.CHECK_MARKET)
+
+        Step.CHECK_MARKET:
+            if is_finance_section_open("market"):
+                advance_to(Step.OPEN_EXCHANGE)
+
+        Step.OPEN_EXCHANGE:
+            if is_finance_section_open("exchange"):
+                advance_to(Step.CONVERT_BITCOIN)
+
+        Step.CONVERT_BITCOIN:
+            if not finance_service.get_conversion_history().is_empty():
+                advance_to(Step.CHECK_BANK)
+
+        Step.CHECK_BANK:
+            if is_finance_section_open("bank"):
+                if advance_to(Step.COMPLETED):
+                    print("[Tutorial] Financial tutorial completed.")
+                    print("[Tutorial] First mission tutorial completed.")
 
 
 func synchronize_recovery_progress() -> void:
@@ -1044,3 +1089,25 @@ func synchronize_recovery_progress() -> void:
     advance_to(Step.RETURN_TO_COMPUTER)
 
     print("[Tutorial] Recovery progress synchronized.")
+
+
+func is_finance_section_open(section: String) -> bool:
+    if not is_application_open("Finanças"):
+        return false
+
+    var application = desktop.active_application
+
+    if not is_instance_valid(application):
+        return false
+
+    if not application.has_method("get_current_section"):
+        return false
+
+    return application.get_current_section() == section
+
+
+func is_financial_step() -> bool:
+    return (
+        current_step >= Step.CHECK_PAYMENT
+        and current_step <= Step.CHECK_BANK
+    )

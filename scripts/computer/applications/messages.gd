@@ -1,5 +1,15 @@
 extends VBoxContainer
 
+const MoneyLabel = preload(
+    "res://scripts/finance/money_label.gd"
+)
+
+
+const Currency = preload(
+    "res://scripts/finance/currency.gd"
+)
+
+
 const DesktopTheme = preload(
     "res://scripts/computer/desktop_theme.gd"
 )
@@ -390,13 +400,37 @@ func render_message() -> void:
     reward_heading.modulate = Color("#8294a6")
     reward_layout.add_child(reward_heading)
 
+    var reward_satoshis: int = int(offer["reward"])
+
+    var finance = get_tree().current_scene.get_node_or_null(
+        "FinanceService"
+    )
+
     var reward := make_label(
-        "$ %d,00" % offer["reward"], 24
+        Currency.format_btc(reward_satoshis), 24
     )
 
     reward.modulate = Color("#79d5a4")
-
     reward_layout.add_child(reward)
+
+    var reward_estimate := MoneyLabel.new()
+
+    reward_estimate.add_theme_font_size_override(
+        "font_size", 14
+    )
+
+    reward_estimate.modulate = Color("#94a3b8")
+
+    reward_layout.add_child(reward_estimate)
+
+    reward_estimate.configure(
+        finance,
+        reward_satoshis,
+        "",
+        false,
+        true
+    )
+
 
     render_actions(offer)
 

@@ -5,6 +5,11 @@ const MUTED := Color("#94a3b8")
 const DISPLAY_DURATION: float = 8.0
 const FADE_DURATION: float = 0.5
 
+const POSTPONE_DURATION: float = 5.0
+
+var contract_postponed: bool = false
+var postpone_remaining: float = 0.0
+
 var remaining_time: float = DISPLAY_DURATION
 var incident_tutorial_visible: bool = false
 
@@ -28,6 +33,10 @@ func _ready() -> void:
     create_interface()
 
     tutorial.step_changed.connect(on_step_changed)
+
+    desktop.offer_popup.offer_postponed.connect(
+        on_offer_postponed
+    )
 
     refresh()
 
@@ -122,6 +131,9 @@ func make_label(
 
 
 func on_step_changed(_step: int) -> void:
+    contract_postponed = false
+    postpone_remaining = 0.0
+
     remaining_time = DISPLAY_DURATION
     panel.modulate.a = 1.0
     refresh()
@@ -136,7 +148,9 @@ func refresh() -> void:
         tutorial.get_instruction()
     )
 
-    if tutorial.is_delivery_step():
+    if tutorial.is_financial_step():
+        heading_label.text = "EDUCAÇÃO FINANCEIRA"
+    elif tutorial.is_delivery_step():
         heading_label.text = "ENTREGA DA OPERAÇÃO"
     elif tutorial.is_recovery_step():
         heading_label.text = "RECUPERAÇÃO"
@@ -170,6 +184,20 @@ func _process(_delta: float) -> void:
         refresh()
 
     var step: int = tutorial.get_current_step()
+
+    if contract_postponed and step in [
+        tutorial.Step.CHECK_MESSAGES,
+        tutorial.Step.REVIEW_CONTRACT
+    ]:
+        postpone_remaining = maxf(
+            0.0,
+            postpone_remaining - _delta
+        )
+
+        if postpone_remaining <= 0.0:
+            panel.hide()
+            return
+
 
     var desktop_step: bool = (
         step == tutorial.Step.CHECK_MESSAGES
@@ -306,3 +334,8 @@ func update_incident_tutorial() -> void:
 
     panel.modulate.a = 1.0
     panel.show()
+
+
+func on_offer_postponed() -> void:
+    contract_postponed = true
+    postpone_remaining = POSTPONE_DURATION
