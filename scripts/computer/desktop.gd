@@ -133,6 +133,11 @@ func _ready() -> void:
         is_drone_available
     )
 
+    device_manager.set_connection_guard(
+        "board-001",
+        is_esp32_available
+    )
+
     inventory.inventory_changed.connect(
         synchronize_drone_connection
     )
@@ -1389,3 +1394,7 @@ func synchronize_mission_usb_connection() -> void:
     device_manager.unregister_device(
         USBData.DEVICE_ID
     )
+
+
+func is_esp32_available() -> bool:
+    return inventory.has_equipment("board-001")

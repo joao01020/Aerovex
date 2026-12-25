@@ -11,6 +11,7 @@ const MUTED := Color("#94a3b8")
 
 var has_drone: bool = false
 var has_usb: bool = false
+var has_esp32: bool = false
 var drone_selected: bool = false
 var integrity: float = 100.0
 var tutorial_highlight: bool = false
@@ -162,6 +163,13 @@ func draw_slot(center: Vector2, index: int) -> void:
             border = ACCENT
             border_width = 2.0
 
+    if index == 2 and has_esp32:
+        fill = Color(0.12, 0.19, 0.20, 0.92)
+
+        if hovered_slot == 2:
+            border = ACCENT
+            border_width = 2.0
+
     if hovered_slot == index:
         fill = Color(0.12, 0.28, 0.23, 0.94)
         border = ACCENT
@@ -188,6 +196,8 @@ func draw_slot(center: Vector2, index: int) -> void:
         draw_drone_icon(icon_position)
     elif index == 1 and has_usb:
         draw_usb_icon(icon_position)
+    elif index == 2 and has_esp32:
+        draw_esp32_icon(icon_position)
     else:
         draw_circle(
             icon_position,
@@ -247,6 +257,7 @@ func draw_center_information(center: Vector2) -> void:
         and not (
             (hovered_slot == 0 and has_drone)
             or (hovered_slot == 1 and has_usb)
+            or (hovered_slot == 2 and has_esp32)
         )
     ):
         draw_centered_text(
@@ -257,6 +268,37 @@ func draw_center_information(center: Vector2) -> void:
         )
         return
 
+
+    if has_esp32 and (
+        hovered_slot == 2
+        or (
+            hovered_slot == -1
+            and not has_drone
+            and not has_usb
+        )
+    ):
+        draw_centered_text(
+            "ESP32",
+            center + Vector2(0, -10),
+            18,
+            Color.WHITE
+        )
+
+        draw_centered_text(
+            "Equipamento",
+            center + Vector2(0, 10),
+            11,
+            MUTED
+        )
+
+        draw_centered_text(
+            "Armazenado",
+            center + Vector2(0, 28),
+            11,
+            ACCENT
+        )
+
+        return
 
     if has_usb and (hovered_slot == 1 or not has_drone):
         draw_centered_text(
@@ -412,3 +454,51 @@ func confirm_hardware_selection() -> void:
 
     if hovered_slot == 0 and has_drone:
         drone_pressed.emit()
+
+
+func update_esp32(available: bool) -> void:
+    if has_esp32 == available:
+        return
+
+    has_esp32 = available
+    queue_redraw()
+
+
+func draw_esp32_icon(center: Vector2) -> void:
+    var color := ACCENT if hovered_slot == 2 else Color("#b9cbd0")
+
+    var board := Rect2(
+        center + Vector2(-12, -23),
+        Vector2(24, 46)
+    )
+
+    draw_rect(board, Color("#183c30"))
+    draw_rect(board, color, false, 1.5)
+
+    draw_rect(
+        Rect2(center + Vector2(-8, -17), Vector2(16, 18)),
+        Color("#b8c2c7")
+    )
+
+    draw_rect(
+        Rect2(center + Vector2(-5, 5), Vector2(10, 9)),
+        Color("#171b20")
+    )
+
+    draw_rect(
+        Rect2(center + Vector2(-5, 17), Vector2(10, 8)),
+        Color("#b8c2c7")
+    )
+
+    for side in [-1.0, 1.0]:
+        for index in range(10):
+            draw_rect(
+                Rect2(
+                    center + Vector2(
+                        side * 10.0 - 1.0,
+                        -19.0 + index * 4.0
+                    ),
+                    Vector2(2, 2)
+                ),
+                Color("#c5a45b")
+            )

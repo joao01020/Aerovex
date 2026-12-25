@@ -197,6 +197,10 @@ func refresh() -> void:
         inventory.has_mission_item("mission_02_usb")
     )
 
+    wheel.update_esp32(
+        inventory.has_equipment("board-001")
+    )
+
     quick_slot.text = "[1] Drone  |  [0] Desequipar"
 
 

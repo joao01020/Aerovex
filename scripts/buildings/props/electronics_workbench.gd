@@ -1,5 +1,9 @@
 extends RefCounted
 
+const ESP32Pickup = preload(
+    "res://scripts/environment/equipment/esp32_pickup.gd"
+)
+
 const DARK := Color("#25292d")
 const STEEL := Color("#92999d")
 const GREEN := Color("#286344")
@@ -25,9 +29,8 @@ func generate(
         workbench + Vector3(0.94, 0.91, -0.24)
     )
 
-    create_circuit_board(
-        workbench + Vector3(-0.25, 0.93, 0.12),
-        0.34, 0.24, 0.12
+    create_esp32(
+        workbench + Vector3(-0.25, 0.931, 0.12)
     )
 
     create_circuit_board(
@@ -320,3 +323,17 @@ func create_power_supply(origin: Vector3) -> void:
                 ),
                 Vector3(0.003, 0.10, 0.012),
                 BLACK)
+
+
+func create_esp32(origin: Vector3) -> void:
+    var board := ESP32Pickup.new()
+
+    board.name = "ESP32Pickup"
+    board.position = origin
+    board.rotation.y = 0.12
+
+    residence.add_child(board)
+
+    board.call_deferred("resolve_inventory")
+
+    print("[ElectronicsWorkbench] ESP32 generated.")
