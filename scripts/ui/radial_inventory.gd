@@ -3,6 +3,7 @@ extends Control
 signal drone_pressed
 
 const SLOT_COUNT: int = 8
+const HARDWARE_DEADZONE: float = 0.35
 const OUTER_RADIUS: float = 140.0
 const INNER_RADIUS: float = 65.0
 const ACCENT := Color("#7fffd0")
@@ -20,6 +21,7 @@ var pulse_time: float = 0.0
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
     mouse_exited.connect(clear_hover)
+    add_to_group("radial_inventory")
 
 
 func _process(delta: float) -> void:
@@ -160,6 +162,11 @@ func draw_slot(center: Vector2, index: int) -> void:
             border = ACCENT
             border_width = 2.0
 
+    if hovered_slot == index:
+        fill = Color(0.12, 0.28, 0.23, 0.94)
+        border = ACCENT
+        border_width = 2.0
+
     draw_colored_polygon(points, fill)
 
     points.append(points[0])
@@ -235,6 +242,22 @@ func draw_drone_icon(center: Vector2) -> void:
 
 
 func draw_center_information(center: Vector2) -> void:
+    if (
+        hovered_slot >= 0
+        and not (
+            (hovered_slot == 0 and has_drone)
+            or (hovered_slot == 1 and has_usb)
+        )
+    ):
+        draw_centered_text(
+            "Vazio",
+            center + Vector2(0, 5),
+            18,
+            MUTED
+        )
+        return
+
+
     if has_usb and (hovered_slot == 1 or not has_drone):
         draw_centered_text(
             "Pendrive",
@@ -361,3 +384,31 @@ func draw_usb_icon(center: Vector2) -> void:
             Rect2(center + Vector2(x, -16), Vector2(2, 3)),
             Color("#34414b")
         )
+
+
+func update_hardware_selection(direction: Vector2) -> void:
+    if not is_visible_in_tree():
+        return
+
+    if direction.length() < HARDWARE_DEADZONE:
+        return
+
+    var point := (
+        size / 2.0
+        + direction.normalized()
+        * (INNER_RADIUS + OUTER_RADIUS) / 2.0
+    )
+
+    var slot := get_slot_at(point)
+
+    if slot != hovered_slot:
+        hovered_slot = slot
+        queue_redraw()
+
+
+func confirm_hardware_selection() -> void:
+    if not is_visible_in_tree():
+        return
+
+    if hovered_slot == 0 and has_drone:
+        drone_pressed.emit()

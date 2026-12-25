@@ -45,6 +45,8 @@ enum FlightMode {
 
 var controls_enabled: bool = true
 
+var hardware_controller: Node
+
 var target_altitude: float = 0.0
 var desired_velocity := Vector3.ZERO
 
@@ -88,7 +90,7 @@ func _physics_process(delta: float) -> void:
 		if not controls_enabled:
 			return
 
-		if not Input.is_physical_key_pressed(KEY_SPACE):
+		if not (Input.is_physical_key_pressed(KEY_SPACE) or get_hardware_axis("throttle") > 0.2):
 			return
 
 		if not grounded:
@@ -134,6 +136,15 @@ func _physics_process(delta: float) -> void:
 	if controls_enabled and Input.is_physical_key_pressed(KEY_E):
 		yaw_input -= 1.0
 
+	if controls_enabled:
+		input_direction.x += get_hardware_axis("roll")
+		input_direction.z -= get_hardware_axis("pitch")
+		vertical_input += get_hardware_axis("throttle")
+		yaw_input -= get_hardware_axis("yaw")
+
+	vertical_input = clampf(vertical_input, -1.0, 1.0)
+	yaw_input = clampf(yaw_input, -1.0, 1.0)
+
 	if grounded and vertical_input < 0.0:
 		aircraft_state.transition_to(
 			AircraftState.State.ARMED
@@ -147,7 +158,7 @@ func _physics_process(delta: float) -> void:
 		print("[Aircraft] Landed")
 		return
 
-	input_direction = input_direction.normalized()
+	input_direction = input_direction.limit_length(1.0)
 
 	update_horizontal(
 		input_direction,
@@ -874,3 +885,20 @@ func stabilize_ground_rest(
 	desired_velocity = Vector3.ZERO
 	target_altitude = state.transform.origin.y
 	state.sleeping = true
+
+
+func set_hardware_controller(controller: Node) -> void:
+	hardware_controller = controller
+
+
+func get_hardware_axis(axis: String) -> float:
+	if not controls_enabled:
+		return 0.0
+
+	if not is_instance_valid(hardware_controller):
+		return 0.0
+
+	if not hardware_controller.connected:
+		return 0.0
+
+	return float(hardware_controller.get(axis))

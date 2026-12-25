@@ -8,6 +8,11 @@ extends CharacterBody3D
 
 var controls_enabled: bool = false
 
+@export var controller_look_speed: float = 2.0
+
+var hardware_controller: Node
+
+
 @onready var inventory = $"../PlayerInventory"
 
 var gravity: float = ProjectSettings.get_setting(
@@ -84,8 +89,18 @@ func _physics_process(delta: float) -> void:
         if is_on_floor() and Input.is_physical_key_pressed(KEY_SPACE):
             velocity.y = jump_velocity
 
+    if (
+        controls_enabled
+        and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+        and not inventory.inventory_open
+    ):
+        direction.x += get_hardware_axis("yaw")
+        direction.z -= get_hardware_axis("throttle")
+
+        update_hardware_camera(delta)
+
     direction = (
-        global_transform.basis * direction.normalized()
+        global_transform.basis * direction.limit_length(1.0)
     )
 
     var speed := walk_speed
@@ -106,3 +121,39 @@ func _physics_process(delta: float) -> void:
     )
 
     move_and_slide()
+
+
+func set_hardware_controller(controller: Node) -> void:
+    hardware_controller = controller
+
+
+func get_hardware_axis(axis: String) -> float:
+    if not controls_enabled:
+        return 0.0
+
+    if not is_instance_valid(hardware_controller):
+        return 0.0
+
+    if not hardware_controller.connected:
+        return 0.0
+
+    return float(hardware_controller.get(axis))
+
+
+func update_hardware_camera(delta: float) -> void:
+    var horizontal := get_hardware_axis("roll")
+    var vertical := get_hardware_axis("pitch")
+
+    rotate_y(
+        -horizontal * controller_look_speed * delta
+    )
+
+    head.rotate_x(
+        vertical * controller_look_speed * delta
+    )
+
+    head.rotation.x = clampf(
+        head.rotation.x,
+        deg_to_rad(-89.0),
+        deg_to_rad(89.0)
+    )
