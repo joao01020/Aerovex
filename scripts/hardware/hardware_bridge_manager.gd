@@ -1,9 +1,10 @@
 extends Node
 
-const RETRY_INTERVAL: float = 3.0
+const RETRY_INTERVAL: float = 10.0
 
 var process_id: int = -1
 var elapsed: float = 0.0
+var last_start_error: String = ""
 
 
 func _ready() -> void:
@@ -24,11 +25,11 @@ func start_bridge() -> void:
     )
 
     if not FileAccess.file_exists(python):
-        push_warning("[Hardware] Python nao encontrado.")
+        report_start_failure("[Hardware] Python nao encontrado.")
         return
 
     if not FileAccess.file_exists(bridge):
-        push_warning("[Hardware] Bridge nao encontrado.")
+        report_start_failure("[Hardware] Bridge nao encontrado.")
         return
 
     process_id = OS.create_process(
@@ -38,8 +39,10 @@ func start_bridge() -> void:
     )
 
     if process_id <= 0:
-        push_warning("[Hardware] Falha ao iniciar bridge.")
+        report_start_failure("[Hardware] Falha ao iniciar bridge.")
         return
+
+    last_start_error = ""
 
     print("[Hardware] Bridge iniciado. PID: ", process_id)
 
@@ -70,3 +73,11 @@ func stop_bridge() -> void:
 
 func _exit_tree() -> void:
     stop_bridge()
+
+
+func report_start_failure(message: String) -> void:
+    if message == last_start_error:
+        return
+
+    last_start_error = message
+    push_warning(message)

@@ -1,5 +1,6 @@
 import json
 import socket
+import time
 import serial
 from serial.tools import list_ports
 
@@ -8,12 +9,10 @@ def find_controller():
         if port.vid == 0x303A and port.pid == 0x1001:
             return port.device
 
-    raise SystemExit(
-        "[Controle] ESP32 nao encontrado."
-    )
+    return None
 
 
-PORT = find_controller()
+RECONNECT_INTERVAL = 2.0
 BAUD = 115200
 
 HOST = "127.0.0.1"
@@ -78,64 +77,118 @@ def main():
         socket.SOCK_DGRAM
     )
 
+    sock.bind((HOST, 0))
     sock.setblocking(False)
 
     arm_events = 0
-
-    print("[Controller] Connecting to", PORT)
+    state = None
 
     try:
-        with serial.Serial(
-            PORT, BAUD, timeout=0.2
-        ) as device:
+        while True:
+            try:
+                port = find_controller()
 
-            print("[Controller] USB connected")
-            print("[Controller] UDP:", HOST, UDP_PORT)
+                if port is None:
+                    if state != "waiting":
+                        print(
+                            "[Controller] Waiting for ESP32 connection.",
+                            flush=True
+                        )
 
-            while True:
-                forward_telemetry(sock, device)
-                line = device.readline().decode(
-                    "utf-8", errors="ignore"
-                ).strip()
+                    state = "waiting"
 
-                try:
-                    values = list(map(int, line.split(",")))
-                except ValueError:
+                    time.sleep(RECONNECT_INTERVAL)
                     continue
 
-                if len(values) != 6:
-                    continue
+                with serial.Serial(
+                    port,
+                    BAUD,
+                    timeout=0.2,
+                    write_timeout=0.2
+                ) as device:
 
-                if not all(
-                    0 <= v <= 4095 for v in values[:4]
-                ):
-                    continue
+                    state = "connected"
 
-                if any(v not in (0, 1) for v in values[4:]):
-                    continue
+                    print(
+                        "[Controller] USB connected:",
+                        port,
+                        flush=True
+                    )
 
-                if values[5]:
-                    arm_events += 1
+                    print(
+                        "[Controller] UDP:",
+                        HOST,
+                        UDP_PORT,
+                        flush=True
+                    )
 
-                packet = {
-                    "yaw": -normalize(values[1], 1),
-                    "throttle": -normalize(values[0], 0),
-                    "roll": -normalize(values[3], 3),
-                    "pitch": -normalize(values[2], 2),
-                    "button": bool(values[4]),
-                    "arm_events": arm_events
-                }
+                    while True:
+                        forward_telemetry(sock, device)
 
-                sock.sendto(
-                    json.dumps(packet).encode("utf-8"),
-                    (HOST, UDP_PORT)
-                )
+                        line = device.readline().decode(
+                            "utf-8",
+                            errors="ignore"
+                        ).strip()
+
+                        if not line:
+                            continue
+
+                        try:
+                            values = list(
+                                map(int, line.split(","))
+                            )
+                        except ValueError:
+                            continue
+
+                        if len(values) != 6:
+                            continue
+
+                        if not all(
+                            0 <= v <= 4095
+                            for v in values[:4]
+                        ):
+                            continue
+
+                        if any(
+                            v not in (0, 1)
+                            for v in values[4:]
+                        ):
+                            continue
+
+                        if values[5]:
+                            arm_events += 1
+
+                        packet = {
+                            "yaw": -normalize(values[1], 1),
+                            "throttle": -normalize(values[0], 0),
+                            "roll": -normalize(values[3], 3),
+                            "pitch": -normalize(values[2], 2),
+                            "button": bool(values[4]),
+                            "arm_events": arm_events
+                        }
+
+                        try:
+                            sock.sendto(
+                                json.dumps(packet).encode("utf-8"),
+                                (HOST, UDP_PORT)
+                            )
+                        except BlockingIOError:
+                            continue
+
+            except (serial.SerialException, OSError) as error:
+                if state != "disconnected":
+                    print(
+                        "[Controller] Connection unavailable:",
+                        error,
+                        flush=True
+                    )
+
+                state = "disconnected"
+
+                time.sleep(RECONNECT_INTERVAL)
 
     except KeyboardInterrupt:
-        print("\n[Controller] Stopped")
-
-    except serial.SerialException as error:
-        print("[Controller] Serial error:", error)
+        print("[Controller] Stopped", flush=True)
 
     finally:
         sock.close()
