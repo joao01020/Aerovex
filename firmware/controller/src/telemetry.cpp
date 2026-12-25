@@ -18,7 +18,7 @@ void parsePacket(const char* packet) {
 
     int fields = sscanf(
         packet,
-        "TEL;%8[^;];%d;%d;%d;%d;%d;%31[^;];%31[^;];%15[^;];%d;%d;%d",
+        "TEL;%8[^;];%d;%d;%d;%d;%d;%31[^;];%31[^;];%15[^;];%d;%d;%d;%31[^;]",
         next.clock,
         &next.integrity,
         &next.motors[0],
@@ -30,10 +30,11 @@ void parsePacket(const char* packet) {
         next.change,
         &next.securityStatus,
         &next.exposure,
-        &next.compromised
+        &next.compromised,
+        next.balanceBrl
     );
 
-    if (fields != 9 && fields != 12) {
+    if (fields != 9 && fields != 12 && fields != 13) {
         return;
     }
 

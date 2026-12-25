@@ -285,33 +285,53 @@ void drawIntegrity(const TelemetryData& data) {
     drawFooter();
 }
 
+
 void drawEconomy(const TelemetryData& data) {
-    drawHeader("MERCADO VIRTUAL");
+    drawHeader("CARTEIRA VIRTUAL");
 
-    smallFont();
-
-    display.drawUTF8(2, 21, "SALDO BTC");
+    display.setFont(u8g2_font_5x7_tf);
+    display.drawStr(2, 18, "SALDO BTC");
 
     display.setFont(u8g2_font_7x13B_tf);
-    display.drawStr(2, 34, data.balance);
 
-    smallFont();
+    if (display.getStrWidth(data.balance) > 124) {
+        display.setFont(u8g2_font_5x7_tf);
+    }
 
-    display.drawUTF8(2, 43, "COTAÇÃO");
+    display.drawStr(2, 30, data.balance);
+
+    display.setFont(u8g2_font_7x13B_tf);
+
+    if (display.getStrWidth(data.balanceBrl) > 124) {
+        display.setFont(u8g2_font_5x7_tf);
+    }
+
+    display.drawStr(2, 41, data.balanceBrl);
+
+    for (int x = 2; x < 126; x += 4) {
+        display.drawHLine(x, 44, 2);
+    }
+
+    display.setFont(u8g2_font_5x7_tf);
 
     int changeWidth = display.getStrWidth(data.change);
+    int priceWidth = display.getStrWidth(data.price);
 
-    display.drawStr(
-        max(0, 126 - changeWidth),
-        43,
-        data.change
-    );
+    if (priceWidth + changeWidth + 6 <= 124) {
+        display.drawStr(2, 53, data.price);
 
-    display.setFont(u8g2_font_6x10_tf);
-    display.drawStr(2, 53, data.price);
+        display.drawStr(
+            126 - changeWidth,
+            53,
+            data.change
+        );
+    } else {
+        display.drawStr(2, 53, data.price);
+    }
 
     drawFooter();
 }
+
 
 
 void drawSecurityCamera() {

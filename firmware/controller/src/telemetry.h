@@ -9,6 +9,7 @@ struct TelemetryData {
     int motors[4] = {0, 0, 0, 0};
 
     char balance[32] = "--";
+    char balanceBrl[32] = "--";
     char price[32] = "--";
     char change[16] = "--";
 

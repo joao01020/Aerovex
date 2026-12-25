@@ -70,7 +70,6 @@ def forward_telemetry(sock, device):
 
     if latest is not None:
         device.write(latest)
-        print(latest.decode().strip(), flush=True)
 
 
 def main():

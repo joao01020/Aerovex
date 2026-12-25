@@ -34,9 +34,13 @@ func collect(world: Node) -> String:
         "%+.2f%%" % finance.get_market().get_change_percent()
     ).replace(".", ",")
 
+    var balance_brl: String = finance.format_brl(
+        finance.estimate_brl(finance.get_balance())
+    )
+
     var security := surveillance_telemetry.collect(world)
 
-    return "TEL;%s;%d;%d;%d;%d;%d;%s;%s;%s;%d;%d;%d\n" % [
+    return "TEL;%s;%d;%d;%d;%d;%d;%s;%s;%s;%d;%d;%d;%s\n" % [
         atmosphere.get_world_time(),
         roundi(drone.get_integrity()),
         roundi(motors[0]),
@@ -48,5 +52,6 @@ func collect(world: Node) -> String:
         change,
         int(security["status"]),
         int(security["exposure"]),
-        int(security["compromised"])
+        int(security["compromised"]),
+        balance_brl
     ]
