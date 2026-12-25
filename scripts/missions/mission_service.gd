@@ -1124,6 +1124,3 @@ func sync_mission_03_security_progress(delta: float) -> void:
                     SecurityNotification.Priority.HIGH,
                     8.0
                 )
-
-
-
