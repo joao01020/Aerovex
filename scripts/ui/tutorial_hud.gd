@@ -7,6 +7,11 @@ const FADE_DURATION: float = 0.5
 
 const POSTPONE_DURATION: float = 5.0
 
+const Mission03 = preload(
+    "res://scripts/missions/contracts/mission_03.gd"
+)
+
+
 var contract_postponed: bool = false
 var postpone_remaining: float = 0.0
 
@@ -182,6 +187,11 @@ func _process(_delta: float) -> void:
     if incident_tutorial_visible:
         incident_tutorial_visible = false
         refresh()
+
+    if is_instance_valid(mission_service):
+        if update_mission_03_tutorial(mission_service):
+            return
+
 
     if tutorial.is_completed():
         update_mission_02_tutorial()
@@ -373,6 +383,154 @@ func update_mission_02_tutorial() -> void:
 
     panel.offset_top = 48.0
     panel.offset_bottom = 134.0
+
+    panel.modulate.a = 1.0
+    panel.show()
+
+
+func update_mission_03_tutorial(mission_service) -> bool:
+    var manager = mission_service.get_manager()
+
+    var mission = manager.get_mission(
+        Mission03.MISSION_ID
+    )
+
+    var debug_mode: bool = (
+        OS.is_debug_build()
+        and "--test-security-alert" in OS.get_cmdline_user_args()
+    )
+
+    var active: bool = (
+        mission != null
+        and mission == manager.get_active_mission()
+    )
+
+    if not active:
+        if not debug_mode:
+            return false
+
+        if (
+            mission != null
+            and mission.state == mission.State.COMPLETED
+        ):
+            panel.hide()
+            return true
+
+        if desktop.desktop_open:
+            show_mission_03_instruction(
+                "Verifique a segurança do sistema.",
+                "Aguarde a notificação de ameaça detectada."
+            )
+        else:
+            show_mission_03_instruction(
+                "Acesse o computador.",
+                "Abra o computador para investigar a ameaça."
+            )
+
+        return true
+
+    if not desktop.desktop_open:
+        show_mission_03_instruction(
+            "Retorne ao computador.",
+            "Continue a investigação no aplicativo Segurança."
+        )
+
+        return true
+
+    var event: Dictionary = (
+        mission_service.computer_security.get_event(
+            mission_service.mission_03_event_id
+        )
+    )
+
+    if event.is_empty():
+        panel.hide()
+        return true
+
+    if event.get("quarantined", false):
+        if mission_service.mission_03_message_sent:
+            show_mission_03_instruction(
+                "Leia a mensagem do comprador.",
+                "Abra o aplicativo Mensagens e consulte "
+                + "a mensagem de Anônimo."
+            )
+        else:
+            show_mission_03_instruction(
+                "Aguarde.",
+                "A ameaça foi neutralizada."
+            )
+
+    elif event.get("origin", "unknown") == "usb":
+        show_mission_03_instruction(
+            "Coloque o arquivo em quarentena.",
+            "Isole o arquivo malicioso para proteger "
+            + "seu computador."
+        )
+
+    elif event.get("report_reviewed", false):
+        show_mission_03_instruction(
+            "Rastreie a origem da ameaça.",
+            "Identifique o arquivo responsável "
+            + "pela atividade maliciosa."
+        )
+
+    elif event.get("analysis", "") == "completed":
+        show_mission_03_instruction(
+            "Consulte o relatório de segurança.",
+            "Verifique as informações identificadas "
+            + "durante a análise."
+        )
+
+    elif event.get("analysis", "") == "running":
+        show_mission_03_instruction(
+            "Aguarde a análise profunda.",
+            "O sistema está investigando a ameaça."
+        )
+
+    else:
+        show_mission_03_instruction(
+            "Inicie a análise profunda.",
+            "Utilize o aplicativo Segurança."
+        )
+
+    return true
+
+
+func show_mission_03_instruction(
+    title: String,
+    description: String
+) -> void:
+    if inventory.inventory_open:
+        panel.hide()
+        return
+
+    if controls.current_mode == controls.ControlMode.DRONE:
+        panel.hide()
+        return
+
+    heading_label.text = "INVESTIGAÇÃO DIGITAL"
+
+    title_label.text = title
+    description_label.text = description
+
+    var viewport_width: float = (
+        get_viewport().get_visible_rect().size.x
+    )
+
+    var tutorial_width: float = minf(
+        460.0,
+        viewport_width - 48.0
+    )
+
+    var top_offset: float = (
+        48.0 if desktop.desktop_open else 24.0
+    )
+
+    panel.offset_left = -tutorial_width / 2.0
+    panel.offset_right = tutorial_width / 2.0
+
+    panel.offset_top = top_offset
+    panel.offset_bottom = top_offset + 86.0
 
     panel.modulate.a = 1.0
     panel.show()

@@ -9,6 +9,7 @@ const APPLICATIONS := [
     {"id": "files", "name": "Arquivos"},
     {"id": "browser", "name": "Navegador"},
     {"id": "messages", "name": "Mensagens"},
+    {"id": "security", "name": "Segurança"},
     {"id": "settings", "name": "Configurações"},
     {"id": "brute", "name": "Brute"}
 ]

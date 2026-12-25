@@ -16,6 +16,11 @@ const Mission02 = preload(
     "res://scripts/missions/contracts/mission_02.gd"
 )
 
+const Mission03 = preload(
+    "res://scripts/missions/contracts/mission_03.gd"
+)
+
+
 const SecurityIncident = preload(
     "res://scripts/surveillance/security_incident.gd"
 )
@@ -102,6 +107,7 @@ func get_inbox() -> ContractInbox:
 
 
 func _physics_process(_delta: float) -> void:
+    update_computer_security(_delta)
     if has_security_incident():
         update_security_incident()
         return
@@ -283,6 +289,10 @@ func on_mission_submitted(
     mission_id: String,
     reward: int
 ) -> void:
+    if mission_id == Mission03.MISSION_ID:
+        print("[Mission03] Personal investigation completed.")
+        return
+
     var mission := manager.get_mission(mission_id)
 
     if mission == null:
@@ -298,6 +308,11 @@ func on_mission_submitted(
 
     if mission_id == Mission02.MISSION_ID:
         send_mission_02_completion_message(reward)
+        computer_security.schedule_blocked_threat(
+            "mission-02:unknown-threat",
+            5.0
+        )
+
 
 
 func get_security_incident() -> SecurityIncident:
@@ -793,3 +808,322 @@ func transfer_mission_usb(
             }
 
     return result
+
+
+const ComputerSecurity = preload(
+    "res://scripts/computer/security/security_service.gd"
+)
+
+const SecurityNotification = preload(
+    "res://scripts/notifications/notification.gd"
+)
+
+var computer_security := ComputerSecurity.new()
+
+
+func update_computer_security(delta: float) -> void:
+    var desktop = get_node_or_null("../ComputerDesktop")
+
+    var computer_open: bool = (
+        is_instance_valid(desktop)
+        and desktop.desktop_open
+    )
+
+    var reports := computer_security.update(
+        delta,
+        computer_open
+    )
+
+    sync_mission_03_security_progress(delta)
+
+    var notifications = get_node_or_null(
+        "../NotificationService"
+    )
+
+    if not is_instance_valid(notifications):
+        return
+
+    for report in reports:
+        var event_id := str(report["id"])
+
+        if notifications.publish(
+            event_id,
+            ComputerSecurity.ALERT_TITLE,
+            ComputerSecurity.ALERT_MESSAGE,
+            SecurityNotification.Category.SECURITY,
+            SecurityNotification.Priority.CRITICAL,
+            30.0
+        ):
+            computer_security.mark_alerted(event_id)
+
+            print(
+                "[Security] Unknown threat blocked: ",
+                event_id
+            )
+
+
+var mission_03_event_id: String = ""
+var mission_03_scan_synced: bool = false
+var mission_03_report_synced: bool = false
+var mission_03_activity_synced: bool = false
+var mission_03_file_synced: bool = false
+var mission_03_quarantine_synced: bool = false
+var mission_03_message_remaining: float = 5.0
+var mission_03_message_sent: bool = false
+var mission_03_message_read_synced: bool = false
+var mission_03_message_notification_sent: bool = false
+
+
+func start_mission_03(event_id: String) -> bool:
+    var event := computer_security.get_event(event_id)
+
+    if event.is_empty():
+        return false
+
+    if event["status"] != "blocked":
+        return false
+
+    var debug_mode: bool = (
+        OS.is_debug_build()
+        and "--test-security-alert" in OS.get_cmdline_user_args()
+        and event_id == "debug:security-threat"
+    )
+
+    if not debug_mode:
+        if event_id != "mission-02:unknown-threat":
+            return false
+
+        var previous := manager.get_mission(
+            Mission02.MISSION_ID
+        )
+
+        if previous == null:
+            return false
+
+        if previous.state != previous.State.COMPLETED:
+            return false
+
+        if not finance_service.has_received_reward(
+            Mission02.MISSION_ID
+        ):
+            return false
+
+    if manager.has_active_mission():
+        return false
+
+    if manager.has_suspended_mission():
+        return false
+
+    var existing := manager.get_mission(
+        Mission03.MISSION_ID
+    )
+
+    if existing == null:
+        if not manager.register_mission(Mission03.create()):
+            return false
+    elif existing.state != existing.State.AVAILABLE:
+        return false
+
+    if not manager.accept_mission(Mission03.MISSION_ID):
+        return false
+
+    mission_03_event_id = event_id
+    mission_03_scan_synced = false
+    mission_03_report_synced = false
+    mission_03_activity_synced = false
+    mission_03_file_synced = false
+    mission_03_quarantine_synced = false
+    mission_03_message_remaining = 5.0
+    mission_03_message_sent = false
+    mission_03_message_read_synced = false
+    mission_03_message_notification_sent = false
+
+    print("[Mission03] Digital investigation started.")
+
+    if computer_security.begin_deep_scan(event_id):
+        print("[Security] Automatic deep scan started.")
+
+
+    return true
+
+
+func sync_mission_03_security_progress(delta: float) -> void:
+    if mission_03_event_id.is_empty():
+        return
+
+    var mission = manager.get_active_mission()
+
+    if mission == null:
+        return
+
+    if mission != manager.get_mission(Mission03.MISSION_ID):
+        return
+
+    var event := computer_security.get_event(
+        mission_03_event_id
+    )
+
+    if event.is_empty():
+        return
+
+    if (
+        event.get("analysis", "") == "completed"
+        and not mission_03_scan_synced
+    ):
+        mission_03_scan_synced = manager.advance_objective(
+            Mission03.MISSION_ID,
+            Mission03.DEEP_SCAN,
+            1.0
+        )
+
+    if (
+        event.get("report_reviewed", false)
+        and not mission_03_report_synced
+    ):
+        mission_03_report_synced = manager.advance_objective(
+            Mission03.MISSION_ID,
+            Mission03.REVIEW_REPORT,
+            1.0
+        )
+
+    if (
+        event.get("origin", "unknown") == "usb"
+        and mission_03_report_synced
+    ):
+        if not mission_03_activity_synced:
+            mission_03_activity_synced = manager.advance_objective(
+                Mission03.MISSION_ID,
+                Mission03.REVIEW_ACTIVITY,
+                1.0
+            )
+
+        if (
+            mission_03_activity_synced
+            and not mission_03_file_synced
+        ):
+            mission_03_file_synced = manager.advance_objective(
+                Mission03.MISSION_ID,
+                Mission03.IDENTIFY_FILE,
+                1.0
+            )
+
+    if (
+        event.get("quarantined", false)
+        and mission_03_file_synced
+        and not mission_03_quarantine_synced
+    ):
+        mission_03_quarantine_synced = manager.advance_objective(
+            Mission03.MISSION_ID,
+            Mission03.QUARANTINE_FILE,
+            1.0
+        )
+
+        if mission_03_quarantine_synced:
+            print("[Mission03] Threat successfully isolated.")
+
+    if not mission_03_quarantine_synced:
+        return
+
+    mission_03_message_remaining = maxf(
+        mission_03_message_remaining - delta,
+        0.0
+    )
+
+    if mission_03_message_remaining > 0.0:
+        return
+
+    if not mission_03_message_sent:
+        var message_id: String = "mission-03:anonymous-message"
+
+        mission_03_message_sent = message_service.receive_message({
+            "id": message_id,
+            "sender": "Anônimo",
+            "subject": "Interessante...",
+            "body": (
+                "Seu sistema é melhor do que eu imaginava.\n\n"
+                + "Até a próxima."
+            )
+        })
+
+        if not mission_03_message_sent:
+            mission_03_message_sent = not (
+                message_service.get_message(message_id).is_empty()
+            )
+
+    if not mission_03_message_sent:
+        return
+
+    if not mission_03_message_notification_sent:
+        var notifications = get_node_or_null(
+            "../NotificationService"
+        )
+
+        if is_instance_valid(notifications):
+            mission_03_message_notification_sent = (
+                notifications.publish(
+                    "mission-03:buyer-notification",
+                    "Nova mensagem recebida",
+                    (
+                        "Remetente: Anônimo. "
+                        + "Abra o aplicativo Mensagens para "
+                        + "consultar a nova mensagem."
+                    ),
+                    SecurityNotification.Category.MESSAGE,
+                    SecurityNotification.Priority.HIGH,
+                    12.0
+                )
+            )
+
+    var buyer_message := message_service.get_message(
+        "mission-03:anonymous-message"
+    )
+
+    if not buyer_message.get("read", false):
+        return
+
+    var notification_service = get_node_or_null(
+        "../NotificationService"
+    )
+
+    if is_instance_valid(notification_service):
+        var notification_manager = (
+            notification_service.get_manager()
+        )
+
+        var active_notification = (
+            notification_manager.get_active_notification()
+        )
+
+        if active_notification.get("id", "") == (
+            "mission-03:buyer-notification"
+        ):
+            notification_manager.dismiss_active()
+
+
+    if not mission_03_message_read_synced:
+        mission_03_message_read_synced = manager.advance_objective(
+            Mission03.MISSION_ID,
+            Mission03.READ_BUYER_MESSAGE,
+            1.0
+        )
+
+    if mission_03_message_read_synced:
+        if manager.submit_mission(Mission03.MISSION_ID):
+            print("[Mission03] Digital investigation completed.")
+
+            if is_instance_valid(notification_service):
+                notification_service.publish(
+                    "mission-03:completed-notification",
+                    "Missão concluída",
+                    (
+                        "Investigação digital. "
+                        + "A origem da ameaça foi identificada "
+                        + "e o arquivo malicioso foi isolado."
+                    ),
+                    SecurityNotification.Category.SECURITY,
+                    SecurityNotification.Priority.HIGH,
+                    8.0
+                )
+
+
+

@@ -22,6 +22,10 @@ const MessageService = preload(
     "res://scripts/computer/messaging/message_service.gd"
 )
 
+const INVESTIGATION_MESSAGE_ID: String = (
+    "mission-03:anonymous-message"
+)
+
 signal virtual_link_requested(address: String)
 
 var message_service: MessageService
@@ -223,10 +227,11 @@ func refresh() -> void:
     ):
         selected_id = ""
 
-        if not offers.is_empty():
-            selected_id = str(offers[0]["id"])
-        elif not messages.is_empty():
-            selected_id = str(messages.back()["id"])
+        if not has_unread_investigation_message():
+            if not offers.is_empty():
+                selected_id = str(offers[0]["id"])
+            elif not messages.is_empty():
+                selected_id = str(messages.back()["id"])
 
     message_buttons = ButtonGroup.new()
 
@@ -331,6 +336,18 @@ func render_message() -> void:
     for child in details.get_children():
         details.remove_child(child)
         child.queue_free()
+
+    if selected_id.is_empty() and has_unread_investigation_message():
+        var guidance := make_label(
+            "Selecione a nova mensagem para continuar.", 16
+        )
+
+        guidance.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        guidance.modulate = Color("#94a3b8")
+
+        details.add_child(guidance)
+        return
+
 
     if message_service != null:
         var message := message_service.get_message(selected_id)
@@ -576,7 +593,10 @@ func create_received_message_card(message: Dictionary) -> void:
 
     message_list.add_child(card)
 
-    if id.begins_with("security-incident:") and (
+    if id == INVESTIGATION_MESSAGE_ID and unread:
+        add_guidance_pulse(card)
+
+    elif id.begins_with("security-incident:") and (
         unread or (
             authentication_guidance_active
             and id != selected_id
@@ -790,3 +810,17 @@ func copy_message_value(
 func configure_authentication_guidance() -> void:
     authentication_guidance_active = true
     refresh()
+
+
+func has_unread_investigation_message() -> bool:
+    if message_service == null:
+        return false
+
+    var message := message_service.get_message(
+        INVESTIGATION_MESSAGE_ID
+    )
+
+    return (
+        not message.is_empty()
+        and not message.get("read", true)
+    )

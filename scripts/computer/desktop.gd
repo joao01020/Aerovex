@@ -52,6 +52,10 @@ const MessagesApp = preload(
     "res://scripts/computer/applications/messages.gd"
 )
 
+const SecurityApp = preload(
+    "res://scripts/computer/applications/security.gd"
+)
+
 const ContractOfferPopup = preload(
     "res://scripts/computer/contract_offer_popup.gd"
 )
@@ -790,6 +794,20 @@ func load_application_content(app: String) -> void:
     application_content.hide()
 
     match app:
+        "Segurança":
+            var security_app = SecurityApp.new()
+
+            application_host.add_child(security_app)
+
+            security_app.initialize(
+                mission_service.computer_security,
+                mission_service.get_manager(),
+                mission_service.mission_03_event_id,
+                filesystem
+            )
+
+            active_application = security_app
+
         "Mensagens":
             tutorial_service.on_messages_opened()
 

@@ -20,6 +20,7 @@ var directories: Dictionary = {
 
 var files: Dictionary = {}
 var protected_files: Dictionary = {}
+var _quarantined_files: Dictionary = {}
 
 
 func normalize(path: String, cwd: String = HOME) -> String:
@@ -229,3 +230,29 @@ func remove_protected_file(path: String) -> bool:
     changed.emit()
 
     return true
+
+
+func quarantine_protected_file(path: String) -> bool:
+    path = normalize(path)
+
+    if not files.has(path):
+        return false
+
+    if not protected_files.has(path):
+        return false
+
+    if _quarantined_files.has(path):
+        return false
+
+    _quarantined_files[path] = files[path]
+
+    files.erase(path)
+    protected_files.erase(path)
+
+    changed.emit()
+
+    return true
+
+
+func is_quarantined_file(path: String) -> bool:
+    return _quarantined_files.has(normalize(path))

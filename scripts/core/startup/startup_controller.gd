@@ -116,6 +116,19 @@ func start_game() -> void:
         await benchmark.run(world)
         return
 
+    if (
+        OS.is_debug_build()
+        and "--test-security-alert" in OS.get_cmdline_user_args()
+    ):
+        var mission_service = world.get_node("MissionService")
+
+        mission_service.computer_security.schedule_blocked_threat(
+            "debug:security-threat",
+            5.0
+        )
+
+        print("[Debug] Security alert test enabled.")
+
     get_tree().paused = false
 
     print(
