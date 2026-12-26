@@ -54,6 +54,8 @@ func _ready() -> void:
     entrance.name = "Entrance"
     add_child(entrance)
 
+    register_rafael_spawn()
+
     hall = TicketHall.new()
     hall.name = "TicketHall"
     add_child(hall)
@@ -257,3 +259,51 @@ func contains_player_position(world_position: Vector3) -> bool:
     )
 
     return inside_hall or inside_corridor or inside_platform
+
+
+func register_rafael_spawn() -> void:
+    if has_node("RafaelSpawnPoint"):
+        return
+
+    var marker := Marker3D.new()
+    marker.name = "RafaelSpawnPoint"
+
+    marker.position = Vector3(
+        2.40,
+        Layout.SURFACE_HEIGHT,
+        -4.80
+    )
+
+    marker.rotation.y = PI * 0.5
+
+    add_child(marker)
+
+    var manager = preload(
+        "res://scripts/npcs/npc_manager.gd"
+    ).new()
+
+    manager.name = "RafaelNPCManager"
+    manager.npc_name = "Rafael"
+
+    manager.npc_scene = null
+    manager.npc_scene_path = (
+        "res://scenes/npcs/npc_rafael.tscn"
+    )
+
+    manager.spawn_point = marker
+
+    manager.start_hour = 11.0
+    manager.end_hour = 12.0
+
+    manager.intro_only = true
+    manager.intro_min_stay = 40.0
+    manager.intro_leave_distance = 18.0
+    manager.intro_hidden_delay = 8.0
+
+    manager.force_spawn = (
+        "--test-rafael" in OS.get_cmdline_user_args()
+    )
+
+    add_child(manager)
+
+    print("[NPCManager] Rafael spawn point registered.")

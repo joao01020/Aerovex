@@ -16,11 +16,29 @@ const CHECK_INTERVAL := 0.25
 
 var spawn_point: Marker3D
 
+var npc_scene: PackedScene = AUGUSTO_SCENE
+var npc_name := "Augusto"
+var npc_scene_path := ""
+
+var start_hour := START_HOUR
+var end_hour := END_HOUR
+
+var force_spawn := false
+var intro_only := false
+var intro_checked := false
+var intro_spawned := false
+var intro_finished := false
+var intro_elapsed := 0.0
+
+var intro_min_stay := 40.0
+var intro_leave_distance := 18.0
+var intro_hidden_delay := 8.0
+
 var atmosphere: Node
 var player: Node3D
-var augusto: CharacterBody3D
+var npc: CharacterBody3D
 
-var spawned_this_night := false
+var spawned_this_period := false
 var player_has_seen := false
 
 var hidden_time := 0.0
@@ -39,6 +57,10 @@ func _physics_process(delta: float) -> void:
     if not resolve_dependencies():
         return
 
+    if intro_only:
+        update_intro(elapsed)
+        return
+
     var camera := get_viewport().get_camera_3d()
 
     if camera == null:
@@ -48,26 +70,26 @@ func _physics_process(delta: float) -> void:
 
     var scheduled := Schedule.is_active(
         hour,
-        START_HOUR,
-        END_HOUR
+        start_hour,
+        end_hour
     )
 
     if not scheduled:
-        spawned_this_night = false
+        spawned_this_period = false
 
-    if is_instance_valid(augusto):
+    if is_instance_valid(npc):
         if scheduled:
-            spawned_this_night = true
+            spawned_this_period = true
 
-        update_augusto(camera, scheduled, elapsed)
+        update_npc(camera, scheduled, elapsed)
         return
 
-    if scheduled and not spawned_this_night:
+    if scheduled and not spawned_this_period:
         if not is_visible_at(
             camera,
             spawn_point.global_position
         ):
-            spawn_augusto()
+            spawn_npc()
 
 
 func resolve_dependencies() -> bool:
@@ -99,38 +121,47 @@ func resolve_dependencies() -> bool:
     )
 
 
-func spawn_augusto() -> void:
-    augusto = AUGUSTO_SCENE.instantiate() as CharacterBody3D
+func spawn_npc() -> void:
+    var packed_scene: PackedScene = npc_scene
 
-    augusto.name = "Augusto"
-    augusto.transform = spawn_point.transform
+    if not npc_scene_path.is_empty():
+        packed_scene = load(npc_scene_path) as PackedScene
 
-    get_parent().add_child(augusto)
+    if packed_scene == null:
+        push_error("[NPCManager] Failed to load " + npc_name)
+        return
 
-    spawned_this_night = true
+    npc = packed_scene.instantiate() as CharacterBody3D
+
+    npc.name = npc_name
+    npc.transform = spawn_point.transform
+
+    get_parent().add_child(npc)
+
+    spawned_this_period = true
     player_has_seen = false
     hidden_time = 0.0
 
-    print("[NPCManager] Augusto arrived at ", atmosphere.get_world_time())
+    print("[NPCManager] ", npc_name, " arrived at ", atmosphere.get_world_time())
 
 
-func update_augusto(
+func update_npc(
     camera: Camera3D,
     scheduled: bool,
     elapsed: float
 ) -> void:
     var distance := player.global_position.distance_to(
-        augusto.global_position
+        npc.global_position
     )
 
     var visible := is_visible_at(
         camera,
-        augusto.global_position
+        npc.global_position
     )
 
     if visible and distance <= SEEN_DISTANCE:
         if not player_has_seen:
-            print("[NPCManager] Player noticed Augusto.")
+            print("[NPCManager] Player noticed ", npc_name, ".")
 
         player_has_seen = true
 
@@ -149,7 +180,7 @@ func update_augusto(
         hidden_time = 0.0
 
     if hidden_time >= DESPAWN_DELAY:
-        despawn_augusto()
+        despawn_npc()
 
 
 func is_visible_at(
@@ -161,8 +192,8 @@ func is_visible_at(
     if player is CollisionObject3D:
         excluded.append(player.get_rid())
 
-    if is_instance_valid(augusto):
-        excluded.append(augusto.get_rid())
+    if is_instance_valid(npc):
+        excluded.append(npc.get_rid())
 
     for height in [0.3, 0.9, 1.6]:
         var target := position_value + Vector3(
@@ -189,12 +220,114 @@ func is_visible_at(
     return false
 
 
-func despawn_augusto() -> void:
-    if is_instance_valid(augusto):
-        augusto.queue_free()
-        augusto = null
+func despawn_npc() -> void:
+    if is_instance_valid(npc):
+        npc.queue_free()
+        npc = null
 
     hidden_time = 0.0
     player_has_seen = false
 
-    print("[NPCManager] Augusto finished smoking and left.")
+    if npc_name == "Augusto":
+        print("[NPCManager] Augusto finished smoking and left.")
+    else:
+        print("[NPCManager] ", npc_name, " left.")
+
+
+func update_intro(elapsed: float) -> void:
+    if intro_finished:
+        return
+
+    var camera := get_viewport().get_camera_3d()
+
+    if camera == null:
+        return
+
+    var hour := float(atmosphere.get("current_hour"))
+
+    var scheduled := Schedule.is_active(
+        hour,
+        start_hour,
+        end_hour
+    )
+
+    if not intro_checked:
+        intro_checked = true
+
+        if not scheduled and not force_spawn:
+            finish_intro()
+            return
+
+    if not intro_spawned:
+        if not scheduled and not force_spawn:
+            finish_intro()
+            return
+
+        if not force_spawn and is_visible_at(
+            camera,
+            spawn_point.global_position
+        ):
+            return
+
+        spawn_npc()
+
+        if not is_instance_valid(npc):
+            finish_intro()
+            return
+
+        intro_spawned = true
+        intro_elapsed = 0.0
+        hidden_time = 0.0
+
+        print("[NPCIntro] ", npc_name, " started.")
+        return
+
+    if not is_instance_valid(npc):
+        finish_intro()
+        return
+
+    intro_elapsed += elapsed
+
+    var distance := player.global_position.distance_to(
+        npc.global_position
+    )
+
+    var visible := is_visible_at(
+        camera,
+        npc.global_position
+    )
+
+    if visible and distance <= SEEN_DISTANCE:
+        if not player_has_seen:
+            print("[NPCIntro] Player noticed ", npc_name)
+
+        player_has_seen = true
+
+    var can_leave := (
+        intro_elapsed >= intro_min_stay
+        and player_has_seen
+        and distance >= intro_leave_distance
+        and not visible
+    )
+
+    if can_leave:
+        hidden_time += elapsed
+    else:
+        hidden_time = 0.0
+
+    if hidden_time >= intro_hidden_delay:
+        finish_intro()
+
+
+func finish_intro() -> void:
+    intro_finished = true
+
+    if is_instance_valid(npc):
+        despawn_npc()
+
+    npc_scene = null
+
+    set_physics_process(false)
+
+    print("[NPCIntro] ", npc_name, " introduction completed.")
+    print("[NPCIntro] Manager processing disabled.")
