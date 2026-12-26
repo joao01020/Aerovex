@@ -278,32 +278,19 @@ func register_rafael_spawn() -> void:
 
     add_child(marker)
 
-    var manager = preload(
-        "res://scripts/npcs/npc_manager.gd"
-    ).new()
-
-    manager.name = "RafaelNPCManager"
-    manager.npc_name = "Rafael"
-
-    manager.npc_scene = null
-    manager.npc_scene_path = (
+    var packed := load(
         "res://scenes/npcs/npc_rafael.tscn"
-    )
+    ) as PackedScene
 
-    manager.spawn_point = marker
+    if packed == null:
+        push_error("[NPC] Rafael scene could not be loaded.")
+        return
 
-    manager.start_hour = 11.0
-    manager.end_hour = 12.0
+    var rafael := packed.instantiate() as CharacterBody3D
 
-    manager.intro_only = true
-    manager.intro_min_stay = 40.0
-    manager.intro_leave_distance = 18.0
-    manager.intro_hidden_delay = 8.0
+    rafael.name = "Rafael"
+    rafael.transform = marker.transform
 
-    manager.force_spawn = (
-        "--test-rafael" in OS.get_cmdline_user_args()
-    )
+    add_child(rafael)
 
-    add_child(manager)
-
-    print("[NPCManager] Rafael spawn point registered.")
+    print("[NPC] Rafael permanently placed: ", rafael.global_position)

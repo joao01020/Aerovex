@@ -42,6 +42,8 @@ func generate(owner: Node3D) -> void:
 
     create_batches()
 
+    spawn_camila()
+
     print("[Benches] Central plaza: 3 | Parks: 3 | Total: 6")
 
 
@@ -240,3 +242,52 @@ func create_batch(
     visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
     city.add_child(visual)
+
+
+func spawn_camila() -> void:
+    if city.has_node("CamilaSeat"):
+        return
+
+    var bench_index := 1
+
+    var placement: Vector4 = PLACEMENTS[bench_index]
+
+    var origin := Vector3(
+        placement.x,
+        placement.y,
+        placement.z
+    )
+
+    var rotation_basis := Basis(
+        Vector3.UP,
+        placement.w
+    )
+
+    var marker := Marker3D.new()
+    marker.name = "CamilaSeat"
+
+    city.add_child(marker)
+
+    marker.transform = Transform3D(
+        rotation_basis,
+        origin + rotation_basis * Vector3(
+            -0.25,
+            0.0,
+            0.0
+        )
+    )
+
+    var packed := load(
+        "res://scenes/npcs/npc_camila.tscn"
+    ) as PackedScene
+
+    if packed == null:
+        push_error("[Camila] Scene not found.")
+        return
+
+    var camila := packed.instantiate() as Node3D
+
+    marker.add_child(camila)
+
+    print("[Camila] Bench index: ", bench_index)
+    print("[Camila] Position: ", marker.global_position)

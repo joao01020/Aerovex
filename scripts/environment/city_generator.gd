@@ -127,6 +127,8 @@ func _ready() -> void:
     )
     create_urban_vegetation()
     preload("res://scripts/environment/infrastructure/bench_generator.gd").new().generate(self)
+
+    call_deferred("_spawn_marcos")
     vegetation_generator.print_summary()
     create_windows_batch()
     create_residential_windows_batch()
@@ -2755,3 +2757,32 @@ func get_render_batch_config() -> StreamingChunkConfig:
     print("[RenderBatch] Experimental chunk size: ", config.chunk_size)
 
     return config
+
+
+func _spawn_marcos() -> void:
+    var packed := load(
+        "res://scenes/npcs/npc_marcos.tscn"
+    ) as PackedScene
+
+    if packed == null:
+        push_error("[NPC] Marcos scene could not be loaded.")
+        return
+
+    var marcos := packed.instantiate() as CharacterBody3D
+    marcos.name = "Marcos"
+
+    add_child(marcos)
+
+    marcos.global_position = Vector3(
+        -26.8285,
+        0.200,
+        -11.858
+    )
+
+    marcos.global_rotation = Vector3(
+        0.0,
+        deg_to_rad(80.78),
+        0.0
+    )
+
+    print("[NPC] Marcos placed: ", marcos.global_position)
