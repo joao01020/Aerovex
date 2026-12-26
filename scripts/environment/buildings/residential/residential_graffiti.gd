@@ -47,7 +47,12 @@ static func generate(
         return
 
     for placement in PLACEMENTS[house_origin]:
-        create_graffiti(city, base, size_value, placement)
+        var graffiti := create_graffiti(
+            city, base, size_value, placement
+        )
+
+        if placement["texture"] == "hurtip" and graffiti != null:
+            register_augusto_spawn(city, graffiti, house_origin.y)
 
 
 static func create_graffiti(
@@ -55,7 +60,7 @@ static func create_graffiti(
     base: Vector3,
     size_value: Vector3,
     placement: Dictionary
-) -> void:
+) -> MeshInstance3D:
     var texture_name: String = placement["texture"]
 
     var texture := load(
@@ -64,7 +69,7 @@ static func create_graffiti(
 
     if texture == null:
         push_error("[ResidentialGraffiti] Missing texture: " + texture_name)
-        return
+        return null
 
     var width: float = minf(
         float(placement["width"]),
@@ -118,3 +123,46 @@ static func create_graffiti(
         " | Position: ",
         instance.position
     )
+
+    return instance
+
+
+static func register_augusto_spawn(
+    city: Node3D,
+    graffiti: MeshInstance3D,
+    ground_y: float
+) -> void:
+    if city.has_node("AugustoSpawn"):
+        return
+
+    var marker := Marker3D.new()
+    marker.name = "AugustoSpawn"
+
+    var wall_normal := graffiti.basis.z.normalized()
+    var graffiti_mesh := graffiti.mesh as QuadMesh
+
+    marker.position = (
+        graffiti.position
+        + wall_normal * 0.90
+        + Vector3(
+            0.0,
+            0.0,
+            -(graffiti_mesh.size.x * 0.5 + 0.75)
+        )
+    )
+
+    marker.position.y = ground_y + 0.20
+    marker.rotation.y = graffiti.rotation.y
+
+    city.add_child(marker)
+
+    var manager = preload(
+        "res://scripts/npcs/npc_manager.gd"
+    ).new()
+
+    manager.name = "NPCManager"
+    manager.spawn_point = marker
+
+    city.add_child(manager)
+
+    print("[NPCManager] Augusto spawn point registered.")
