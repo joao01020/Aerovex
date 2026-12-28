@@ -441,6 +441,7 @@ func add_mesh(
 ) -> MeshInstance3D:
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	visual.material_override = material
 
 	parent.add_child(visual)

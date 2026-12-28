@@ -99,6 +99,8 @@ func _ready() -> void:
     crosshair.offset_left = -10
     crosshair.offset_top = -18
 
+    enable_default_cinematic_mode.call_deferred()
+
 
 func create_header(root: Control) -> void:
     var header := create_panel(
@@ -247,6 +249,9 @@ func create_telemetry_panel(root: Control) -> void:
 
 
 func _process(_delta: float) -> void:
+    if cinematic_mode:
+        return
+
     if not is_instance_valid(telemetry):
         return
 
@@ -519,3 +524,234 @@ func update_recovery_hud() -> void:
         recovery_label.text = (
             "Drone tombado. Aguarde a estabilização."
         )
+
+
+# ==============================================
+# CINEMATIC HUD MODE
+# ==============================================
+
+const CINEMATIC_HUD_LAYERS := [
+    "HUD"
+]
+
+var cinematic_mode := false
+var cinematic_minimap: Node
+
+var cinematic_saved_layers: Dictionary = {}
+
+
+func _input(event: InputEvent) -> void:
+
+    if event is InputEventKey:
+
+        if event.pressed and not event.echo:
+
+            if event.alt_pressed:
+                return
+
+            if (
+                event.physical_keycode == KEY_F4
+                or event.keycode == KEY_F4
+            ):
+
+                toggle_cinematic_mode()
+
+                get_viewport().set_input_as_handled()
+
+
+func toggle_cinematic_mode() -> void:
+
+    # Restore the original HUD.
+
+    if cinematic_mode:
+
+        cinematic_mode = false
+
+        if get_tree().node_added.is_connected(
+            on_cinematic_node_added
+        ):
+            get_tree().node_added.disconnect(
+                on_cinematic_node_added
+            )
+
+        for id in cinematic_saved_layers:
+
+            if not is_instance_id_valid(id):
+                continue
+
+            var item := instance_from_id(id) as CanvasItem
+
+            if is_instance_valid(item):
+
+                item.visibility_layer = int(
+                    cinematic_saved_layers[id]
+                )
+
+        cinematic_saved_layers.clear()
+
+        cinematic_minimap = null
+
+        print("[HUD] Normal mode enabled.")
+
+        return
+
+    # Find and preserve the existing minimap.
+
+    var world := get_parent()
+
+    var mission := world.get_node_or_null(
+        "MissionHUD"
+    )
+
+    if mission == null:
+
+        push_warning("[HUD] MissionHUD not found.")
+
+        return
+
+    cinematic_minimap = mission.get("minimap") as Node
+
+    if not is_instance_valid(cinematic_minimap):
+
+        push_warning("[HUD] Minimap not found.")
+
+        return
+
+    cinematic_mode = true
+
+    # Hide existing HUD elements without changing their state.
+
+    for layer_name in CINEMATIC_HUD_LAYERS:
+
+        var target := world.get_node_or_null(
+            NodePath(layer_name)
+        )
+
+        if target == null:
+            continue
+
+        for node in target.find_children(
+            "*", "CanvasItem", true, false
+        ):
+
+            hide_cinematic_item(
+                node as CanvasItem
+            )
+
+    # Hide new notifications created during cinematic mode.
+
+    # Hide shortcut hints outside the flight HUD.
+
+    for type_name in ["Label", "RichTextLabel"]:
+
+        for node in world.find_children(
+            "*", type_name, true, false
+        ):
+
+            if is_cinematic_shortcut_hint(node):
+
+                hide_cinematic_item(
+                    node as CanvasItem
+                )
+
+    get_tree().node_added.connect(
+        on_cinematic_node_added
+    )
+
+    print("[HUD] Cinematic mode enabled.")
+
+
+func hide_cinematic_item(item: CanvasItem) -> void:
+
+    if not cinematic_mode:
+        return
+
+    if not is_instance_valid(item):
+        return
+
+    if not is_instance_valid(cinematic_minimap):
+        return
+
+    # Preserve the minimap and its complete hierarchy.
+
+    if (
+        item == cinematic_minimap
+        or item.is_ancestor_of(cinematic_minimap)
+        or cinematic_minimap.is_ancestor_of(item)
+    ):
+        return
+
+    var layer: Node = item.get_parent()
+
+    while layer != null and not layer is CanvasLayer:
+
+        layer = layer.get_parent()
+
+    if not is_cinematic_shortcut_hint(item):
+
+        if layer == null:
+            return
+
+        if layer.get_parent() != get_parent():
+            return
+
+        if str(layer.name) not in CINEMATIC_HUD_LAYERS:
+            return
+
+    var id := item.get_instance_id()
+
+    if not cinematic_saved_layers.has(id):
+
+        cinematic_saved_layers[id] = item.visibility_layer
+
+        # Disable rendering without destroying the control.
+
+        item.visibility_layer = 0
+
+
+func on_cinematic_node_added(node: Node) -> void:
+
+    if node is CanvasItem:
+
+        hide_cinematic_item_deferred.call_deferred(
+            node.get_instance_id()
+        )
+
+
+func hide_cinematic_item_deferred(id: int) -> void:
+
+    if cinematic_mode and is_instance_id_valid(id):
+
+        hide_cinematic_item(
+            instance_from_id(id) as CanvasItem
+        )
+
+
+func enable_default_cinematic_mode() -> void:
+
+    if not cinematic_mode:
+        toggle_cinematic_mode()
+
+
+func is_cinematic_shortcut_hint(node: Node) -> bool:
+
+    var value := ""
+
+    if node is Label:
+
+        value = node.text
+
+    elif node is RichTextLabel:
+
+        value = node.get_parsed_text()
+
+    else:
+
+        return false
+
+    value = value.to_upper().replace(" ", "")
+
+    return (
+        "[H]SCANNERDEREDE" in value
+        or "[J]TERMINALREMOTO" in value
+    )

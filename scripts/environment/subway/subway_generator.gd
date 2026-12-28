@@ -60,6 +60,21 @@ func _ready() -> void:
     hall.name = "TicketHall"
     add_child(hall)
 
+    # Roberto security guard.
+    var roberto_scene := load(
+        "res://scenes/npcs/npc_roberto.tscn"
+    ) as PackedScene
+
+    if roberto_scene != null:
+        var roberto := roberto_scene.instantiate() as Node3D
+
+        roberto.position = Vector3(2.25, -4.0, 4.0)
+        roberto.rotation.y = PI
+
+        hall.add_child(roberto)
+
+        print("[NPC] Roberto placed beside ticket counter.")
+
     platform = Platform.new()
     platform.name = "Platform"
     add_child(platform)

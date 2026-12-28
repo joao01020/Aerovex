@@ -121,18 +121,29 @@ func create_level(
     for side in [-1.0, 1.0]:
         glass_box(
             center + Vector3(0, 0, side * (depth * 0.5 + 0.035)),
-            Vector3(width * 0.94, height - 0.18, 0.07)
+            Vector3(width * 0.94, height - 0.18, 0.07),
+            0.0
         )
 
         glass_box(
             center + Vector3(side * (width * 0.5 + 0.035), 0, 0),
-            Vector3(0.07, height - 0.18, depth * 0.94)
+            Vector3(0.07, height - 0.18, depth * 0.94),
+            0.0
         )
 
     create_vertical_frames(center, width, depth, height)
 
     # Horizontal floor divisions.
     var floors := maxi(1, floori(height / 3.2))
+
+    create_night_windows(
+        center,
+        width,
+        depth,
+        height,
+        floors
+    )
+
 
     for floor_index in range(1, floors):
         var y := height * float(floor_index) / float(floors)
@@ -148,6 +159,133 @@ func create_level(
         base + Vector3(0, height + 0.16, 0),
         Vector3(width + 0.22, 0.16, depth + 0.22),
         FRAME
+    )
+
+
+
+func create_night_windows(
+    center: Vector3,
+    width: float,
+    depth: float,
+    height: float,
+    floors: int
+) -> void:
+
+    var columns := maxi(
+        3, roundi(width / 1.25)
+    )
+
+    var total := 4 * columns * floors
+
+    var target := maxi(
+        1, roundi(total * 0.03)
+    )
+
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash(center)
+
+    var selected: Dictionary = {}
+
+    while selected.size() < target * 2:
+        selected[
+            rng.randi_range(0, total - 1)
+        ] = true
+
+    var pair_base := int(
+        city.get_meta("commercial_pair_count", 0)
+    )
+
+    city.set_meta(
+        "commercial_pair_count",
+        pair_base + target
+    )
+
+    var keys := selected.keys()
+
+    for slot in range(keys.size()):
+
+        var index := int(keys[slot])
+
+        var pair_id := pair_base + slot % target
+
+        var state := 1 if slot < target else 0
+
+        var lighting_state := (
+            float(2 + pair_id * 2 + state) / 255.0
+        )
+
+        var face := floori(
+            float(index) / float(columns * floors)
+        )
+
+        var cell := index % (columns * floors)
+
+        var row := floori(
+            float(cell) / float(columns)
+        )
+
+        var column := cell % columns
+
+        var front := face < 2
+
+        var side := (
+            -1.0 if face % 2 == 0 else 1.0
+        )
+
+        var span := width if front else depth
+
+        var left := maxf(
+            -span * 0.47,
+            (
+                float(column)
+                / float(columns) - 0.5
+            ) * span * 0.96 + 0.07
+        )
+
+        var right := minf(
+            span * 0.47,
+            (
+                float(column + 1)
+                / float(columns) - 0.5
+            ) * span * 0.96 - 0.07
+        )
+
+        var x := (left + right) * 0.5
+
+        var y := height * (
+            (float(row) + 0.5)
+            / float(floors) - 0.5
+        )
+
+        var h := height / float(floors) - 0.20
+
+        var w := right - left
+
+        if front:
+
+            glass_box(
+                center + Vector3(
+                    x, y,
+                    side * (depth * 0.5 + 0.075)
+                ),
+                Vector3(w, h, 0.006),
+                lighting_state
+            )
+
+        else:
+
+            glass_box(
+                center + Vector3(
+                    side * (width * 0.5 + 0.075),
+                    y, x
+                ),
+                Vector3(0.006, h, w),
+                lighting_state
+            )
+
+    print(
+        "[TowerWindows] Glass cells: ", total,
+        " | Illuminated: ", target
     )
 
 
@@ -211,13 +349,18 @@ func create_spire(base: Vector3, height: float) -> void:
 
 func glass_box(
     position_value: Vector3,
-    size_value: Vector3
+    size_value: Vector3,
+    lighting_state: float = 1.0
 ) -> void:
+
+    var color := GLASS
+    color.a = lighting_state
+
     city.call(
         "create_glass",
         position_value,
         size_value,
-        GLASS
+        color
     )
 
 

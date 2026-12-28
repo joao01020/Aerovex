@@ -14,6 +14,7 @@ var faulty_rng := RandomNumberGenerator.new()
 var lamp_visual_materials: Dictionary = {}
 
 var lamp_positions: Array[Vector3] = []
+var pole_bases: Array[Vector3] = []
 var lights: Array[OmniLight3D] = []
 
 var geometry_transforms: Array[Transform3D] = []
@@ -123,6 +124,8 @@ func create_pole(
 	base: Vector3,
 	direction: Vector3
 ) -> void:
+	pole_bases.append(base)
+
 	add_geometry(
 		base + Vector3(0, pole_height / 2.0, 0),
 		Vector3(0.16, pole_height, 0.16)

@@ -42,7 +42,13 @@ func generate(owner: Node3D) -> void:
 
     create_batches()
 
+    city.set_meta(
+        "street_bench_placements",
+        PLACEMENTS
+    )
+
     spawn_camila()
+    spawn_daniel()
 
     print("[Benches] Central plaza: 3 | Parks: 3 | Total: 6")
 
@@ -291,3 +297,48 @@ func spawn_camila() -> void:
 
     print("[Camila] Bench index: ", bench_index)
     print("[Camila] Position: ", marker.global_position)
+
+func spawn_daniel() -> void:
+    if city.has_node("DanielSeat"):
+        return
+
+    var bench_index := 2
+
+    var placement: Vector4 = PLACEMENTS[bench_index]
+
+    var origin := Vector3(
+        placement.x,
+        placement.y,
+        placement.z
+    )
+
+    var rotation_basis := Basis(
+        Vector3.UP,
+        placement.w
+    )
+
+    var packed := load(
+        "res://scenes/npcs/npc_daniel.tscn"
+    ) as PackedScene
+
+    if packed == null:
+        push_error("[Daniel] Scene not found.")
+        return
+
+    var marker := Marker3D.new()
+
+    marker.name = "DanielSeat"
+
+    city.add_child(marker)
+
+    marker.transform = Transform3D(
+        rotation_basis,
+        origin
+    )
+
+    var daniel := packed.instantiate() as Node3D
+
+    marker.add_child(daniel)
+
+    print("[Daniel] Bench index: ", bench_index)
+    print("[Daniel] Position: ", marker.global_position)

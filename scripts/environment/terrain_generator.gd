@@ -95,6 +95,15 @@ func _ready() -> void:
 
     generate_terrain()
 
+    if "--disable-grass" not in OS.get_cmdline_user_args():
+        var grass = preload(
+            "res://scripts/environment/vegetation/grass_generator.gd"
+        ).new()
+
+        grass.name = "GrassGenerator"
+
+        add_child(grass)
+
 
 func get_base_height(x: float, z: float) -> float:
     var hills := 0.0

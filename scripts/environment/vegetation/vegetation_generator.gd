@@ -20,6 +20,12 @@ const LodInstance = preload(
 
 var _factory := TreeFactory.new()
 var _manager: LodManager
+const DryLeavesGenerator = preload(
+    "res://scripts/environment/vegetation/dry_leaves_generator.gd"
+)
+
+var _dry_leaves: DryLeavesGenerator
+
 var _tree_count: int = 0
 
 
@@ -36,6 +42,14 @@ func _ready() -> void:
     _manager.update_interval = config.lod_update_interval
 
     add_child(_manager)
+
+    if "--disable-dry-leaves" not in OS.get_cmdline_user_args():
+
+        _dry_leaves = DryLeavesGenerator.new()
+
+        _dry_leaves.name = "DryLeavesGenerator"
+
+        add_child(_dry_leaves)
 
 
 func create_tree(
@@ -63,6 +77,14 @@ func create_tree(
     tree.name = "Tree_%03d" % _tree_count
 
     add_child(tree)
+
+    tree.add_to_group("street_litter_tree")
+
+    if is_instance_valid(_dry_leaves):
+
+        _dry_leaves.register_tree(
+            tree.global_position
+        )
 
     var visual := tree.get_node("Visual") as LodInstance
 

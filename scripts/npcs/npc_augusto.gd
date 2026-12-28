@@ -9,6 +9,11 @@ const IDLE_ANIMATION: StringName = &"SmokingIdle"
 
 
 func _ready() -> void:
+
+    add_to_group("contact_shadow_actor")
+
+    set_meta("contact_shadow_kind", "standing")
+
     if animation_player == null:
         push_warning("[NPC] AnimationPlayer not found.")
         return

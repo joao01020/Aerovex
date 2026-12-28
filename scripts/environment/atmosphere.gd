@@ -26,6 +26,22 @@ func _ready() -> void:
 
 	create_cloud_system()
 
+	if "--disable-contact-shadows" not in OS.get_cmdline_user_args():
+		var shadow_manager := preload(
+			"res://scripts/environment/effects/contact_shadow_manager.gd"
+		).new()
+
+		shadow_manager.name = "ContactShadowManager"
+		add_child(shadow_manager)
+
+	var window_activity := preload(
+	    "res://scripts/environment/window_activity.gd"
+	).new()
+
+	window_activity.name = "WindowActivity"
+	window_activity.atmosphere = self
+	add_child(window_activity)
+
 	print("[Atmosphere] Day/night cycle initialized")
 
 
@@ -50,6 +66,23 @@ func create_environment() -> void:
 		Environment.AMBIENT_SOURCE_COLOR
 	)
 
+
+	env.fog_enabled = false
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 45.0
+	env.fog_depth_end = 185.0
+	env.fog_depth_curve = 1.30
+	env.fog_density = 0.0
+	env.fog_light_color = Color("#2b394e")
+	env.fog_sky_affect = 0.0
+	env.volumetric_fog_enabled = false
+
+	# Low altitude atmospheric fog
+	env.fog_enabled = false
+	env.fog_height = 3.2
+	env.fog_height_density = 0.0
+	env.fog_sky_affect = 0.0
+	env.volumetric_fog_enabled = false
 
 	environment = env
 
@@ -83,6 +116,8 @@ func find_glass_material() -> void:
 
 
 func _process(_delta: float) -> void:
+	update_street_fog(_delta)
+
 	var now := Time.get_ticks_usec()
 
 	if last_clock_tick == 0:
@@ -215,6 +250,26 @@ func update_atmosphere() -> void:
 		daylight
 	)
 
+	environment.fog_light_color = (
+	    Color("#2b394e").lerp(
+	        Color("#9eb7c9"),
+	        daylight
+	    )
+	)
+
+	refresh_street_fog()
+
+	# Residential window daylight synchronization
+	preload(
+	    "res://assets/materials/environment/residential_window_lighting.tres"
+	).set_shader_parameter("daylight", daylight)
+
+	# Residential indirect lighting synchronization
+	preload(
+	    "res://assets/materials/environment/residential_window_spill.tres"
+	).set_shader_parameter("daylight", daylight)
+
+
 	update_glass(zenith, horizon)
 
 	daylight_changed.emit(daylight)
@@ -314,3 +369,93 @@ func create_cloud_system() -> void:
 
 	cloud_system.name = "CloudSystem"
 	add_child(cloud_system)
+
+
+# ==============================================
+# CINEMATIC STREET ATMOSPHERE
+# ==============================================
+
+const STREET_FOG_INTERVAL := 0.10
+
+const STREET_FOG_TRANSITION := 0.90
+
+var street_fog_elapsed := 0.0
+
+var last_fog_weight := -1.0
+
+var last_fog_daylight := -1.0
+
+
+func update_street_fog(delta: float) -> void:
+
+	street_fog_elapsed += delta
+
+	if street_fog_elapsed < STREET_FOG_INTERVAL:
+		return
+
+	street_fog_elapsed = 0.0
+
+	refresh_street_fog()
+
+
+func refresh_street_fog() -> void:
+
+	if environment == null:
+		return
+
+	var camera := get_viewport().get_camera_3d()
+
+	var drone := get_node_or_null(
+		"../Drone"
+	) as Node3D
+
+	var weight := 0.0
+
+	if camera != null and drone != null:
+
+		var tps := get_node_or_null(
+			"../Camera"
+		)
+
+		var fpv := drone.get_node_or_null(
+			"FPVCamera"
+		)
+
+		var drone_view := (
+			camera == tps or camera == fpv
+		)
+
+		if drone_view and drone.is_visible_in_tree():
+
+			var altitude := maxf(
+				drone.global_position.y,
+				0.0
+			)
+
+			weight = smoothstep(
+				10.0,
+				35.0,
+				altitude
+			)
+
+	if (
+		absf(weight - last_fog_weight) < 0.001
+		and absf(daylight - last_fog_daylight) < 0.001
+	):
+		return
+
+	last_fog_weight = weight
+
+	last_fog_daylight = daylight
+
+	environment.fog_enabled = weight > 0.001
+
+	environment.fog_density = lerpf(
+		0.32, 0.18, daylight
+	) * weight
+
+	environment.fog_height_density = 0.0
+
+	environment.fog_sky_affect = 0.0
+
+	environment.volumetric_fog_enabled = false

@@ -10,6 +10,11 @@ const IDLE_ANIMATION: StringName = &"SittingIdle"
 
 func _ready() -> void:
 
+    add_to_group("contact_shadow_actor")
+
+    set_meta("contact_shadow_kind", "sitting")
+
+
     if animation_player == null:
         push_warning("[NPC] Camila AnimationPlayer not found.")
         return

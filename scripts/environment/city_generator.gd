@@ -148,6 +148,9 @@ func _ready() -> void:
     create_roof_tiles_batch()
     create_residential_bricks_batch()
     create_residential_concrete_batch()
+
+    if "--disable-foundation-ao" not in OS.get_cmdline_user_args():
+        foundation_ao.generate(self)
     create_facade_panels_batch()
     create_industrial_wall_batch()
     create_industrial_gate_batch()
@@ -581,6 +584,14 @@ func create_residential_volume(
     size_value: Vector3,
     color: Color
 ) -> void:
+
+    foundation_ao.register_volume(
+        base + Vector3(
+            0, size_value.y * 0.5 + 0.2, 0
+        ),
+        size_value,
+        true
+    )
 
     create_box(
         base + Vector3(0, size_value.y * 0.5 + 0.2, 0),
@@ -1539,6 +1550,35 @@ func create_glass_batch() -> void:
     mesh.material = material
     shared_glass_material = material
 
+    # Apply individual commercial lighting profiles.
+
+    preload(
+        "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
+    ).apply_profiles(
+        glass_transforms,
+        glass_colors
+    )
+
+    set_meta(
+        "commercial_window_positions",
+        preload(
+            "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
+        ).pair_positions(
+            glass_transforms,
+            glass_colors
+        )
+    )
+
+
+    set_meta(
+        "commercial_pair_count",
+        preload(
+            "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
+        ).pair_count(glass_colors)
+    )
+
+
+
     if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
         var count := spatial_batcher.create_world_batches(
             self,
@@ -1826,6 +1866,20 @@ func create_pavement_batch() -> void:
         pavement_transforms.size()
     )
 
+    set_meta(
+        "grass_pavement_transforms",
+        pavement_transforms.duplicate()
+    )
+
+    if "--disable-street-details" not in OS.get_cmdline_user_args():
+
+        preload(
+            "res://scripts/environment/infrastructure/street_detail_generator.gd"
+        ).new().generate(
+            self,
+            pavement_transforms
+        )
+
     pavement_transforms.clear()
 
 
@@ -1851,11 +1905,22 @@ func create_park_ground(origin: Vector3) -> void:
     add_child(visual)
 
 
+var foundation_ao := preload(
+    "res://scripts/environment/effects/foundation_ao_generator.gd"
+).new()
+
+
 func create_building_concrete(
     position_value: Vector3,
     size_value: Vector3,
     color: Color
 ) -> void:
+    foundation_ao.register_volume(
+        position_value,
+        size_value,
+        false
+    )
+
     create_box(position_value, size_value, color, true)
 
     building_concrete_transforms.append(
@@ -2589,10 +2654,10 @@ func create_residential_windows_batch() -> void:
     var glass_mesh := QuadMesh.new()
     glass_mesh.size = Vector2(1.04, 1.34)
 
-    var glass_material := StandardMaterial3D.new()
-    glass_material.albedo_color = Color("#354b60")
-    glass_material.metallic = 0.35
-    glass_material.roughness = 0.22
+    var glass_material := preload(
+        "res://assets/materials/environment/residential_window_lighting.tres"
+    )
+
     glass_mesh.material = glass_material
 
     var frame_mesh := BoxMesh.new()
@@ -2605,11 +2670,62 @@ func create_residential_windows_batch() -> void:
     frame_material.roughness = 0.45
     frame_mesh.material = frame_material
 
+    var lighting_colors: Array[Color] = preload(
+        "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
+    ).residential_colors(
+        residential_window_glass.size(),
+        float(glass_material.get_shader_parameter("lit_fraction"))
+    )
+
+    set_meta(
+        "residential_pair_count",
+        preload(
+            "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
+        ).pair_count(lighting_colors)
+    )
+
+    set_meta(
+        "residential_window_positions",
+        preload(
+            "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
+        ).pair_positions(
+            residential_window_glass,
+            lighting_colors
+        )
+    )
+
     create_residential_window_batch(
         "ResidentialWindowGlassBatch",
         glass_mesh,
         residential_window_glass,
-        []
+        lighting_colors
+    )
+
+    # Residential indirect window lighting
+
+    var spill_material := preload(
+        "res://assets/materials/environment/residential_window_spill.tres"
+    )
+
+    spill_material.set_shader_parameter(
+        "lit_fraction",
+        glass_material.get_shader_parameter("lit_fraction")
+    )
+
+    var spill_mesh := preload(
+        "res://scripts/environment/infrastructure/window_spill_generator.gd"
+    ).create_mesh(spill_material)
+
+    create_residential_window_batch(
+        "ResidentialWindowSpillBatch",
+        spill_mesh,
+        residential_window_glass,
+        lighting_colors
+    )
+
+    print(
+        "[WindowSpill] Window instances: ",
+        residential_window_glass.size()
     )
 
     create_residential_window_batch(
