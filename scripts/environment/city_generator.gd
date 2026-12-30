@@ -3417,13 +3417,14 @@ func _spawn_isabela() -> void:
     )
 
     isabela.name = "Isabela"
-    isabela.position = to_local(Vector3(-3.235, 0.200, 25.714))
+    isabela.position = to_local(Vector3(0.676, 0.200, 44.140))
 
     var entrance_world := room.to_global(
         Vector3(0.0, 0.0, front_z)
     )
 
     var entrance_local := to_local(entrance_world)
+    entrance_local = to_local(Vector3(1.363635, 0.200, 43.458707))
     var direction := entrance_local - isabela.position
 
     isabela.rotation.y = atan2(
