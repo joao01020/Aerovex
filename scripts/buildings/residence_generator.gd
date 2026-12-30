@@ -53,6 +53,15 @@ func create_structure() -> void:
             Vector3(side * 4.4, 1.6, 3.9),
             Vector3(1.2, 3, 0.2), WALL)
 
+        # The bed and light switch are on the positive-X side.
+        # Close only that window with a continuous solid wall.
+        if side > 0.0:
+            box("BedroomFrontWall",
+                Vector3(side * 2.8, 1.6, 3.9),
+                Vector3(2, 3, 0.2), WALL)
+            create_bedroom_tv(side * 2.8)
+            continue
+
         box("WindowBase",
             Vector3(side * 2.8, 0.6, 3.9),
             Vector3(2, 1, 0.2), WALL)
@@ -202,6 +211,7 @@ func create_furniture() -> void:
 
     create_storage()
     create_bed()
+    create_bedroom_radio()
 
 
 func create_storage() -> void:
@@ -516,3 +526,152 @@ func create_electrical_system() -> void:
     add_child(light_switch)
 
     print("[Electrical] Residence system initialized")
+
+func create_bedroom_tv(x: float) -> void:
+    # Interior faces negative Z. The original wall's inside plane is Z = 3.8.
+    # Approximately 65-inch, 16:9 panel, off by default.
+    var tv := StaticBody3D.new()
+    tv.set_script(preload("res://scripts/interaction/interactive_tv.gd"))
+    tv.name = "BedroomTV"
+    tv.position = Vector3(x, 1.7, 3.73)
+    add_child(tv)
+
+    var housing := StandardMaterial3D.new()
+    housing.albedo_color = Color("#17191c")
+    housing.roughness = 0.55
+
+    var screen_material := StandardMaterial3D.new()
+    screen_material.albedo_color = Color("#080d12")
+    screen_material.roughness = 0.30
+    screen_material.metallic = 0.12
+
+    # Wall bracket: small visible gap behind a thin housing.
+    add_tv_part(tv, "WallMount", Vector3(0, 0, 0.045),
+        Vector3(0.28, 0.24, 0.05), housing)
+    add_tv_part(tv, "Housing", Vector3.ZERO,
+        Vector3(1.46, 0.84, 0.055), housing)
+    add_tv_part(tv, "Screen", Vector3(0, 0.008, -0.030),
+        Vector3(1.42, 0.799, 0.005), screen_material)
+
+    # One simple collision; prepared for a future interaction script.
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(1.46, 0.84, 0.065)
+    var collision := CollisionShape3D.new()
+    collision.shape = shape
+    tv.add_child(collision)
+
+    print("[Residence] Bedroom television mounted.")
+
+
+func add_tv_part(
+    parent: Node3D,
+    part_name: String,
+    center: Vector3,
+    dimensions: Vector3,
+    material: StandardMaterial3D
+) -> void:
+    var mesh := BoxMesh.new()
+    mesh.size = dimensions
+
+    var visual := MeshInstance3D.new()
+    visual.name = part_name
+    visual.mesh = mesh
+    visual.position = center
+    visual.material_override = material
+    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    parent.add_child(visual)
+
+
+func create_bedroom_radio() -> void:
+    # Bed head is at local Z ~0.47. Put a small table just to its left.
+    # Leave the bed and central walkway clear.
+    var cabinet := box("RadioSideTable", Vector3(2.69, 0.39, 0.55),
+        Vector3(0.50, 0.58, 0.44), WOOD)
+    cabinet.material_override = preload(
+        "res://assets/materials/environment/furniture_wood.tres"
+    )
+
+    var radio := StaticBody3D.new()
+    radio.set_script(preload("res://scripts/interaction/interactive_radio.gd"))
+    radio.name = "BedroomRadio"
+    radio.position = Vector3(2.69, 0.765, 0.55)
+    radio.rotation.y = -PI * 0.5
+    add_child(radio)
+
+    var plastic := StandardMaterial3D.new()
+    plastic.albedo_color = Color("#262b30")
+    plastic.roughness = 0.72
+
+    var grille := StandardMaterial3D.new()
+    grille.albedo_color = Color("#161b20")
+    grille.roughness = 0.84
+
+    var metal := StandardMaterial3D.new()
+    metal.albedo_color = Color("#9aa0a4")
+    metal.metallic = 0.55
+    metal.roughness = 0.44
+
+    var display := StandardMaterial3D.new()
+    display.albedo_color = Color("#202b2e")
+    display.roughness = 0.35
+
+    add_tv_part(radio, "Housing", Vector3.ZERO,
+        Vector3(0.32, 0.17, 0.13), plastic)
+    add_tv_part(radio, "SpeakerPanel", Vector3(-0.077, 0.0, 0.066),
+        Vector3(0.137, 0.129, 0.008), grille)
+    add_tv_part(radio, "Display", Vector3(0.075, 0.034, 0.067),
+        Vector3(0.111, 0.045, 0.007), display)
+
+    # Several fine grille ribs combined in one static mesh.
+    var ribs := SurfaceTool.new()
+    ribs.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var rib := BoxMesh.new()
+    rib.size = Vector3(0.121, 0.0025, 0.003)
+    for index in range(9):
+        ribs.append_from(rib, 0, Transform3D(Basis.IDENTITY,
+            Vector3(-0.077, -0.048 + float(index) * 0.012, 0.072)))
+    var speaker_detail := MeshInstance3D.new()
+    speaker_detail.name = "SpeakerGrille"
+    speaker_detail.mesh = ribs.commit()
+    speaker_detail.material_override = plastic
+    speaker_detail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    radio.add_child(speaker_detail)
+
+    # Tuning and volume dials share one mesh and one material.
+    var dials := SurfaceTool.new()
+    dials.begin(Mesh.PRIMITIVE_TRIANGLES)
+    var knob := CylinderMesh.new()
+    knob.top_radius = 0.019
+    knob.bottom_radius = 0.019
+    knob.height = 0.014
+    knob.radial_segments = 16
+    knob.rings = 1
+    for offset in [0.039, 0.111]:
+        dials.append_from(knob, 0, Transform3D(
+            Basis(Vector3.RIGHT, PI * 0.5),
+            Vector3(float(offset), -0.036, 0.074)
+        ))
+    var dial_visual := MeshInstance3D.new()
+    dial_visual.name = "ControlDials"
+    dial_visual.mesh = dials.commit()
+    dial_visual.material_override = metal
+    dial_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    radio.add_child(dial_visual)
+
+    # Folded antenna, no animation or active electronics.
+    add_tv_part(radio, "Antenna", Vector3(0.0, 0.091, -0.035),
+        Vector3(0.25, 0.009, 0.009), metal)
+
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(0.32, 0.17, 0.15)
+    var collision := CollisionShape3D.new()
+    collision.shape = shape
+    radio.add_child(collision)
+
+    var broadcast := preload(
+        "res://scripts/audio/bedroom_radio_broadcast.gd"
+    ).new()
+    broadcast.name = "CityNewsBroadcast"
+    radio.add_child(broadcast)
+
+    print("[Residence] Bedroom radio placed.")
