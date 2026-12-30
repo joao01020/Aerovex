@@ -1,8 +1,86 @@
 import json
+import argparse
+import os
+import fcntl
+import signal
+import tempfile
+import stat
 import socket
 import time
 import serial
 from serial.tools import list_ports
+
+def acquire_instance_lock():
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+
+    if not runtime:
+        runtime = tempfile.gettempdir()
+
+    lock_path = os.path.join(
+        runtime,
+        f"aerovex-controller-{os.getuid()}.lock"
+    )
+
+    fd = os.open(
+        lock_path,
+        os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW,
+        0o600
+    )
+
+    lock = os.fdopen(fd, "r+")
+
+    if os.fstat(fd).st_uid != os.getuid():
+        lock.close()
+        raise RuntimeError("Invalid lock owner")
+
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        lock.close()
+        raise RuntimeError("Invalid lock file")
+
+    try:
+        fcntl.flock(
+            lock,
+            fcntl.LOCK_EX | fcntl.LOCK_NB
+        )
+    except BlockingIOError:
+        lock.close()
+        return None
+
+    lock.seek(0)
+    lock.truncate()
+    lock.write(str(os.getpid()))
+    lock.flush()
+
+    return lock
+
+
+def handle_shutdown(signum, frame):
+    raise KeyboardInterrupt
+
+
+def get_process_identity(pid):
+    try:
+        with open(f"/proc/{pid}/stat", "r") as file:
+            fields = file.read().rsplit(")", 1)[1].split()
+
+        if fields[0] == "Z":
+            return None
+
+        return fields[19]
+
+    except (OSError, IndexError):
+        return None
+
+
+def parent_is_alive():
+    if PARENT_PID is None:
+        return True
+
+    return (
+        PARENT_IDENTITY is not None
+        and get_process_identity(PARENT_PID) == PARENT_IDENTITY
+    )
+
 
 def find_controller():
     for port in list_ports.comports():
@@ -11,6 +89,9 @@ def find_controller():
 
     return None
 
+
+PARENT_PID = None
+PARENT_IDENTITY = None
 
 RECONNECT_INTERVAL = 2.0
 BAUD = 115200
@@ -84,7 +165,7 @@ def main():
     state = None
 
     try:
-        while True:
+        while parent_is_alive():
             try:
                 port = find_controller()
 
@@ -104,7 +185,8 @@ def main():
                     port,
                     BAUD,
                     timeout=0.2,
-                    write_timeout=0.2
+                    write_timeout=0.2,
+                    exclusive=True
                 ) as device:
 
                     state = "connected"
@@ -122,7 +204,21 @@ def main():
                         flush=True
                     )
 
+                    next_parent_check = time.monotonic()
+
                     while True:
+                        now = time.monotonic()
+
+                        if now >= next_parent_check:
+                            if not parent_is_alive():
+                                print(
+                                    "[Controller] Game closed.",
+                                    flush=True
+                                )
+                                return
+
+                            next_parent_check = now + 1.0
+
                         forward_telemetry(sock, device)
 
                         line = device.readline().decode(
@@ -195,4 +291,32 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--parent-pid", type=int)
+    args = parser.parse_args()
+
+    PARENT_PID = args.parent_pid
+
+    if PARENT_PID is not None:
+        PARENT_IDENTITY = get_process_identity(PARENT_PID)
+
+        if not parent_is_alive():
+            raise SystemExit(0)
+
+    instance_lock = acquire_instance_lock()
+
+    if instance_lock is None:
+        print(
+            "[Controller] Bridge already running.",
+            flush=True
+        )
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, handle_shutdown)
+    signal.signal(signal.SIGINT, handle_shutdown)
+
+    try:
+        main()
+    finally:
+        instance_lock.close()
+

@@ -237,6 +237,12 @@ func _ready() -> void:
 
         print("[SubwayPlatform] Visuals removed: ", removed)
 
+    if (
+        "--disable-subway-region-batching" not in OS.get_cmdline_user_args()
+        and "--disable-static-mesh-batching" not in OS.get_cmdline_user_args()
+    ):
+        batch_regional_structures()
+
     print("[SubwayPlatform] Platform and tunnels initialized.")
 
 
@@ -293,3 +299,60 @@ func create_tunnels(material: Material) -> void:
                 Vector3(4.2, 5.0, 0.3),
                 material
             )
+
+
+func batch_regional_structures() -> void:
+    var entries: Array[Dictionary] = []
+
+    for child in get_children():
+        if child is MeshInstance3D:
+            collect_regional_box(child, entries)
+
+        elif child is StaticBody3D:
+            if child.get_script() != null:
+                continue
+
+            for item in child.get_children():
+                if item is MeshInstance3D:
+                    collect_regional_box(item, entries)
+
+    var batcher = preload(
+        "res://scripts/environment/optimization/regional_static_batcher.gd"
+    )
+
+    batcher.merge_regions(
+        self,
+        entries,
+        12.0,
+        "SubwayPlatformRegionBatch"
+    )
+
+
+func collect_regional_box(
+    visual: MeshInstance3D,
+    entries: Array[Dictionary]
+) -> void:
+    var box := visual.mesh as BoxMesh
+
+    if box == null:
+        return
+
+    # Keep large slabs, rails and long walls independent.
+    if maxf(box.size.x, maxf(box.size.y, box.size.z)) > 12.0:
+        return
+
+    # Allow only collision children.
+    for child in visual.get_children():
+        if not child is StaticBody3D:
+            return
+
+        if child.get_script() != null:
+            return
+
+        for item in child.get_children():
+            if not item is CollisionShape3D:
+                return
+
+    entries.append({
+        "visual": visual
+    })

@@ -34,7 +34,11 @@ func start_bridge() -> void:
 
     process_id = OS.create_process(
         python,
-        PackedStringArray([bridge]),
+        PackedStringArray([
+            bridge,
+            "--parent-pid",
+            str(OS.get_process_id())
+        ]),
         false
     )
 

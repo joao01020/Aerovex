@@ -244,6 +244,18 @@ func finish_loading(cinematic: bool = true) -> void:
     if is_instance_valid(network_globe):
         await network_globe.call("play_final_blink")
 
+        # Fade only the loading labels/track; keep the eye's center fixed.
+        # Do not remove controls from the VBox during this transition.
+        var labels := create_tween()
+        labels.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+        labels.set_ignore_time_scale(true)
+        labels.set_parallel(true)
+        for child in network_globe.get_parent().get_children():
+            if child is Control and child != network_globe:
+                labels.tween_property(child, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+
+        await network_globe.call("play_final_malware")
+
     # Reveal the world smoothly.
     var fade := create_tween()
 
@@ -263,6 +275,13 @@ func finish_loading(cinematic: bool = true) -> void:
     ).set_ease(
         Tween.EASE_IN_OUT
     )
+
+    if is_instance_valid(network_globe):
+        var malware := network_globe.get_node_or_null("MalwareSymbol")
+        if malware != null:
+            fade.parallel().tween_property(
+                malware, "dissolve", 1.0, 0.8
+            ).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
     await fade.finished
 

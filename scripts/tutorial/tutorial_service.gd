@@ -85,9 +85,193 @@ var altitude_climbed: bool = false
 var peak_altitude: float = 0.0
 var security_instruction_elapsed: float = 0.0
 
+# Residence measures 10 x 8 meters in local coordinates.
+# A margin and consecutive checks avoid dismissing the hint at the door.
+const INTRO_EXIT_HALF_WIDTH := 5.5
+const INTRO_EXIT_HALF_DEPTH := 4.5
+const INTRO_EXIT_CHECK_INTERVAL := 0.5
+const INTRO_EXIT_CONFIRM_CHECKS := 3
+
+var intro_exploration_hidden := false
+var intro_exit_timer: Timer
+var intro_outside_checks := 0
+
+var radio_intro_pending := false
+var radio_intro_done := false
 var current_step: Step = Step.ACCESS_COMPUTER
 var offer_visible: bool = false
 var messages_opened: bool = false
+
+
+func is_exploration_intro_hidden() -> bool:
+    return current_step == Step.ACCESS_COMPUTER and intro_exploration_hidden
+
+
+func _sync_intro_exit_timer(_step: int) -> void:
+    # Only monitor departure during the initial computer instruction.
+    # The radio keeps its own lifecycle; no new checks while it is playing.
+    if current_step != Step.ACCESS_COMPUTER or radio_intro_pending or intro_exploration_hidden:
+        _stop_intro_exit_timer()
+        return
+
+    if DisplayServer.get_name() == "headless" or "--benchmark-auto" in OS.get_cmdline_user_args():
+        return
+
+    if not is_instance_valid(intro_exit_timer):
+        intro_exit_timer = Timer.new()
+        intro_exit_timer.name = "IntroExitTimer"
+        intro_exit_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+        intro_exit_timer.wait_time = INTRO_EXIT_CHECK_INTERVAL
+        intro_exit_timer.timeout.connect(_check_intro_exit)
+        add_child(intro_exit_timer)
+        intro_exit_timer.start()
+
+
+func _stop_intro_exit_timer() -> void:
+    intro_outside_checks = 0
+    if is_instance_valid(intro_exit_timer):
+        intro_exit_timer.stop()
+        intro_exit_timer.queue_free()
+        intro_exit_timer = null
+
+
+func _check_intro_exit() -> void:
+    if current_step != Step.ACCESS_COMPUTER or radio_intro_pending or intro_exploration_hidden:
+        _stop_intro_exit_timer()
+        return
+
+    if not is_instance_valid(player) or not is_instance_valid(residence):
+        intro_outside_checks = 0
+        return
+
+    # Use the actual player, not the drone or an active cinematic camera.
+    var local := residence.to_local(player.global_position)
+    var outside := (
+        absf(local.x) > INTRO_EXIT_HALF_WIDTH
+        or absf(local.z) > INTRO_EXIT_HALF_DEPTH
+        or local.y > 3.8
+        or local.y < -1.0
+    )
+
+    if not outside:
+        intro_outside_checks = 0
+        return
+
+    intro_outside_checks += 1
+    if intro_outside_checks < INTRO_EXIT_CONFIRM_CHECKS:
+        return
+
+    # Do not change the mission/tutorial step: the PC remains available.
+    intro_exploration_hidden = true
+    _stop_intro_exit_timer()
+    step_changed.emit(current_step)
+    print("[Tutorial] Free exploration selected; computer remains available.")
+
+    var notifications := get_node_or_null("../NotificationService")
+    if is_instance_valid(notifications):
+        notifications.call(
+            "publish",
+            "free-exploration:welcome",
+            "Exploração livre",
+            "Explore a cidade livremente. Inicie as missões no computador da sua residência quando quiser."
+        )
+
+
+# Optional guidance state is independent from MissionManager and its objectives.
+const TutorialPreferences = preload("res://scripts/tutorial/tutorial_preferences.gd")
+const IndependentFlightGuide = preload("res://scripts/tutorial/independent_flight_guide.gd")
+var preferences := TutorialPreferences.new()
+var flight_guide := IndependentFlightGuide.new()
+var drone_used_this_session := false
+var optional_guidance_enabled := true
+var mission_guidance_previously_completed := false
+
+func _initialize_optional_guidance() -> void:
+    optional_guidance_enabled = (
+        DisplayServer.get_name() != "headless"
+        and "--benchmark-auto" not in OS.get_cmdline_user_args()
+    )
+    preferences.persistence_enabled = optional_guidance_enabled
+    preferences.load_preferences()
+    mission_guidance_previously_completed = preferences.mission == "completed"
+    flight_guide.completed.connect(_on_flight_guide_completed)
+    if controls.has_signal("drone_mode_entered"):
+        controls.connect("drone_mode_entered", _on_drone_mode_entered)
+    if controls.has_signal("drone_mode_exited"):
+        controls.connect("drone_mode_exited", flight_guide.drone_exited)
+    if mission_service.has_method("get_manager"):
+        mission_service.get_manager().mission_submitted.connect(_on_guided_mission_submitted)
+
+func _on_drone_mode_entered() -> void:
+    drone_used_this_session = true
+    if optional_guidance_enabled and preferences.flight not in ["skipped", "completed"] and not flight_guide.active:
+        preferences.set_choice("flight", "seen")
+        flight_guide.start()
+
+func has_flight_guidance() -> bool:
+    # During a guided recovery, mission instructions take precedence.
+    # The independent tutorial is paused, not completed or discarded.
+    if (
+        current_step >= Step.RETURN_TO_LAUNCH_AREA
+        and current_step <= Step.RETURN_TO_COMPUTER
+        and not is_mission_guidance_hidden()
+    ):
+        return false
+    return (
+        flight_guide.active and controls.current_mode == controls.ControlMode.DRONE
+        and not drone.is_stored() and drone.controls_enabled
+    )
+
+func get_flight_instruction() -> Dictionary:
+    return flight_guide.instruction()
+
+func skip_flight_guidance() -> void:
+    if not flight_guide.active:
+        return
+    flight_guide.active = false
+    preferences.set_choice("flight", "skipped")
+    print("[Tutorial] Flight instructions skipped")
+
+func _on_flight_guide_completed() -> void:
+    preferences.set_choice("flight", "completed")
+    print("[Tutorial] Independent flight training completed")
+
+func is_mission_guidance_hidden() -> bool:
+    return (
+        current_step != Step.ACCESS_COMPUTER
+        and (preferences.mission == "skipped"
+            or (mission_guidance_previously_completed and current_step != Step.COMPLETED))
+    )
+
+func get_guidance_step() -> int:
+    # UI only; get_current_step still exposes the mission progression.
+    return -1 if is_mission_guidance_hidden() else int(current_step)
+
+func skip_mission_guidance() -> void:
+    if current_step == Step.ACCESS_COMPUTER or preferences.mission == "skipped":
+        return
+    preferences.set_choice("mission", "skipped")
+    step_changed.emit(current_step)
+    _finish_skipped_mission_if_paid()
+    print("[Tutorial] Mission instructions skipped; objectives unchanged")
+
+func _on_guided_mission_submitted(mission_id: String, _reward: int) -> void:
+    if mission_id == NightReconnaissance.MISSION_ID:
+        _finish_skipped_mission_if_paid()
+
+func _finish_skipped_mission_if_paid() -> void:
+    if not is_mission_guidance_hidden() or current_step == Step.COMPLETED:
+        return
+    if not mission_service.has_method("get_manager"):
+        return
+    var mission = mission_service.get_manager().get_mission(NightReconnaissance.MISSION_ID)
+    if mission == null or mission.state != mission.State.COMPLETED:
+        return
+    if not finance_service.has_received_reward(NightReconnaissance.MISSION_ID):
+        return
+    if advance_to(Step.COMPLETED):
+        mission_service.receive_second_offer()
+
 
 
 func get_current_step() -> Step:
@@ -112,8 +296,53 @@ func advance_to(step: Step) -> bool:
     return true
 
 
+func _setup_radio_intro() -> void:
+    # A deferred residence build may create the radio after this service.
+    var broadcast := get_tree().get_first_node_in_group("bedroom_radio_intro_source")
+    if not is_instance_valid(broadcast) and is_instance_valid(residence):
+        broadcast = residence.find_child("CityNewsBroadcast", true, false)
+
+    if is_instance_valid(broadcast):
+        register_radio_intro(broadcast)
+
+
+func register_radio_intro(broadcast: Node) -> void:
+    if current_step != Step.ACCESS_COMPUTER or radio_intro_done or radio_intro_pending:
+        return
+    if not is_instance_valid(broadcast) or broadcast.is_queued_for_deletion():
+        return
+    if not broadcast.has_signal("radio_intro_dismissed"):
+        return
+    if not bool(broadcast.get("radio_enabled")):
+        return
+
+    radio_intro_pending = true
+    broadcast.connect("radio_intro_dismissed", _complete_radio_intro, CONNECT_ONE_SHOT)
+    broadcast.tree_exiting.connect(_complete_radio_intro, CONNECT_ONE_SHOT)
+
+    # Refresh the already-created HUD as soon as the radio registers.
+    step_changed.emit(current_step)
+    print("[RadioTutorial] Initial radio instruction activated")
+
+
+func _complete_radio_intro() -> void:
+    if not radio_intro_pending:
+        return
+
+    radio_intro_pending = false
+    radio_intro_done = true
+    print("[RadioTutorial] Computer instruction activated")
+
+    if is_inside_tree() and not is_queued_for_deletion() and current_step == Step.ACCESS_COMPUTER:
+        step_changed.emit(current_step)
+
+
 func on_computer_opened() -> void:
     if current_step == Step.ACCESS_COMPUTER:
+        # The radio intro guides the player but never locks the computer.
+        _complete_radio_intro()
+        if preferences.mission == "new":
+            preferences.set_choice("mission", "seen")
         advance_to(Step.CHECK_MESSAGES)
 
 
@@ -189,7 +418,7 @@ func on_drone_deployed() -> void:
 
 func on_drone_controlled() -> void:
     if current_step == Step.CONTROL_DRONE:
-        advance_to(Step.ARM_MOTORS)
+        advance_to(Step.NAVIGATE if optional_guidance_enabled else Step.ARM_MOTORS)
 
 
 func is_flight_step() -> bool:
@@ -258,6 +487,12 @@ func is_application_open(title: String) -> bool:
 func get_instruction() -> Dictionary:
     match current_step:
         Step.ACCESS_COMPUTER:
+            if radio_intro_pending:
+                return {
+                    "title": "Ouça o rádio da sua residência.",
+                    "description": "Acompanhe as notícias ou desligue o rádio com E."
+                }
+
             return {
                 "title": "Acesse o computador da sua residência.",
                 "description": "Aproxime-se do computador e pressione E."
@@ -332,7 +567,7 @@ func get_instruction() -> Dictionary:
         Step.CONTROL_DRONE:
             return {
                 "title": "Assuma o controle do drone.",
-                "description": "Pressione V para acessar a câmera do drone."
+                "description": "Pressione V para controlar o drone. Pressione V novamente para sair."
             }
 
         Step.ARM_MOTORS:
@@ -434,7 +669,7 @@ func get_instruction() -> Dictionary:
         Step.EXIT_DRONE:
             return {
                 "title": "Deixe o drone monitorando.",
-                "description": "Feche o terminal com J e pressione V."
+                "description": "Feche o terminal com J e pressione V para retornar ao personagem."
             }
 
         Step.SLEEP_AT_HOME:
@@ -456,15 +691,12 @@ func get_instruction() -> Dictionary:
             }
 
         Step.CHECK_CAPTURE:
-            return {
-                "title": "Verifique o resultado da captura.",
-                "description": "Pressione J e acesse o JohnHacked."
-            }
+            return get_capture_instruction()
 
         Step.CLOSE_CAPTURE_TERMINAL:
             return {
-                "title": "Acesso capturado com sucesso.",
-                "description": "Pressione J para fechar o terminal."
+                "title": "Credencial capturada com sucesso.",
+                "description": "Confira o arquivo e pressione J novamente para fechar o terminal."
             }
 
         Step.RECOVERY_ARM_MOTORS:
@@ -481,8 +713,8 @@ func get_instruction() -> Dictionary:
 
         Step.RECOVERY_NAVIGATE:
             return {
-                "title": "Retorne à área de lançamento.",
-                "description": "Siga o marcador no minimapa."
+                "title": "Retorne à sua residência.",
+                "description": "Siga o marcador até a área de lançamento."
             }
 
         Step.RECOVERY_LAND:
@@ -500,7 +732,7 @@ func get_instruction() -> Dictionary:
         Step.RECOVERY_EXIT_DRONE:
             return {
                 "title": "Retorne ao personagem.",
-                "description": "Pressione V para sair do controle do drone."
+                "description": "Pressione V para sair do drone e retornar ao personagem."
             }
 
         Step.RECOVERY_COLLECT_DRONE:
@@ -590,14 +822,62 @@ func get_instruction() -> Dictionary:
 @onready var sleep_service = $"../SleepService"
 
 var monitoring_night: int = 0
+var recovery_capture_phase: int = -1
+
+enum CaptureInstruction { OPEN_TERMINAL, EXECUTE_PROGRAM, READ_DOCUMENTATION, VERIFY_CAPTURE }
+
+
+func get_capture_instruction_phase() -> int:
+    if not terminal_hud.terminal_open:
+        return CaptureInstruction.OPEN_TERMINAL
+    match terminal_hud.header.text:
+        "JOHNHACKED":
+            return CaptureInstruction.VERIFY_CAPTURE
+        "JOHNHACKED / DOCUMENTAÇÃO":
+            return CaptureInstruction.READ_DOCUMENTATION
+    return CaptureInstruction.EXECUTE_PROGRAM
+
+
+func get_capture_instruction() -> Dictionary:
+    match get_capture_instruction_phase():
+        CaptureInstruction.OPEN_TERMINAL:
+            return {
+                "title": "Abra o terminal do drone.",
+                "description": "Pressione J para acessar os programas."
+            }
+        CaptureInstruction.EXECUTE_PROGRAM:
+            return {
+                "title": "Execute o JohnHacked.",
+                "description": "Clique em Executar programa."
+            }
+        CaptureInstruction.READ_DOCUMENTATION:
+            return {
+                "title": "Continue para o JohnHacked.",
+                "description": "Leia a documentação e clique em Entendi - Continuar."
+            }
+        CaptureInstruction.VERIFY_CAPTURE:
+            return {
+                "title": "Verifique a captura da credencial.",
+                "description": "Confira o estado da operação no JohnHacked."
+            }
+    return {}
+
 
 
 func _ready() -> void:
     add_to_group("tutorial_service")
+    _initialize_optional_guidance()
     camera_manager.camera_changed.connect(on_camera_changed)
+    step_changed.connect(_sync_intro_exit_timer)
+    _setup_radio_intro()
+    _sync_intro_exit_timer(current_step)
+    call_deferred("_setup_radio_intro")
 
 
 func on_camera_changed(_fpv: bool) -> void:
+    if has_flight_guidance():
+        flight_guide.camera_changed()
+
     if current_step != Step.SWITCH_CAMERA:
         return
 
@@ -611,8 +891,20 @@ func _process(_delta: float) -> void:
     if mission_service.has_security_incident():
         return
 
+    if flight_guide.active and has_flight_guidance():
+        flight_guide.update(drone, _delta)
+
     if is_completed():
         return
+
+    # Physical flight training does not advance the mission.
+    # Mission preparation can continue even if the drone was deployed in free roam.
+    if optional_guidance_enabled and current_step >= Step.COLLECT_DRONE and current_step <= Step.CONTROL_DRONE:
+        if not drone.is_stored() and (drone.has_launch_position or drone_used_this_session):
+            if controls.current_mode == controls.ControlMode.DRONE:
+                advance_to(Step.NAVIGATE)
+            elif current_step < Step.CONTROL_DRONE:
+                advance_to(Step.CONTROL_DRONE)
 
     synchronize_recovery_progress()
 
@@ -893,7 +1185,10 @@ func update_overnight_tutorial() -> void:
                 advance_to(Step.RETURN_TO_LAUNCH_AREA)
 
         Step.RETURN_TO_LAUNCH_AREA:
-            if not drone_mode and has_reached_launch_area():
+            # V may be pressed before reaching the exact launch marker.
+            if drone_mode:
+                advance_to(Step.CHECK_CAPTURE)
+            elif has_reached_launch_area():
                 advance_to(Step.RECONNECT_DRONE)
 
         Step.RECONNECT_DRONE:
@@ -901,13 +1196,18 @@ func update_overnight_tutorial() -> void:
                 advance_to(Step.CHECK_CAPTURE)
 
         Step.CHECK_CAPTURE:
+            if not drone_mode:
+                return
+            var phase := get_capture_instruction_phase()
             if (
-                drone_mode
-                and terminal_hud.terminal_open
-                and terminal_hud.header.text == "JOHNHACKED"
+                phase == CaptureInstruction.VERIFY_CAPTURE
                 and hacking_service.operation.has_capture()
             ):
                 advance_to(Step.CLOSE_CAPTURE_TERMINAL)
+            elif phase != recovery_capture_phase:
+                recovery_capture_phase = phase
+                # Reuse the existing HUD event, only when the screen changes.
+                step_changed.emit(current_step)
 
         Step.CLOSE_CAPTURE_TERMINAL:
             if not terminal_hud.terminal_open:
@@ -993,6 +1293,10 @@ func update_delivery_tutorial() -> void:
         NightReconnaissance.MISSION_ID
     )
 
+    if paid and is_mission_guidance_hidden():
+        _finish_skipped_mission_if_paid()
+        return
+
     if paid and current_step < Step.CHECK_PAYMENT:
         advance_to(Step.CHECK_PAYMENT)
         return
@@ -1051,6 +1355,8 @@ func update_delivery_tutorial() -> void:
         Step.CHECK_BANK:
             if is_finance_section_open("bank"):
                 if advance_to(Step.COMPLETED):
+                    if preferences.mission != "skipped":
+                        preferences.set_choice("mission", "completed")
                     print("[Tutorial] Financial tutorial completed.")
                     print("[Tutorial] First mission tutorial completed.")
 
@@ -1084,6 +1390,12 @@ func synchronize_recovery_progress() -> void:
 
     if not capture.is_completed():
         return
+
+    # A real capture can finish while the tutorial still shows an earlier
+    # instruction (e.g. free-roam flight or an interrupted operation).
+    if current_step < Step.RETURN_TO_LAUNCH_AREA:
+        if hacking_service.operation.has_capture():
+            advance_to(Step.RETURN_TO_LAUNCH_AREA)
 
     if not recovery.is_completed():
         return
@@ -1129,6 +1441,9 @@ func is_financial_step() -> bool:
 
 func get_mission_02_step() -> int:
     var steps = Mission02Tutorial.Step
+
+    if preferences.mission == "skipped":
+        return steps.INACTIVE
 
     if not is_completed():
         return steps.INACTIVE

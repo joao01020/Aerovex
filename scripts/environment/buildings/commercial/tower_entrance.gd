@@ -129,6 +129,25 @@ static func create(
     )
 
 
+    var args := OS.get_cmdline_user_args()
+
+    if (
+        "--disable-entrance-metal-batching" not in args
+        and "--disable-commercial-batching" not in args
+    ):
+        var batcher = preload(
+            "res://scripts/environment/optimization/static_mesh_batcher.gd"
+        )
+
+        var removed: int = batcher.merge_children(root, true)
+
+        if removed > 0:
+            print(
+                "[EntranceMetalBatch] Tower | Removed: ",
+                removed
+            )
+
+
 static func create_surface(
     origin: Vector3
 ) -> ShaderMaterial:

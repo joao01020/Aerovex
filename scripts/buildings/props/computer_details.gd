@@ -13,6 +13,7 @@ var green_material: StandardMaterial3D
 
 var key_transforms: Array[Transform3D] = []
 var vent_transforms: Array[Transform3D] = []
+var indicator_parts: Array[MeshInstance3D] = []
 
 
 func generate(owner: Node3D, computer: Vector3) -> void:
@@ -54,6 +55,9 @@ func generate(owner: Node3D, computer: Vector3) -> void:
     create_batch("KeyboardKeys", key_transforms, dark_material)
     create_batch("ComputerVents", vent_transforms, dark_material)
 
+    if "--disable-residence-equipment-batching" not in OS.get_cmdline_user_args():
+        batch_static_indicators()
+
     print("[ComputerDetails] Case, keyboard, mouse and router generated")
 
 
@@ -74,6 +78,11 @@ func part(
     visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
     residence.add_child(visual, true)
+
+    if material == green_material:
+        if object_name in ["PowerIndicator", "RouterStatusLED"]:
+            indicator_parts.append(visual)
+
     return visual
 
 
@@ -370,3 +379,45 @@ func create_batch(
     visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
     residence.add_child(visual)
+
+
+func batch_static_indicators() -> void:
+    if indicator_parts.size() < 2:
+        return
+
+    var transforms: Array[Transform3D] = []
+
+    for visual in indicator_parts:
+        if not is_instance_valid(visual):
+            return
+
+        var mesh := visual.mesh as BoxMesh
+
+        if mesh == null:
+            return
+
+        if visual.get_active_material(0) != green_material:
+            return
+
+        var pose := visual.transform * Transform3D(
+            Basis.from_scale(mesh.size),
+            Vector3.ZERO
+        )
+
+        transforms.append(pose)
+
+    create_batch(
+        "ComputerStatusLEDs",
+        transforms,
+        green_material
+    )
+
+    for visual in indicator_parts:
+        visual.visible = false
+
+    print(
+        "[ResidenceEquipmentBatch] Computer LEDs saved: ",
+        indicator_parts.size() - 1
+    )
+
+    indicator_parts.clear()

@@ -19,6 +19,7 @@ config/features=PackedStringArray("4.7", "GL Compatibility")
 StartupController="*res://scripts/core/startup/startup_controller.gd"
 WorldMarker="*res://scripts/debug/world_marker.gd"
 PerformanceMonitor="*res://scripts/debug/performance_monitor.gd"
+GameStartupAudio="*res://scripts/audio/game_startup_audio.gd"
 
 [display]
 

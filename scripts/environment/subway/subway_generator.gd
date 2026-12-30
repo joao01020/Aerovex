@@ -47,18 +47,34 @@ var interiors_visible := true
 var culling_enabled := false
 var portal_culling_enabled := false
 
+signal startup_station_finished
+var startup_station_complete := false
+var startup_incremental := false
+
+func _startup_yield() -> void:
+    if startup_incremental:
+        await get_tree().process_frame
+
 
 
 func _ready() -> void:
+    var startup := get_node_or_null("/root/StartupController")
+    startup_incremental = startup != null and bool(startup.call("use_incremental_startup"))
+    set_process(false)
+    add_to_group("subway_acoustic_zone")
+
     var entrance := Entrance.new()
     entrance.name = "Entrance"
     add_child(entrance)
+    await _startup_yield()
 
     register_rafael_spawn()
+    await _startup_yield()
 
     hall = TicketHall.new()
     hall.name = "TicketHall"
     add_child(hall)
+    await _startup_yield()
 
     # Roberto security guard.
     var roberto_scene := load(
@@ -75,20 +91,27 @@ func _ready() -> void:
 
         print("[NPC] Roberto placed beside ticket counter.")
 
+    await _startup_yield()
     platform = Platform.new()
     platform.name = "Platform"
     add_child(platform)
+    await _startup_yield()
 
     create_mission_usb()
+    if startup_incremental:
+        var missions := get_node_or_null("../MissionService")
+        if missions != null:
+            missions.call("synchronize_mission_usb")
 
     call_deferred("initialize_surveillance")
 
     culling_enabled = (
-        "--enable-subway-culling" in OS.get_cmdline_user_args()
+        "--disable-subway-culling" not in OS.get_cmdline_user_args()
     )
 
     portal_culling_enabled = (
-        "--enable-subway-portal-culling" in OS.get_cmdline_user_args()
+        "--disable-subway-portal-culling" not in OS.get_cmdline_user_args()
+        and "--disable-subway-culling" not in OS.get_cmdline_user_args()
     )
 
     culling_enabled = culling_enabled or portal_culling_enabled
@@ -102,7 +125,14 @@ func _ready() -> void:
         process_mode = Node.PROCESS_MODE_ALWAYS
         print("[SubwayCulling] Enabled")
 
+    call_deferred("_initialize_station_announcements")
+
     print("[Subway] Central station initialized.")
+    if startup_incremental:
+        # Let the station's deferred camera/audio setup complete first.
+        await _startup_yield()
+    startup_station_complete = true
+    startup_station_finished.emit()
 
 
 func _process(_delta: float) -> void:
@@ -309,3 +339,20 @@ func register_rafael_spawn() -> void:
     add_child(rafael)
 
     print("[NPC] Rafael permanently placed: ", rafael.global_position)
+
+
+
+func _initialize_station_announcements() -> void:
+    if has_node("StationAnnouncements"):
+        return
+
+    var announcements := Node3D.new()
+    announcements.name = "StationAnnouncements"
+
+    announcements.set_script(
+        preload(
+            "res://scripts/environment/subway/station_announcements.gd"
+        )
+    )
+
+    add_child(announcements)

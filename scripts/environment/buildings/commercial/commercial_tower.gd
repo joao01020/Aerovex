@@ -23,7 +23,20 @@ func _init(owner: Node3D) -> void:
 
 
 func generate(origin: Vector3) -> void:
+
+    if (
+        origin.is_equal_approx(Vector3(-29.5, 0, 6.5))
+        and "--disable-central-tower" in OS.get_cmdline_user_args()
+    ):
+        print("[TowerBenchmark] Central tower disabled.")
+        return
+
     var configuration: Vector3 = TOWERS[origin]
+
+    # RELOCATED CENTRAL TOWER
+    if origin.is_equal_approx(Vector3(-29.5, 0, 6.5)):
+        origin = Vector3(0, 0, -36)
+        print("[CommercialTower] Central tower relocated.")
 
     var height := configuration.x
     var width := configuration.y
@@ -177,9 +190,13 @@ func create_night_windows(
 
     var total := 4 * columns * floors
 
-    var target := maxi(
-        1, roundi(total * 0.03)
+    var target := clampi(
+        roundi(total * 0.015), 1, 2
     )
+
+    target = mini(target, 126 - int(city.get_meta("commercial_pair_count", 0)))
+    if target <= 0:
+        return
 
     var rng := RandomNumberGenerator.new()
     rng.seed = hash(center)
@@ -350,7 +367,7 @@ func create_spire(base: Vector3, height: float) -> void:
 func glass_box(
     position_value: Vector3,
     size_value: Vector3,
-    lighting_state: float = 1.0
+    lighting_state: float = 0.0
 ) -> void:
 
     var color := GLASS

@@ -8,6 +8,10 @@ const DesktopTheme = preload(
     "res://scripts/computer/desktop_theme.gd"
 )
 
+const TutorialHighlight = preload(
+    "res://scripts/ui/tutorial_highlight.gd"
+)
+
 const ACCENT := Color("#79d5a4")
 const MUTED := Color("#8294a6")
 const NEGATIVE := Color("#f07878")
@@ -24,6 +28,10 @@ var status_label: Label
 
 var amount_slider: HSlider
 var convert_button: Button
+var conversion_scroll: ScrollContainer
+var conversion_footer: VBoxContainer
+var convert_highlight: Panel
+var tutorial_highlight_enabled := false
 
 var selected_amount: int = 0
 
@@ -34,25 +42,38 @@ func initialize(finance_service: Node) -> void:
     size_flags_horizontal = Control.SIZE_EXPAND_FILL
     size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-    add_theme_constant_override("separation", 8)
+    add_theme_constant_override("separation", 4)
 
-    add_child(make_label("BitExchange", 22))
-    add_child(HSeparator.new())
+    conversion_scroll = ScrollContainer.new()
+    conversion_scroll.name = "ConversionScroll"
+    conversion_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    conversion_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    conversion_scroll.custom_minimum_size.y = 48
+    conversion_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    conversion_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    add_child(conversion_scroll)
 
-    add_child(make_label("COTAÇÃO BTC/BRL", 13, MUTED))
+    var content := VBoxContainer.new()
+    content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    content.add_theme_constant_override("separation", 8)
+    conversion_scroll.add_child(content)
+
+    content.add_child(make_label("BitExchange", 22))
+    content.add_child(HSeparator.new())
+    content.add_child(make_label("COTAÇÃO BTC/BRL", 13, MUTED))
 
     price_label = make_label("", 26, ACCENT)
-    add_child(price_label)
+    content.add_child(price_label)
 
     available_label = make_label("", 14, MUTED)
-    add_child(available_label)
+    content.add_child(available_label)
 
-    add_child(HSeparator.new())
+    content.add_child(HSeparator.new())
 
-    add_child(make_label("Quantidade para converter", 15))
+    content.add_child(make_label("Quantidade para converter", 15))
 
     amount_label = make_label("", 22)
-    add_child(amount_label)
+    content.add_child(amount_label)
 
     amount_slider = HSlider.new()
     amount_slider.min_value = 0
@@ -61,10 +82,10 @@ func initialize(finance_service: Node) -> void:
 
     amount_slider.value_changed.connect(on_amount_changed)
 
-    add_child(amount_slider)
+    content.add_child(amount_slider)
 
     var percentages := HBoxContainer.new()
-    add_child(percentages)
+    content.add_child(percentages)
 
     for percentage in [25, 50, 75, 100]:
         var button := Button.new()
@@ -80,17 +101,32 @@ func initialize(finance_service: Node) -> void:
 
         percentages.add_child(button)
 
-    add_child(HSeparator.new())
+    content.add_child(HSeparator.new())
 
     gross_label = make_label("", 15)
     fee_label = make_label("", 14, MUTED)
     net_label = make_label("", 26, ACCENT)
 
-    add_child(gross_label)
-    add_child(fee_label)
+    content.add_child(gross_label)
+    content.add_child(fee_label)
 
-    add_child(make_label("VALOR LÍQUIDO", 13, MUTED))
-    add_child(net_label)
+    # The footer never moves with the scrolling quote.
+    add_child(HSeparator.new())
+
+    conversion_footer = VBoxContainer.new()
+    conversion_footer.name = "ConversionFooter"
+    conversion_footer.add_theme_constant_override("separation", 4)
+    add_child(conversion_footer)
+
+    var total := HBoxContainer.new()
+    conversion_footer.add_child(total)
+    var total_caption := make_label("VALOR LÍQUIDO", 13, MUTED)
+    total_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    total_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    total.add_child(total_caption)
+    net_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    net_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    total.add_child(net_label)
 
     convert_button = Button.new()
     convert_button.text = "Converter e transferir ao banco"
@@ -99,10 +135,15 @@ func initialize(finance_service: Node) -> void:
 
     convert_button.pressed.connect(convert_balance)
 
-    add_child(convert_button)
+    conversion_footer.add_child(convert_button)
+
+    convert_highlight = TutorialHighlight.new()
+    convert_highlight.attach_to(convert_button)
+    convert_button.visibility_changed.connect(update_conversion_highlight)
 
     status_label = make_label("", 13, MUTED)
-    add_child(status_label)
+    status_label.hide()
+    conversion_footer.add_child(status_label)
 
     service.exchange_rate_changed.connect(on_price_changed)
     service.get_btc_wallet().changed.connect(refresh)
@@ -176,6 +217,7 @@ func update_quote() -> void:
         net_label.text = "R$ 0,00"
 
         convert_button.disabled = true
+        update_conversion_highlight()
         return
 
     gross_label.text = (
@@ -193,8 +235,10 @@ func update_quote() -> void:
     )
 
     convert_button.disabled = (
-        selected_amount > service.get_balance()
+        selected_amount <= 0
+        or selected_amount > service.get_balance()
     )
+    update_conversion_highlight()
 
 
 func convert_balance() -> void:
@@ -209,6 +253,8 @@ func convert_balance() -> void:
         conversion_id,
         selected_amount
     )
+
+    status_label.show()
 
     if result.is_empty():
         status_label.text = "Não foi possível realizar a conversão."
@@ -250,6 +296,8 @@ func set_tutorial_highlight(enabled: bool) -> void:
     if not is_instance_valid(convert_button):
         return
 
+    tutorial_highlight_enabled = enabled
+
     if enabled:
         var style := DesktopTheme.panel_style(
             Color("#203e35")
@@ -264,3 +312,18 @@ func set_tutorial_highlight(enabled: bool) -> void:
         )
     else:
         DesktopTheme.style_button(convert_button)
+
+    update_conversion_highlight()
+
+
+func update_conversion_highlight() -> void:
+    if not is_instance_valid(convert_highlight):
+        return
+
+    # No looping tween on hidden tabs/windows, or when conversion is invalid.
+    convert_highlight.set_active(
+        tutorial_highlight_enabled
+        and convert_button.is_visible_in_tree()
+        and not convert_button.disabled
+    )
+

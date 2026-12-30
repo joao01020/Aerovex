@@ -728,6 +728,9 @@ func hide_cinematic_item_deferred(id: int) -> void:
 
 
 func enable_default_cinematic_mode() -> void:
+    var mission := get_parent().get_node_or_null("MissionHUD")
+    if mission != null and not bool(mission.get("startup_navigation_complete")):
+        await mission.startup_navigation_finished
 
     if not cinematic_mode:
         toggle_cinematic_mode()

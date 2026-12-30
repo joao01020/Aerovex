@@ -16,7 +16,7 @@ var texture: ImageTexture
 var bounds := Rect2()
 
 
-func generate(terrain: Node3D) -> void:
+func generate(terrain: Node3D, startup_tree: SceneTree = null) -> void:
     var visual := terrain.get_node_or_null("TerrainMesh") as MeshInstance3D
 
     if visual == null or visual.mesh == null:
@@ -38,7 +38,14 @@ func generate(terrain: Node3D) -> void:
 
     var populated := 0
 
+    var slice_started := Time.get_ticks_usec()
+    var vertex_index := 0
     for vertex in vertices:
+        if startup_tree != null:
+            if vertex_index % 256 == 0 and Time.get_ticks_usec() - slice_started >= 6000:
+                await startup_tree.process_frame
+                slice_started = Time.get_ticks_usec()
+            vertex_index += 1
         var ix := clampi(
             roundi((vertex.x + half) / step),
             0, resolution
@@ -57,6 +64,9 @@ func generate(terrain: Node3D) -> void:
         heights[index] = vertex.y
 
     for iz in range(stride):
+        if startup_tree != null and Time.get_ticks_usec() - slice_started >= 6000:
+            await startup_tree.process_frame
+            slice_started = Time.get_ticks_usec()
         for ix in range(stride):
             var index := iz * stride + ix
 
@@ -86,7 +96,11 @@ func generate(terrain: Node3D) -> void:
         Image.FORMAT_RGBA8
     )
 
+    slice_started = Time.get_ticks_usec()
     for z in range(TEXTURE_SIZE):
+        if startup_tree != null and Time.get_ticks_usec() - slice_started >= 6000:
+            await startup_tree.process_frame
+            slice_started = Time.get_ticks_usec()
         for x in range(TEXTURE_SIZE):
             var gx := float(x) / float(TEXTURE_SIZE - 1) * resolution
             var gz := float(z) / float(TEXTURE_SIZE - 1) * resolution

@@ -1,9 +1,9 @@
 extends Camera3D
 
 @export var target: Node3D
-@export var distance: float = 4.5
+@export var distance: float = 5.5
 @export var height: float = 2.0
-@export var smoothness: float = 5.0
+@export var smoothness: float = 9.0
 
 func _ready() -> void:
     physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -13,6 +13,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+    if not is_current():
+        return
+
     if not is_instance_valid(target):
         return
 
@@ -23,6 +26,13 @@ func _process(delta: float) -> void:
             pose = target.global_transform
 
     var forward := -pose.basis.z
+    forward.y = 0.0
+
+    if forward.length_squared() < 0.001:
+        forward = -global_transform.basis.z
+        forward.y = 0.0
+
+    forward = forward.normalized()
     var yaw := atan2(-forward.x, -forward.z)
     var heading := Basis(Vector3.UP, yaw)
 

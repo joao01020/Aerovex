@@ -1,7 +1,10 @@
 extends RefCounted
 
 
-static func merge_children(parent: Node3D) -> int:
+static func merge_children(
+    parent: Node3D,
+    only_entrance_metal: bool = false
+) -> int:
     var groups: Dictionary = {}
     var removed := 0
 
@@ -37,7 +40,23 @@ static func merge_children(parent: Node3D) -> int:
         if material.emission_enabled:
             continue
 
-        if material.uv1_triplanar or material.uv2_triplanar:
+        if only_entrance_metal:
+            if material.resource_path != "res://assets/materials/environment/subway_metal.tres":
+                continue
+
+            if not material.uv1_triplanar:
+                continue
+
+            if not material.uv1_world_triplanar:
+                continue
+
+            if material.uv2_triplanar:
+                continue
+
+            if visual.transform.basis != Basis.IDENTITY:
+                continue
+
+        elif material.uv1_triplanar or material.uv2_triplanar:
             continue
 
         if visual.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
@@ -70,7 +89,11 @@ static func merge_children(parent: Node3D) -> int:
             continue
 
         var merged := MeshInstance3D.new()
-        merged.name = "StaticMaterialBatch"
+        merged.name = (
+            "EntranceMetalBatch"
+            if only_entrance_metal
+            else "StaticMaterialBatch"
+        )
         merged.mesh = mesh
         merged.material_override = material
         merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

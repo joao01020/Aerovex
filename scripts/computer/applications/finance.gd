@@ -16,8 +16,13 @@ const BankPanel = preload(
     "res://scripts/computer/applications/finance/bank_panel.gd"
 )
 
+const DesktopTheme = preload("res://scripts/computer/desktop_theme.gd")
+
 var service: Node
 var tabs: TabContainer
+var guidance_panel: PanelContainer
+var guidance_label: Label
+var tutorial_service: Node
 
 
 func initialize(finance_service: Node) -> void:
@@ -26,7 +31,7 @@ func initialize(finance_service: Node) -> void:
     size_flags_horizontal = Control.SIZE_EXPAND_FILL
     size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-    add_theme_constant_override("separation", 8)
+    add_theme_constant_override("separation", 4)
 
     var heading := Label.new()
 
@@ -39,7 +44,25 @@ func initialize(finance_service: Node) -> void:
     add_child(heading)
     add_child(HSeparator.new())
 
+    # Guidance occupies layout space instead of covering controls.
+    guidance_panel = PanelContainer.new()
+    guidance_panel.name = "FinancialGuidance"
+    var guide_style := DesktopTheme.panel_style(Color("#101722"), 8)
+    guide_style.content_margin_top = 4
+    guide_style.content_margin_bottom = 4
+    guidance_panel.add_theme_stylebox_override("panel", guide_style)
+    add_child(guidance_panel)
+
+    guidance_label = Label.new()
+    guidance_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    guidance_label.add_theme_font_size_override("font_size", 13)
+    guidance_label.modulate = Color("#7fffd0")
+    guidance_panel.add_child(guidance_label)
+    guidance_panel.hide()
+    set_process_input(false)
+
     tabs = TabContainer.new()
+    tabs.use_hidden_tabs_for_min_size = false
 
     tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -57,9 +80,20 @@ func initialize(finance_service: Node) -> void:
 
 
 func add_panel(title: String, panel: Control) -> void:
-    panel.name = title
-
-    tabs.add_child(panel)
+    # The exchange owns its own scrolling body and fixed footer.
+    # Other tabs scroll as a single surface so they cannot enlarge the window.
+    if title == "Corretora":
+        panel.name = title
+        tabs.add_child(panel)
+    else:
+        var scroll := ScrollContainer.new()
+        scroll.name = title
+        scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+        scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+        scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+        tabs.add_child(scroll)
+        scroll.add_child(panel)
 
     panel.call("initialize", service)
 
@@ -94,6 +128,7 @@ func configure_tutorial_guidance() -> void:
     if not is_instance_valid(tutorial):
         return
 
+    tutorial_service = tutorial
     tutorial.step_changed.connect(update_tutorial_guidance)
 
     update_tutorial_guidance(
@@ -116,6 +151,19 @@ func update_tutorial_guidance(step: int) -> void:
             index,
             ["Carteira", "Mercado", "Corretora", "Banco"][index]
         )
+
+    if tutorial.is_mission_guidance_hidden():
+        step = -1
+
+    var show_guidance: bool = step >= tutorial.Step.CHECK_PAYMENT and step <= tutorial.Step.CHECK_BANK
+    if show_guidance:
+        var instruction: Dictionary = tutorial.get_instruction()
+        guidance_label.text = "%s\n%s  •  F2: Pular tutorial" % [
+            instruction.get("title", ""),
+            instruction.get("description", "")
+        ]
+    guidance_panel.visible = show_guidance
+    set_process_input(show_guidance)
 
     var target: int = -1
 
@@ -147,3 +195,15 @@ func update_tutorial_guidance(step: int) -> void:
         exchange_panel.set_tutorial_highlight(
             step == tutorial.Step.CONVERT_BITCOIN
         )
+
+
+func _input(event: InputEvent) -> void:
+    if not is_visible_in_tree() or not guidance_panel.is_visible_in_tree():
+        return
+    if not is_instance_valid(tutorial_service):
+        return
+    if event is InputEventKey and event.pressed and not event.echo:
+        if event.physical_keycode == KEY_F2:
+            tutorial_service.skip_mission_guidance()
+            get_viewport().set_input_as_handled()
+

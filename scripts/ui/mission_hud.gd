@@ -32,9 +32,9 @@ const NightReconnaissance = preload(
 
 const ROUTE_UPDATE_INTERVAL: float = 0.25
 
-@onready var mission_building: Node3D = (
-    $"../City/ReconnaissanceBuilding"
-)
+signal startup_navigation_finished
+var startup_navigation_complete := false
+var mission_building: Node3D
 
 @onready var city = $"../City"
 @onready var player: Node3D = $"../Player"
@@ -87,7 +87,17 @@ var current_mission_id: String = ""
 func _ready() -> void:
     layer = 2
 
-    var city_map = city.get_map_data()
+    await city.wait_for_startup_generation()
+    mission_building = $"../City/ReconnaissanceBuilding"
+
+    var startup_tree: SceneTree = null
+    if bool(city.get("startup_checkpoints_enabled")):
+        startup_tree = get_tree()
+        var startup := get_node_or_null("/root/StartupController")
+        if startup != null:
+            startup.call("report_city_progress", 40.0, "Preparando o mapa...")
+
+    var city_map = await city.get_map_data(startup_tree)
 
     navigation = NavigationService.new(city_map)
 
@@ -137,6 +147,8 @@ func _ready() -> void:
     root.hide()
 
     print("[Navigation] Mission HUD initialized")
+    startup_navigation_complete = true
+    startup_navigation_finished.emit()
 
 
 func create_interface() -> void:

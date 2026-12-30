@@ -34,4 +34,15 @@ func spawn_dog(
 
     add_child(dog)
 
+    if dog_name == "GermanShepherd":
+        var barking = preload(
+            "res://scripts/animals/dog_bark_audio.gd"
+        ).new()
+
+        barking.name = "BarkAudio"
+        barking.position = Vector3(0, 0.45, 0)
+
+        dog.add_child(barking)
+
+
     print("[Wildlife] ", dog_name, " spawned at ", location)

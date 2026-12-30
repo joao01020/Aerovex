@@ -44,6 +44,14 @@ func _ready() -> void:
 
 	print("[Atmosphere] Day/night cycle initialized")
 
+	# When City yields, its shared window material is created later.
+	var city := get_node_or_null("../City")
+	if city != null and not bool(city.get("startup_generation_complete")):
+		await city.call("wait_for_startup_generation")
+		find_glass_material()
+		window_activity.apply_bits(0)
+		update_atmosphere()
+
 
 func create_environment() -> void:
 	sky_material = ShaderMaterial.new()
@@ -233,7 +241,7 @@ func update_atmosphere() -> void:
 		(1.0 - daylight) * 0.22
 	)
 
-	if "--enable-light-culling" in OS.get_cmdline_user_args():
+	if "--disable-light-culling" not in OS.get_cmdline_user_args():
 		sun.visible = sun.light_energy > 0.0
 		moon.visible = moon.light_energy > 0.0
 

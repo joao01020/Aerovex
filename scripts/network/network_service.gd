@@ -13,6 +13,9 @@ var initialized: bool = false
 
 
 func _ready() -> void:
+    var startup_city := get_node_or_null("../City")
+    if startup_city != null and startup_city.has_method("wait_for_startup_generation"):
+        await startup_city.call("wait_for_startup_generation")
     initialize()
 
 

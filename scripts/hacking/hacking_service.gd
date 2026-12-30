@@ -24,9 +24,7 @@ const MINIMUM_SIGNAL: float = 0.4
 @onready var drone = $"../Drone"
 @onready var network_service = $"../NetworkService"
 @onready var sleep_service = $"../SleepService"
-@onready var building: Node3D = (
-    $"../City/ReconnaissanceBuilding"
-)
+var building: Node3D
 
 var operation := CaptureOperation.new()
 var storage := DroneStorage.new()
@@ -35,6 +33,10 @@ var capture_sequence: int = 0
 
 
 func _ready() -> void:
+    var startup_city := get_node_or_null("../City")
+    if startup_city != null and startup_city.has_method("wait_for_startup_generation"):
+        await startup_city.call("wait_for_startup_generation")
+    building = $"../City/ReconnaissanceBuilding"
     sleep_service.night_cycle.night_changed.connect(
         on_night_changed
     )

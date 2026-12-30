@@ -311,16 +311,7 @@ func draw_points_of_interest() -> void:
                 )
 
             "subway":
-                draw_polyline(
-                    PackedVector2Array([
-                        center + Vector2(-5, 4),
-                        center + Vector2(-5, -5),
-                        center,
-                        center + Vector2(5, -5),
-                        center + Vector2(5, 4)
-                    ]),
-                    color, 2.0, true
-                )
+                draw_train_station_symbol(center, color)
 
 
 func draw_interest_tooltip() -> void:
@@ -402,3 +393,46 @@ func draw_player() -> void:
 
     draw_circle(center, 12.0, BACKGROUND)
     draw_colored_polygon(arrow, Color.WHITE)
+
+
+func draw_train_station_symbol(
+    center: Vector2,
+    color: Color
+) -> void:
+    draw_multiline(
+        PackedVector2Array([
+            center + Vector2(-5, 4),
+            center + Vector2(-5, -4),
+            center + Vector2(-5, -4),
+            center + Vector2(-3, -6),
+            center + Vector2(-3, -6),
+            center + Vector2(3, -6),
+            center + Vector2(3, -6),
+            center + Vector2(5, -4),
+            center + Vector2(5, -4),
+            center + Vector2(5, 4),
+            center + Vector2(5, 4),
+            center + Vector2(-5, 4),
+            center + Vector2(-3, -3),
+            center + Vector2(3, -3),
+            center + Vector2(-3, -3),
+            center + Vector2(-3, -0.5),
+            center + Vector2(3, -3),
+            center + Vector2(3, -0.5),
+            center + Vector2(-3, -0.5),
+            center + Vector2(3, -0.5),
+            center + Vector2(-3, 2),
+            center + Vector2(-2, 2),
+            center + Vector2(2, 2),
+            center + Vector2(3, 2),
+            center + Vector2(-3, 4),
+            center + Vector2(-5, 7),
+            center + Vector2(3, 4),
+            center + Vector2(5, 7),
+            center + Vector2(-4, 6),
+            center + Vector2(4, 6),
+        ]),
+        color,
+        1.3,
+        true
+    )

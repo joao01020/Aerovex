@@ -120,7 +120,7 @@ func _physics_process(delta: float) -> void:
         acceleration * delta
     )
 
-    move_and_slide()
+    _move_with_jump_audio()
 
 
 func set_hardware_controller(controller: Node) -> void:
@@ -157,3 +157,53 @@ func update_hardware_camera(delta: float) -> void:
         deg_to_rad(-89.0),
         deg_to_rad(89.0)
     )
+
+
+func _ready() -> void:
+    _initialize_jump_audio()
+    call_deferred("_setup_footsteps")
+
+
+func _setup_footsteps() -> void:
+    if has_node("Footsteps"):
+        return
+
+    var footsteps = preload("res://scripts/player/player_footsteps.gd").new()
+    footsteps.name = "Footsteps"
+    add_child(footsteps)
+
+
+var jump_audio_player: AudioStreamPlayer3D
+
+
+func _initialize_jump_audio() -> void:
+    jump_audio_player = preload(
+        "res://scripts/player/player_jump_audio.gd"
+    ).new()
+
+    jump_audio_player.name = "PlayerJumpAudio"
+
+    add_child(jump_audio_player)
+
+
+func _move_with_jump_audio() -> void:
+    var was_grounded := is_on_floor()
+    var vertical_speed := velocity.y
+
+    move_and_slide()
+
+    if jump_audio_player == null:
+        return
+
+    var now_grounded := is_on_floor()
+
+    if was_grounded and not now_grounded:
+        if vertical_speed > 0.5:
+            jump_audio_player.call("play_takeoff")
+
+    elif not was_grounded and now_grounded:
+        if vertical_speed < -1.25:
+            jump_audio_player.call(
+                "play_landing",
+                absf(vertical_speed)
+            )

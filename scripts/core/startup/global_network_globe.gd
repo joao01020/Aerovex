@@ -5,6 +5,7 @@ signal visual_progress_changed(value: float)
 const GREEN := Color("#39ff88")
 const UPDATE_RATE := 30.0
 
+var malware_active := false
 var loading_progress: float = 0.0
 var visual_progress: float = 0.0
 
@@ -260,6 +261,9 @@ func build_eye() -> void:
 
 
 func _draw() -> void:
+    if malware_active:
+        return
+
     if upper.is_empty():
         return
 
@@ -549,6 +553,24 @@ func play_final_blink() -> void:
     )
 
     await blink.finished
+
+
+func play_final_malware() -> void:
+    # Leave the existing blink and contraction untouched.
+    var eye_timer := get_node_or_null("EyeAnimationTimer") as Timer
+    if eye_timer != null:
+        eye_timer.stop()
+
+    var symbol := preload(
+        "res://scripts/core/startup/malware_transition.gd"
+    ).new()
+    symbol.name = "MalwareSymbol"
+    add_child(symbol)
+    symbol.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+    malware_active = true
+    queue_redraw()
+    await symbol.play_formation()
 
 
 func draw_reveal(points: PackedVector2Array, center: Vector2,

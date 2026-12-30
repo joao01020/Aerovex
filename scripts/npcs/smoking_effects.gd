@@ -14,6 +14,16 @@ const EXHALES = [
     Vector2(21.5, 22.3)
 ]
 
+const SMOKING_AUDIO_RADIUS := 3.0
+const SMOKING_BURN_PATH := "res://assets/audio/npcs/augusto/cigarette_burn.wav"
+
+var smoking_audio: AudioStreamPlayer3D
+var audio_range_timer: Timer
+var sound_listener: Node3D
+var burn_stream: AudioStreamWAV
+var last_puff_index := -1
+var audio_load_failed := false
+
 const TIP_Y := 0.040
 const FILTER_Y := -0.040
 const BURN_DISTANCE := 0.028285
@@ -160,6 +170,8 @@ func _process(_delta: float) -> void:
     if player.current_animation != "SmokingIdle":
         cigarette_smoke.emitting = false
         mouth_smoke.emitting = false
+        last_puff_index = -1
+        stop_smoking_audio()
         return
 
     var time := player.current_animation_position
@@ -168,7 +180,13 @@ func _process(_delta: float) -> void:
 
     var intensity := 0.0
 
-    for puff in PUFFS:
+    var active_puff := -1
+
+    for index in range(PUFFS.size()):
+        var puff: Vector2 = PUFFS[index]
+        if time >= puff.x and time <= puff.y:
+            active_puff = index
+
         var rise := smoothstep(
             puff.x, puff.x + 0.3, time
         )
@@ -181,6 +199,12 @@ func _process(_delta: float) -> void:
 
         if time >= puff.x + 0.35 and time <= puff.y - 0.3:
             calibrate_mouth()
+
+    if active_puff != last_puff_index:
+        last_puff_index = active_puff
+        if active_puff >= 0:
+            var cue: Vector2 = PUFFS[active_puff]
+            play_smoking_cue(time - cue.x, cue.y - cue.x)
 
     ember.emission_energy_multiplier = lerpf(
         0.3, 4.0, intensity
@@ -251,3 +275,99 @@ func update_mouth_smoke(time: float) -> void:
             break
 
     mouth_smoke.emitting = exhaling
+
+
+func smoking_listener_near() -> bool:
+    if not is_instance_valid(sound_listener):
+        var world := get_tree().current_scene
+        if world != null:
+            sound_listener = world.get_node_or_null("Player") as Node3D
+
+    return (
+        is_instance_valid(sound_listener)
+        and sound_listener.global_position.distance_squared_to(
+            global_position
+        ) <= SMOKING_AUDIO_RADIUS * SMOKING_AUDIO_RADIUS
+    )
+
+
+func setup_smoking_audio() -> bool:
+    if is_instance_valid(smoking_audio):
+        return true
+    if audio_load_failed:
+        return false
+
+    # Load only the isolated ember sound at the first audible cue.
+    if not ResourceLoader.exists(SMOKING_BURN_PATH):
+        audio_load_failed = true
+        push_warning("[SmokingAudio] Ember WAV missing or not imported.")
+        return false
+
+    burn_stream = load(SMOKING_BURN_PATH) as AudioStreamWAV
+    if burn_stream == null:
+        audio_load_failed = true
+        push_warning("[SmokingAudio] Invalid ember WAV.")
+        return false
+
+    smoking_audio = AudioStreamPlayer3D.new()
+    smoking_audio.name = "SmokingAudio"
+    smoking_audio.unit_size = 1.0
+    smoking_audio.max_distance = SMOKING_AUDIO_RADIUS
+    smoking_audio.max_polyphony = 1
+    smoking_audio.volume_db = -6.0
+    smoking_audio.attenuation_model = (
+        AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+    )
+    smoking_audio.doppler_tracking = (
+        AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+    )
+    add_child(smoking_audio)
+
+    # This timer runs only during a sound; no new frame callback.
+    audio_range_timer = Timer.new()
+    audio_range_timer.name = "SmokingAudioRange"
+    audio_range_timer.wait_time = 0.2
+    audio_range_timer.timeout.connect(check_smoking_audio_range)
+    add_child(audio_range_timer)
+    smoking_audio.finished.connect(audio_range_timer.stop)
+
+    print("[SmokingAudio] Spatial audio ready.")
+    return true
+
+
+func play_smoking_cue(elapsed: float, cue_duration: float) -> void:
+    if not smoking_listener_near() or not setup_smoking_audio():
+        return
+
+    var pitch := burn_stream.get_length() / maxf(cue_duration, 0.01)
+    var offset := maxf(elapsed, 0.0) * pitch
+    if offset >= burn_stream.get_length():
+        return
+
+    smoking_audio.stop()
+    smoking_audio.stream = burn_stream
+    smoking_audio.pitch_scale = pitch
+
+    var burned := 0.0
+    if burned_index >= 0:
+        burned = cigarette.get_blend_shape_value(burned_index)
+    smoking_audio.global_position = cigarette.to_global(
+        Vector3(0.0, TIP_Y - BURN_DISTANCE * burned, 0.0)
+    )
+
+    smoking_audio.play(offset)
+    audio_range_timer.start()
+
+
+func check_smoking_audio_range() -> void:
+    if not is_instance_valid(smoking_audio):
+        return
+    if not smoking_audio.playing or not smoking_listener_near():
+        stop_smoking_audio()
+
+
+func stop_smoking_audio() -> void:
+    if is_instance_valid(smoking_audio) and smoking_audio.playing:
+        smoking_audio.stop()
+    if is_instance_valid(audio_range_timer):
+        audio_range_timer.stop()

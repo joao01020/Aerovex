@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/environment/construction/construction_site.gd" id="1_site"]
+
+[node name="ConstructionSite" type="Node3D"]
+script = ExtResource("1_site")
+plot_size = Vector2(14, 14)

@@ -5,6 +5,9 @@ const BankFacade = preload(
 )
 
 const POSITION := Vector3(-29.5, 0, 29.5)
+const BLOCK_CENTER := Vector3(-36.0, 0, 36.0)
+
+const PLAN_SCALE := Vector3.ONE
 
 const FRAME := Color("#b8b9b6")
 const DARK := Color("#414b55")
@@ -24,7 +27,7 @@ var rng := RandomNumberGenerator.new()
 
 func generate(owner: Node3D, position_value: Vector3) -> void:
     city = owner
-    origin = position_value
+    origin = position_value + (BLOCK_CENTER - POSITION)
     rng.seed = 817293
 
     curved_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -38,7 +41,7 @@ func generate(owner: Node3D, position_value: Vector3) -> void:
     )
 
     create_glass_entrance()
-    BankFacade.new().generate(city, origin)
+    BankFacade.new().generate(city, origin, PLAN_SCALE)
     create_main_tower()
     create_curved_building()
 
@@ -105,7 +108,7 @@ func create_main_tower() -> void:
 
     city.call(
         "register_rooftop_antenna",
-        origin + center + Vector3(0, height + 4.7, 0),
+        origin + (center + Vector3(0, height + 4.7, 0)) * PLAN_SCALE,
         FRAME
     )
 
@@ -153,15 +156,15 @@ func create_curved_building() -> void:
                 sin(angle) * (radius_z + 0.25)
             )
 
-            points.append(point)
-            points.append(point + Vector3.UP * 3.0)
+            points.append(point * PLAN_SCALE)
+            points.append((point + Vector3.UP * 3.0) * PLAN_SCALE)
 
         var hull := ConvexPolygonShape3D.new()
         hull.points = points
 
         var body := StaticBody3D.new()
         city.add_child(body)
-        body.position = origin + floor_center
+        body.position = origin + floor_center * PLAN_SCALE
 
         var collision := CollisionShape3D.new()
         collision.shape = hull
@@ -236,9 +239,9 @@ func triangle(
     b: Vector3,
     c: Vector3
 ) -> void:
-    surface.add_vertex(a)
-    surface.add_vertex(b)
-    surface.add_vertex(c)
+    surface.add_vertex(a * PLAN_SCALE)
+    surface.add_vertex(b * PLAN_SCALE)
+    surface.add_vertex(c * PLAN_SCALE)
 
 
 func finish_surface(
@@ -270,8 +273,8 @@ func add_window(
 ) -> void:
     city.call(
         "create_glass",
-        origin + position_value,
-        size_value,
+        origin + position_value * PLAN_SCALE,
+        size_value * PLAN_SCALE,
         GLASS
     )
 
@@ -284,8 +287,8 @@ func box(
 ) -> void:
     city.call(
         "create_box",
-        origin + position_value,
-        size_value,
+        origin + position_value * PLAN_SCALE,
+        size_value * PLAN_SCALE,
         color,
         collision
     )
@@ -320,34 +323,34 @@ func create_glass_entrance() -> void:
     for side in [-1.0, 1.0]:
         var x: float = side * 0.475
 
-        add_window(
+        entrance_window(
             Vector3(x, 1.4, front - 0.16),
             Vector3(0.88, 2.15, 0.04)
         )
 
         for edge in [side * 0.44]:
-            box(
+            entrance_box(
                 Vector3(x + edge, 1.4, front - 0.19),
                 Vector3(0.045, 2.2, 0.08),
                 FRAME
             )
 
         # Stainless steel door handles.
-        box(
+        entrance_box(
             Vector3(side * 0.13, 1.35, front - 0.25),
             Vector3(0.035, 0.55, 0.055),
             FRAME
         )
 
         for y in [1.12, 1.58]:
-            box(
+            entrance_box(
                 Vector3(side * 0.13, y, front - 0.21),
                 Vector3(0.035, 0.035, 0.09),
                 FRAME
             )
 
     # Central door separation.
-    box(
+    entrance_box(
         Vector3(0, 1.4, front - 0.19),
         Vector3(0.055, 2.2, 0.09),
         DARK
@@ -362,3 +365,64 @@ func create_glass_entrance() -> void:
     )
 
     print("[CommercialComplex] Glass entrance generated")
+
+
+
+func entrance_position(value: Vector3) -> Vector3:
+    return Vector3(
+        value.x,
+        value.y,
+        -5.4 * PLAN_SCALE.z + (value.z + 5.4)
+    )
+
+
+func entrance_box(
+    position_value: Vector3,
+    size_value: Vector3,
+    color: Color,
+    collision: bool = false
+) -> void:
+    city.call(
+        "create_box",
+        origin + entrance_position(position_value),
+        size_value,
+        color,
+        collision
+    )
+
+
+func entrance_window(
+    position_value: Vector3,
+    size_value: Vector3
+) -> void:
+    city.call(
+        "create_glass",
+        origin + entrance_position(position_value),
+        size_value,
+        GLASS
+    )
+
+
+static func profile_transforms(
+    transforms: Array[Transform3D]
+) -> Array[Transform3D]:
+    var result: Array[Transform3D] = transforms.duplicate()
+
+    for index in range(result.size()):
+        var pose: Transform3D = result[index]
+        var relative := pose.origin - BLOCK_CENTER
+
+        if (
+            absf(relative.x) <= 13.5
+            and absf(relative.z) <= 13.5
+        ):
+            pose.origin = POSITION + relative / PLAN_SCALE
+
+            pose.basis = (
+                Basis.IDENTITY.scaled(Vector3.ONE / PLAN_SCALE)
+                * pose.basis
+            )
+
+            result[index] = pose
+
+    return result

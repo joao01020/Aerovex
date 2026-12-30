@@ -259,7 +259,7 @@ func run_tests() -> void:
     print("Failed: ", failed)
     print("Total: ", passed + failed)
 
-    quit(0 if failed == 0 else 1)
+    call_deferred("finish_tests", 0 if failed == 0 else 1)
 
 
 func on_level_changed(
@@ -277,3 +277,15 @@ func count_visible_models(instance: Node3D) -> int:
             count += 1
 
     return count
+
+
+# environment_test_cleanup_v1
+func finish_tests(exit_code: int) -> void:
+    # The test function has returned: local references are now out of scope.
+    # Let pending deletion and deferred work finish in idle and physics.
+    await process_frame
+    await physics_frame
+    await process_frame
+    await physics_frame
+    await process_frame
+    quit(exit_code)

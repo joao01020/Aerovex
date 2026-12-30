@@ -168,8 +168,118 @@ func optimize_geometry() -> void:
         merged.material_override = material
         merged.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+        merged.set_meta("traffic_static_batch", true)
+
         add_child(merged)
 
         for visual in parts:
             remove_child(visual)
             visual.queue_free()
+
+# Merge fixed traffic-light geometry by spatial region and material.
+# Moving or independently illuminated parts remain untouched.
+static func batch_static_regions(root: Node3D) -> void:
+
+    const REGION_SIZE := 64.0
+
+    var groups: Dictionary = {}
+    var inverse := root.global_transform.affine_inverse()
+
+    for node in root.find_children(
+        "*", "MeshInstance3D", true, false
+    ):
+        var visual := node as MeshInstance3D
+
+        if visual == null:
+            continue
+
+        if not visual.has_meta("traffic_static_batch"):
+            continue
+
+        if visual.mesh == null:
+            continue
+
+        if visual.mesh.get_surface_count() != 1:
+            continue
+
+        var material := visual.material_override
+
+        if material == null:
+            continue
+
+        var relative := inverse * visual.global_transform
+
+        var region := Vector2i(
+            floori(relative.origin.x / REGION_SIZE),
+            floori(relative.origin.z / REGION_SIZE)
+        )
+
+        var key := "%d:%d:%d" % [
+            region.x,
+            region.y,
+            material.get_instance_id()
+        ]
+
+        if not groups.has(key):
+            groups[key] = []
+
+        groups[key].append(visual)
+
+    var removed := 0
+    var created := 0
+
+    for key in groups:
+
+        var parts: Array = groups[key]
+
+        if parts.size() <= 1:
+            continue
+
+        var tool := SurfaceTool.new()
+        tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+        for part in parts:
+            var visual := part as MeshInstance3D
+
+            tool.append_from(
+                visual.mesh,
+                0,
+                inverse * visual.global_transform
+            )
+
+        var mesh := tool.commit()
+
+        if mesh == null:
+            continue
+
+        var first := parts[0] as MeshInstance3D
+
+        var merged := MeshInstance3D.new()
+        merged.name = "TrafficStaticRegion_%d" % created
+        merged.mesh = mesh
+        merged.material_override = first.material_override
+
+        merged.cast_shadow = (
+            GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        )
+
+        root.add_child(merged)
+
+        for part in parts:
+            var visual := part as MeshInstance3D
+
+            visual.get_parent().remove_child(visual)
+            visual.queue_free()
+
+            removed += 1
+
+        created += 1
+
+    print(
+        "[TrafficRegionBatch] Original visuals: ",
+        removed,
+        " | Regional batches: ",
+        created,
+        " | Visuals saved: ",
+        removed - created
+    )

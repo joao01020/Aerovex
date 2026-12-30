@@ -18,6 +18,10 @@ func check(condition: bool, description: String) -> void:
 
 
 func _initialize() -> void:
+    call_deferred("run_tests")
+
+
+func run_tests() -> void:
     var config := LodConfig.new()
 
     check(config.is_valid(), "Default configuration")
@@ -61,4 +65,16 @@ func _initialize() -> void:
     print("Failed: ", failed)
     print("Total: ", passed + failed)
 
-    quit(0 if failed == 0 else 1)
+    call_deferred("finish_tests", 0 if failed == 0 else 1)
+
+
+# environment_test_cleanup_v1
+func finish_tests(exit_code: int) -> void:
+    # The test function has returned: local references are now out of scope.
+    # Let pending deletion and deferred work finish in idle and physics.
+    await process_frame
+    await physics_frame
+    await process_frame
+    await physics_frame
+    await process_frame
+    quit(exit_code)

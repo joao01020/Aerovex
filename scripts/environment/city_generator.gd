@@ -77,6 +77,7 @@ var rooftop_antennas: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var window_transforms: Array[Transform3D] = []
 
+var small_commercial_glass_groups: Array[Dictionary] = []
 var glass_transforms: Array[Transform3D] = []
 var glass_colors: Array[Color] = []
 
@@ -103,7 +104,36 @@ var building_colors: Array[Color] = [
     Color("#a69b8d")
 ]
 
+signal startup_generation_finished
+var startup_generation_complete := false
+const STARTUP_FRAME_BUDGET_USEC := 6000
+var startup_checkpoint_usec: int = 0
+var startup_checkpoints_enabled: bool = false
+
+
 func _ready() -> void:
+    var startup := get_node_or_null("/root/StartupController")
+    startup_checkpoints_enabled = (
+        startup != null and bool(startup.call("use_incremental_startup"))
+    )
+
+    if startup_checkpoints_enabled:
+        print("[StartupCity] Incremental generation enabled")
+        var terrain := get_node_or_null("../Terrain")
+        if terrain != null and not bool(terrain.get("startup_terrain_complete")):
+            await terrain.startup_terrain_finished
+
+    startup_checkpoint_usec = Time.get_ticks_usec()
+
+
+    get_viewport().use_occlusion_culling = (
+        "--disable-occlusion-culling" not in OS.get_cmdline_user_args()
+    )
+
+    print(
+        "[City] Occlusion culling: ",
+        get_viewport().use_occlusion_culling
+    )
 
     if "--disable-spatial-batching" in OS.get_cmdline_user_args():
         spatial_batching_enabled = false
@@ -116,73 +146,148 @@ func _ready() -> void:
         city_seed
     )
     create_asphalt_surface()
+    await startup_render_checkpoint()
 
     vegetation_generator = VegetationGenerator.new()
     vegetation_generator.name = "Vegetation"
     add_child(vegetation_generator)
+    await startup_render_checkpoint()
 
-    generate_city()
+    await generate_city()
+    report_startup_progress(38.0)
+    await startup_render_checkpoint()
     PowerGridGenerator.new().generate(
         self, residential_details.power_connections
     )
     create_urban_vegetation()
-    preload("res://scripts/environment/infrastructure/bench_generator.gd").new().generate(self)
+    await startup_render_checkpoint()
+    var bench_generator := preload("res://scripts/environment/infrastructure/bench_generator.gd").new()
+    await bench_generator.generate(self)
+    await startup_render_checkpoint()
 
-    call_deferred("_spawn_marcos")
-    call_deferred("_spawn_isabela")
-    call_deferred("_spawn_lucas")
+    if not startup_checkpoints_enabled:
+        call_deferred("_spawn_marcos")
     vegetation_generator.print_summary()
     create_windows_batch()
+    await startup_render_checkpoint()
     create_residential_windows_batch()
-    create_roads()
-    preload(
+    await startup_render_checkpoint()
+    await create_roads()
+    await startup_render_checkpoint()
+
+    if (
+        "--disable-traffic-region-batching" not in OS.get_cmdline_user_args()
+        and "--disable-signal-batching" not in OS.get_cmdline_user_args()
+    ):
+        var traffic_root := get_node_or_null("TrafficLights") as Node3D
+
+        if traffic_root != null:
+            preload(
+                "res://scripts/environment/infrastructure/traffic_light.gd"
+            ).batch_static_regions(traffic_root)
+
+    var road_extension := preload(
         "res://scripts/environment/infrastructure/road_extension.gd"
-    ).new().generate(self)
+    ).new()
+    await road_extension.generate(self)
+    await startup_render_checkpoint()
     preload(
         "res://scripts/environment/infrastructure/electrical_substation.gd"
     ).new().generate(self)
+    await startup_render_checkpoint()
 
     create_building_beacons()
+    await startup_render_checkpoint()
     residential_details.print_summary()
     create_boxes_batch()
+    await startup_render_checkpoint()
     create_pavement_batch()
+    await startup_render_checkpoint()
     create_nightclub_outdoor()
+    if not startup_checkpoints_enabled:
+        call_deferred("_spawn_industrial_pump_audio")
+        call_deferred("_spawn_nightclub_music")
+        call_deferred("_spawn_ambulance_ambience")
+        call_deferred("_spawn_residential_shower_audio")
+        call_deferred("_spawn_residential_tv_audio")
+        call_deferred("_spawn_isabela")
+        call_deferred("_spawn_lucas")
+    await startup_render_checkpoint()
     create_building_concrete_batch()
+    await startup_render_checkpoint()
     create_roof_tiles_batch()
+    await startup_render_checkpoint()
     create_residential_bricks_batch()
+    await startup_render_checkpoint()
     create_residential_concrete_batch()
+    await startup_render_checkpoint()
 
     if "--disable-foundation-ao" not in OS.get_cmdline_user_args():
         foundation_ao.generate(self)
     create_facade_panels_batch()
+    await startup_render_checkpoint()
     create_industrial_wall_batch()
+    await startup_render_checkpoint()
     create_industrial_gate_batch()
+    await startup_render_checkpoint()
     residential_doors.create_batches()
+    await startup_render_checkpoint()
     residential_details.create_meter_batches()
+    await startup_render_checkpoint()
     create_glass_batch()
+    await startup_render_checkpoint()
 
     var wildlife := preload(
         "res://scripts/animals/wildlife_generator.gd"
     ).new()
     wildlife.name = "Wildlife"
     add_child(wildlife)
+    await startup_render_checkpoint()
 
     var vehicles := preload(
         "res://scripts/environment/vehicles/vehicle_generator.gd"
     ).new()
     vehicles.name = "Vehicles"
     add_child(vehicles)
+    await startup_render_checkpoint()
 
     preload(
         "res://scripts/environment/props/manhole_generator.gd"
     ).new().generate(self)
+    await startup_render_checkpoint()
 
     preload(
         "res://scripts/environment/props/trash_bag_generator.gd"
     ).new().generate(self)
+    await startup_render_checkpoint()
 
+    # Keep the original deferred spawn order. During staged startup,
+    # run each after scene entry and yield between expensive operations.
+    var deferred_methods: Array[String] = [
+        "_spawn_marcos",
+        "_spawn_industrial_pump_audio",
+        "_spawn_nightclub_music",
+        "_spawn_ambulance_ambience",
+        "_spawn_residential_shower_audio",
+        "_spawn_residential_tv_audio",
+        "_spawn_isabela",
+        "_spawn_lucas"
+    ]
     if "--enable-world-streaming" in OS.get_cmdline_user_args():
-        call_deferred("_initialize_world_streaming")
+        deferred_methods.append("_initialize_world_streaming")
+
+    for method in deferred_methods:
+        if startup_checkpoints_enabled:
+            await startup_render_checkpoint(true)
+            call(method)
+        elif method == "_initialize_world_streaming":
+            call_deferred(method)
+
+    startup_generation_complete = true
+    startup_generation_finished.emit()
+    if startup_checkpoints_enabled:
+        print("[StartupCity] Generation complete")
+
 
 func _initialize_world_streaming() -> void:
     if not spatial_batching_enabled:
@@ -355,6 +460,13 @@ func generate_city() -> void:
 
     for x in range(blocks):
         for z in range(blocks):
+
+            var startup_block_time := Time.get_ticks_msec()
+            if startup_checkpoints_enabled:
+                var completed := x * blocks + z
+                report_startup_progress(33.0 + 5.0 * float(completed) / float(maxi(1, blocks * blocks)))
+
+            await startup_render_checkpoint()
             var origin := Vector3(
                 (float(x) - center) * spacing,
                 0.0,
@@ -366,7 +478,8 @@ func generate_city() -> void:
             )
 
             if not organic_residential:
-                create_pavement(origin, x == middle and z == middle)
+                await create_pavement(origin, x == middle and z == middle)
+                await startup_render_checkpoint()
 
             if x == middle and z == middle:
                 continue
@@ -376,14 +489,27 @@ func generate_city() -> void:
             elif z == blocks - 1:
                 create_park_block(origin, x)
             elif x > middle:
-                create_residential_block(origin)
+                await create_residential_block(origin)
             else:
-                create_commercial_block(origin)
+                await create_commercial_block(origin)
+
+            var startup_elapsed := (
+                Time.get_ticks_msec() - startup_block_time
+            )
+
+            if not startup_checkpoints_enabled and startup_elapsed >= 40:
+                print(
+                    "[StartupBlock] X=", x,
+                    " Z=", z,
+                    " | Time: ", startup_elapsed, " ms"
+                )
+
 
 
 func create_commercial_block(origin: Vector3) -> void:
     for bx in range(2):
         for bz in range(2):
+            await startup_render_checkpoint()
             var offset := Vector3(
                 (float(bx) - 0.5) * 13.0,
                 0.0,
@@ -391,6 +517,20 @@ func create_commercial_block(origin: Vector3) -> void:
             )
 
             var building_position := origin + offset
+
+            if "--restore-selected-buildings" not in OS.get_cmdline_user_args():
+                if (
+                    building_position.is_equal_approx(Vector3(6.5, 0, 42.5))
+                    or building_position.is_equal_approx(Vector3(-65.5, 0, 29.5))
+                ):
+                    building_generator.skip_building(min_height, max_height)
+
+                    print(
+                        "[BuildingRemoval] Lot cleared: ",
+                        building_position
+                    )
+
+                    continue
 
             if building_position.distance_to(RECONNAISSANCE_POSITION) < 0.1:
                 create_reconnaissance_building(building_position)
@@ -402,6 +542,7 @@ func create_commercial_block(origin: Vector3) -> void:
 func create_residential_block(origin: Vector3) -> void:
     for bx in range(2):
         for bz in range(2):
+            await startup_render_checkpoint()
             var offset := Vector3(
                 (float(bx) - 0.5) * 13.0,
                 0.0,
@@ -943,12 +1084,32 @@ func create_tree(origin: Vector3) -> void:
 
 
 func create_building(origin: Vector3) -> void:
+    var first_glass := glass_transforms.size()
+
     building_generator.call(
         "generate",
         origin,
         min_height,
         max_height
     )
+
+    # The bank, landmark towers and nightclub retain separate profiles.
+    var complex = preload("res://scripts/environment/buildings/commercial/commercial_complex.gd")
+    var tower = preload("res://scripts/environment/buildings/commercial/commercial_tower.gd")
+
+    if (
+        origin == complex.POSITION
+        or tower.TOWERS.has(origin)
+        or origin.is_equal_approx(Vector3(6.5, 0, 29.5))
+    ):
+        return
+
+    if glass_transforms.size() > first_glass:
+        small_commercial_glass_groups.append({
+            "origin": origin,
+            "start": first_glass,
+            "end": glass_transforms.size()
+        })
 
 
 func add_window(pos: Vector3, angle: float) -> void:
@@ -1077,16 +1238,20 @@ func create_roads() -> void:
         vertical_start, extent, vertical_road, false
     )
 
+    await startup_render_checkpoint()
     create_northern_road(extent)
 
     preload(
         "res://scripts/environment/infrastructure/bridge_generator.gd"
     ).new().generate(self)
 
+    await startup_render_checkpoint()
     create_pedestrian_streets()
 
+    await startup_render_checkpoint()
     create_crosswalks(road_centers)
 
+    await startup_render_checkpoint()
     preload("res://scripts/environment/infrastructure/traffic_light_generator.gd").new().generate(self)
     preload("res://scripts/environment/infrastructure/traffic_sign_generator.gd").new().generate(self)
 
@@ -1567,9 +1732,24 @@ func create_glass_batch() -> void:
     preload(
         "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
     ).apply_profiles(
-        glass_transforms,
+        preload("res://scripts/environment/buildings/commercial/commercial_complex.gd").profile_transforms(glass_transforms),
         glass_colors
     )
+
+    var profiles = preload(
+        "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
+    )
+
+    preload(
+        "res://scripts/environment/buildings/commercial/small_commercial_night_profiles.gd"
+    ).apply(
+        glass_transforms,
+        glass_colors,
+        small_commercial_glass_groups,
+        city_seed,
+        profiles.pair_count(glass_colors)
+    )
+    small_commercial_glass_groups.clear()
 
     set_meta(
         "commercial_window_positions",
@@ -1641,7 +1821,7 @@ func create_glass_batch() -> void:
     glass_colors.clear()
 
 
-func get_map_data() -> CityMapData:
+func get_map_data(startup_tree: SceneTree = null) -> CityMapData:
     var data := CityMapData.new(
         blocks,
         block_size,
@@ -1652,7 +1832,7 @@ func get_map_data() -> CityMapData:
         "res://scripts/navigation/world_map_geometry.gd"
     ).new()
 
-    geometry.collect(self)
+    await geometry.collect(self, startup_tree)
     data.world_surfaces = geometry.surfaces
 
     var terrain := get_parent().get_node_or_null("Terrain") as Node3D
@@ -1662,7 +1842,7 @@ func get_map_data() -> CityMapData:
             "res://scripts/navigation/terrain_map.gd"
         ).new()
 
-        terrain_map.generate(terrain)
+        await terrain_map.generate(terrain, startup_tree)
         data.terrain_map_texture = terrain_map.texture
         data.terrain_map_bounds = terrain_map.bounds
 
@@ -1756,12 +1936,46 @@ func create_asphalt_section(
     add_child(visual)
 
 
+var parking_pavement_index: int = -1
+var parking_pavement_count: int = 0
+var parking_original_pavement: Transform3D = Transform3D.IDENTITY
+
+
 func create_pavement(origin: Vector3, is_plaza: bool = false) -> void:
+
+    if (
+        "--disable-advanced-construction" not in OS.get_cmdline_user_args()
+        and Vector2(origin.x, origin.z).distance_to(
+            Vector2(-72.0, 0.0)
+        ) < 0.1
+    ):
+        await create_advanced_construction_site()
+
+
+    if (
+        "--disable-construction-site" not in OS.get_cmdline_user_args()
+        and Vector2(origin.x, origin.z).distance_to(
+            Vector2(-36.0, 0.0)
+        ) < 0.1
+    ):
+        create_marked_construction_site()
+
     if (
         "--enable-laboratory" in OS.get_cmdline_user_args()
         and origin.distance_to(LaboratoryLayout.POSITION) < 0.1
     ):
         create_laboratory_pavement(origin)
+        return
+
+    if (
+        not is_plaza
+        and "--disable-commercial-parking" not in OS.get_cmdline_user_args()
+        and Vector2(origin.x, origin.z).distance_to(
+            Vector2(0.0, -36.0)
+        ) < 0.1
+        and is_equal_approx(block_size, 28.0)
+    ):
+        create_commercial_parking_pavement(origin)
         return
 
     var size_value := Vector3(block_size, 0.2, block_size)
@@ -1790,6 +2004,60 @@ func create_pavement(origin: Vector3, is_plaza: bool = false) -> void:
     var collider := CollisionShape3D.new()
     collider.shape = shape
     body.add_child(collider)
+
+
+
+
+func create_commercial_parking_pavement(origin: Vector3) -> void:
+    var parking = preload(
+        "res://scripts/environment/infrastructure/commercial_parking.gd"
+    ).new()
+
+    var sections: Array[Rect2] = parking.get_pavement_sections(block_size)
+
+    parking_pavement_index = pavement_transforms.size()
+    parking_pavement_count = sections.size()
+
+    parking_original_pavement = Transform3D(
+        Basis.from_scale(Vector3(block_size, 0.2, block_size)),
+        origin + Vector3(0, 0.1, 0)
+    )
+
+    var body := StaticBody3D.new()
+    body.name = "CommercialParkingPavement"
+    add_child(body)
+    body.position = origin
+
+    for section in sections:
+        var center := section.get_center()
+
+        var size := Vector3(
+            section.size.x,
+            0.2,
+            section.size.y
+        )
+
+        var local_position := Vector3(center.x, 0.1, center.y)
+
+        pavement_transforms.append(
+            Transform3D(
+                Basis.from_scale(size),
+                origin + local_position
+            )
+        )
+
+        var shape := BoxShape3D.new()
+        shape.size = size
+
+        var collider := CollisionShape3D.new()
+        collider.shape = shape
+        collider.position = local_position
+
+        body.add_child(collider)
+
+    parking.generate(self, origin, block_size)
+
+    print("[CommercialParking] Pavement access cutouts: 2")
 
 
 func create_laboratory_pavement(origin: Vector3) -> void:
@@ -1878,9 +2146,20 @@ func create_pavement_batch() -> void:
         pavement_transforms.size()
     )
 
+    var detail_transforms := pavement_transforms.duplicate()
+
+    if parking_pavement_index >= 0:
+        for i in range(parking_pavement_count):
+            detail_transforms.remove_at(parking_pavement_index)
+
+        detail_transforms.insert(
+            parking_pavement_index,
+            parking_original_pavement
+        )
+
     set_meta(
         "grass_pavement_transforms",
-        pavement_transforms.duplicate()
+        detail_transforms.duplicate()
     )
 
     if "--disable-street-details" not in OS.get_cmdline_user_args():
@@ -1889,7 +2168,7 @@ func create_pavement_batch() -> void:
             "res://scripts/environment/infrastructure/street_detail_generator.gd"
         ).new().generate(
             self,
-            pavement_transforms
+            detail_transforms
         )
 
     pavement_transforms.clear()
@@ -1943,7 +2222,7 @@ func create_building_concrete(
         box_colors.pop_back()
     )
 
-    if "--enable-occlusion-culling" in OS.get_cmdline_user_args():
+    if "--disable-occlusion-culling" not in OS.get_cmdline_user_args():
         create_building_occluder(position_value, size_value)
 
 
@@ -2921,16 +3200,58 @@ func create_pedestrian_streets() -> void:
 func get_render_batch_config() -> StreamingChunkConfig:
     var args := OS.get_cmdline_user_args()
 
-    if "--enable-fine-batching" not in args:
+    if streaming_chunk_config == null:
         return streaming_chunk_config
 
     if "--enable-world-streaming" in args:
         return streaming_chunk_config
 
-    var config := StreamingChunkConfig.new()
-    config.chunk_size = 18.0
+    if "--use-original-render-batching" in args:
+        return streaming_chunk_config
 
-    print("[RenderBatch] Experimental chunk size: ", config.chunk_size)
+    var requested_size: float = 24.0
+
+    if "--enable-fine-batching" in args:
+        requested_size = 18.0
+
+    for argument in args:
+        if not argument.begins_with("--render-batch-size="):
+            continue
+
+        var value := argument.get_slice("=", 1)
+
+        if not value.is_valid_float():
+            continue
+
+        var size_value := value.to_float()
+
+        if size_value in [18.0, 24.0, 36.0, 48.0]:
+            requested_size = size_value
+
+    if requested_size == 0.0:
+        print(
+            "[RenderBatch] Default chunk size: ",
+            streaming_chunk_config.chunk_size
+        )
+        return streaming_chunk_config
+
+    var config := (
+        streaming_chunk_config.duplicate()
+        as StreamingChunkConfig
+    )
+
+    if config == null:
+        return streaming_chunk_config
+
+    config.chunk_size = requested_size
+
+    if not config.is_valid():
+        return streaming_chunk_config
+
+    print(
+        "[RenderBatch] Active chunk size: ",
+        config.chunk_size
+    )
 
     return config
 
@@ -2962,6 +3283,7 @@ func _spawn_marcos() -> void:
     )
 
     print("[NPC] Marcos placed: ", marcos.global_position)
+
 
 func create_nightclub_outdoor() -> void:
     if "--disable-nightclub-outdoor" in OS.get_cmdline_user_args():
@@ -2999,6 +3321,64 @@ func create_nightclub_outdoor() -> void:
         "[Nightclub] Outdoor lounge placed at: ",
         lounge.global_position
     )
+
+
+func create_marked_construction_site() -> void:
+    if has_node("ConstructionSite"):
+        return
+
+    var site := preload(
+        "res://scenes/environment/construction/construction_site.tscn"
+    ).instantiate() as Node3D
+
+    site.name = "ConstructionSite"
+
+    site.position = to_local(
+        Vector3(-41.2245, 0.2, -0.77925)
+    )
+
+    site.rotation.y = -global_rotation.y
+
+    site.set(
+        "plot_size",
+        Vector2(7.6, 19.2)
+    )
+
+    add_child(site)
+
+    print("[ConstructionSite] World position: ", site.global_position)
+    print("[ConstructionSite] Plot: 7.6 x 19.2 meters")
+
+
+func create_advanced_construction_site() -> void:
+    if has_node("AdvancedConstructionSite"):
+        return
+
+    var site := preload(
+        "res://scenes/environment/construction/advanced_construction.tscn"
+    ).instantiate() as Node3D
+
+    site.name = "AdvancedConstructionSite"
+
+    site.position = to_local(
+        Vector3(-72.0, 0.2, 0.0)
+    )
+
+    site.rotation.y = -global_rotation.y
+
+    add_child(site)
+
+    if not bool(site.get("startup_geometry_complete")):
+        await site.startup_geometry_finished
+
+    var night_audio := preload(
+        "res://scripts/environment/construction/construction_night_audio.gd"
+    ).new()
+
+    night_audio.name = "ConstructionNightAudio"
+    site.add_child(night_audio)
+
+    print("[AdvancedConstruction] Position: ", site.global_position)
 
 
 func _spawn_isabela() -> void:
@@ -3090,6 +3470,123 @@ func _spawn_lucas() -> void:
     print("[Lucas] Seated at: ", npc.global_position)
 
 
+
+
+func _spawn_residential_tv_audio() -> void:
+    if has_node("House01TVAudio"):
+        return
+
+    var player = preload(
+        "res://scripts/environment/residential_tv_audio.gd"
+    ).new()
+
+    player.name = "House01TVAudio"
+
+    player.position = to_local(
+        Vector3(28.652, 0.544, 2.042)
+    )
+
+    add_child(player)
+
+    print("[HouseTV] Positioned: ", player.global_position)
+
+
+func _spawn_residential_shower_audio() -> void:
+    if has_node("House02ShowerAudio"):
+        return
+
+    var player = preload(
+        "res://scripts/environment/residential_shower_audio.gd"
+    ).new()
+
+    player.name = "House02ShowerAudio"
+
+    player.position = to_local(
+        Vector3(48.040, 1.443, 10.233)
+    )
+
+    add_child(player)
+
+    print("[HouseShower] Positioned: ", player.global_position)
+
+
+func _spawn_ambulance_ambience() -> void:
+    if has_node("AmbulanceAmbience"):
+        return
+
+    var ambulance = preload(
+        "res://scripts/environment/ambulance_ambience.gd"
+    ).new()
+
+    ambulance.name = "AmbulanceAmbience"
+
+    add_child(ambulance)
+
+
+func _spawn_nightclub_music() -> void:
+    var room := get_node_or_null("NightclubWalkInInterior")
+
+    if room == null:
+        push_warning("[NightclubMusic] Interior not found")
+        return
+
+    if room.has_node("NightclubMusic"):
+        return
+
+    var music := preload(
+        "res://scripts/environment/nightclub/nightclub_music.gd"
+    ).new()
+
+    music.name = "NightclubMusic"
+    room.add_child(music)
+
+    print("[NightclubMusic] Music integrated")
+
+
+
+func _spawn_industrial_pump_audio() -> void:
+    if has_node("IndustrialPumpAudio"):
+        return
+
+    var controller := Node3D.new()
+    controller.name = "IndustrialPumpAudio"
+
+    controller.set_script(
+        preload("res://scripts/environment/industrial_pump_audio.gd")
+    )
+
+    add_child(controller)
+
+
+
+
+
+func report_startup_progress(value: float) -> void:
+    if not startup_checkpoints_enabled:
+        return
+    var startup := get_node_or_null("/root/StartupController")
+    if startup != null:
+        startup.call("report_city_progress", value)
+
+
+func wait_for_startup_generation() -> void:
+    if not startup_generation_complete:
+        await startup_generation_finished
+
+
+func startup_render_checkpoint(force: bool = false) -> void:
+    if not startup_checkpoints_enabled:
+        return
+
+    var elapsed := Time.get_ticks_usec() - startup_checkpoint_usec
+    if not force and elapsed < STARTUP_FRAME_BUDGET_USEC:
+        return
+
+    # Yield to a real frame, rather than attempting a forced draw
+    # while the SceneTree is still processing a synchronous callback.
+    await get_tree().process_frame
+    startup_checkpoint_usec = Time.get_ticks_usec()
+
 func _spawn_andre_at_lounge(lounge: Node3D) -> void:
     if not is_instance_valid(lounge):
         return
@@ -3100,4 +3597,6 @@ func _spawn_andre_at_lounge(lounge: Node3D) -> void:
         vinicius_spawner.spawn(lounge)
         var isabela_dancer_spawner = load("res://scripts/npcs/isabela_dancer_spawn.gd")
         isabela_dancer_spawner.spawn(lounge)
+
+
 

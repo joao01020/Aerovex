@@ -171,6 +171,9 @@ func create_global_batch(
     )
 
     visual.set_meta("global_batch", true)
+    if batch_name.begins_with("ResidentialWindow"):
+        visual.set_meta("source_transforms", transforms.duplicate())
+        visual.set_meta("source_colors", colors.duplicate())
     parent.add_child(visual)
 
     return transforms.size()

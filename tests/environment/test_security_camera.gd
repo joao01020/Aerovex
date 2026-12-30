@@ -160,4 +160,16 @@ func run_tests() -> void:
         % [passed, total]
     )
 
-    quit(0 if passed == total else 1)
+    call_deferred("finish_tests", 0 if passed == total else 1)
+
+
+# environment_test_cleanup_v1
+func finish_tests(exit_code: int) -> void:
+    # The test function has returned: local references are now out of scope.
+    # Let pending deletion and deferred work finish in idle and physics.
+    await process_frame
+    await physics_frame
+    await process_frame
+    await physics_frame
+    await process_frame
+    quit(exit_code)

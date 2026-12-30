@@ -26,6 +26,40 @@ const FLOOR_COLOR := Color("#777d82")
 
 var materials: Dictionary = {}
 
+var facade_frame_parts: Array[MeshInstance3D] = []
+var rooftop_detail_parts: Array[MeshInstance3D] = []
+var solid_building_parts: Array[Dictionary] = []
+
+const SOLID_BATCH_NAMES = [
+    "FloorSlab",
+    "StructuralColumn",
+    "RearWall",
+    "FrontWindow",
+    "SideWindow",
+    "GroundFloorFront",
+    "GroundFloorSide",
+    "EntranceCanopy",
+    "RoofParapet",
+    "EquipmentRoom",
+    "VentilationUnit",
+    "AntennaBase",
+    "AntennaMast",
+    "ElectricalCabinet",
+    "MainVentilationDuct",
+    "VentilationConnector"
+]
+
+const ROOFTOP_DETAIL_NAMES = [
+    "AntennaElement",
+    "ElectricalConduit",
+    "DuctJoint",
+    "DuctSupport",
+    "AntennaCrossElement",
+    "DirectionalAntenna",
+    "AntennaReceiver",
+    "AntennaCable"
+]
+
 
 func _ready() -> void:
     create_structure()
@@ -33,6 +67,19 @@ func _ready() -> void:
     create_entrances()
     CorporateFacade.new().generate(self, Vector3.ZERO, WIDTH, DEPTH)
     create_rooftop()
+
+    if "--disable-reconnaissance-batching" not in OS.get_cmdline_user_args():
+        batch_facade_frames()
+
+    if "--disable-rooftop-equipment-batching" not in OS.get_cmdline_user_args():
+        batch_rooftop_equipment()
+
+    if "--disable-reconnaissance-solid-batching" not in OS.get_cmdline_user_args():
+        batch_solid_building_parts()
+
+    solid_building_parts.clear()
+    rooftop_detail_parts.clear()
+    facade_frame_parts.clear()
 
     print("[Reconnaissance] Commercial building initialized")
 
@@ -98,6 +145,24 @@ func create_box(
         collider.shape = shape
 
         body.add_child(collider)
+
+    if (
+        not collision
+        and node_name in ["FrontWindowFrame", "SideWindowFrame"]
+    ):
+        facade_frame_parts.append(visual)
+
+    if (
+        not collision
+        and node_name in ROOFTOP_DETAIL_NAMES
+    ):
+        rooftop_detail_parts.append(visual)
+
+    if collision and node_name in SOLID_BATCH_NAMES:
+        solid_building_parts.append({
+            "visual": visual,
+            "kind": node_name
+        })
 
     return visual
 
@@ -537,3 +602,391 @@ func create_rooftop_exhaust(
         TAU,
         rotation_duration
     ).from(0.0).set_trans(Tween.TRANS_LINEAR)
+
+
+func batch_facade_frames() -> void:
+    var groups: Dictionary = {}
+
+    for visual in facade_frame_parts:
+        if not is_instance_valid(visual):
+            continue
+
+        if not visual.mesh is BoxMesh:
+            continue
+
+        if visual.get_child_count() != 0:
+            continue
+
+        if visual.get_script() != null:
+            continue
+
+        if visual.get_active_material(0) != CORPORATE_METAL:
+            continue
+
+        if visual.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+            continue
+
+        if visual.transform.basis != Basis.IDENTITY:
+            continue
+
+        var face := "Front"
+
+        if visual.position.x > 5.8:
+            face = "Right"
+        elif visual.position.x < -5.8:
+            face = "Left"
+
+        var band := floori(
+            (visual.position.y - FLOOR_HEIGHT)
+            / (FLOOR_HEIGHT * 2.0)
+        )
+
+        var key := "%s_%d" % [face, band]
+
+        if not groups.has(key):
+            groups[key] = []
+
+        groups[key].append(visual)
+
+    var original_count := 0
+    var batch_count := 0
+
+    for key in groups:
+        var parts: Array = groups[key]
+
+        if parts.size() < 2:
+            continue
+
+        var surface := SurfaceTool.new()
+        surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+        for item in parts:
+            var visual := item as MeshInstance3D
+
+            surface.append_from(
+                visual.mesh,
+                0,
+                visual.transform
+            )
+
+        surface.set_material(CORPORATE_METAL)
+
+        var merged_mesh := surface.commit()
+
+        if merged_mesh == null:
+            continue
+
+        var batch := MeshInstance3D.new()
+        batch.name = "CorporateFrameBatch_" + str(key)
+        batch.mesh = merged_mesh
+
+        batch.cast_shadow = (
+            GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        )
+
+        add_child(batch)
+
+        for item in parts:
+            remove_child(item)
+            item.queue_free()
+
+        original_count += parts.size()
+        batch_count += 1
+
+    print(
+        "[ReconnaissanceBatch] Original: ", original_count,
+        " | Batches: ", batch_count,
+        " | Saved: ", original_count - batch_count
+    )
+
+
+func batch_rooftop_equipment() -> void:
+    var groups: Dictionary = {}
+
+    for visual in rooftop_detail_parts:
+        if not is_instance_valid(visual):
+            continue
+
+        if not visual.mesh is BoxMesh:
+            continue
+
+        if visual.get_child_count() != 0:
+            continue
+
+        if visual.get_script() != null:
+            continue
+
+        if visual.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+            continue
+
+        if visual.transform.basis != Basis.IDENTITY:
+            continue
+
+        var material := (
+            visual.get_active_material(0)
+            as StandardMaterial3D
+        )
+
+        if material == null:
+            continue
+
+        if material.emission_enabled:
+            continue
+
+        if material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+            continue
+
+        if material.uv1_triplanar and not material.uv1_world_triplanar:
+            continue
+
+        if material.uv2_triplanar:
+            continue
+
+        var region_x := floori(
+            (visual.position.x + 3.0) / 6.0
+        )
+
+        var region_z := floori(
+            (visual.position.z + 3.0) / 6.0
+        )
+
+        var key := "%d_%d_%d" % [
+            material.get_instance_id(),
+            region_x,
+            region_z
+        ]
+
+        if not groups.has(key):
+            groups[key] = []
+
+        groups[key].append(visual)
+
+    var original := 0
+    var batches := 0
+
+    for key in groups:
+        var parts: Array = groups[key]
+
+        if parts.size() < 2:
+            continue
+
+        var first := parts[0] as MeshInstance3D
+
+        var surface := SurfaceTool.new()
+        surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+        for item in parts:
+            var visual := item as MeshInstance3D
+
+            surface.append_from(
+                visual.mesh,
+                0,
+                visual.transform
+            )
+
+        surface.set_material(
+            first.get_active_material(0)
+        )
+
+        var merged_mesh := surface.commit()
+
+        if merged_mesh == null:
+            continue
+
+        var batch := MeshInstance3D.new()
+
+        batch.name = "RooftopEquipmentBatch_" + str(batches)
+        batch.mesh = merged_mesh
+
+        batch.cast_shadow = (
+            GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        )
+
+        add_child(batch)
+
+        for item in parts:
+            remove_child(item)
+            item.queue_free()
+
+        original += parts.size()
+        batches += 1
+
+    print(
+        "[RooftopEquipmentBatch] Original: ", original,
+        " | Batches: ", batches,
+        " | Saved: ", original - batches
+    )
+
+
+func batch_solid_building_parts() -> void:
+    var groups: Dictionary = {}
+
+    for part_data in solid_building_parts:
+        var visual := part_data["visual"] as MeshInstance3D
+        var kind: String = part_data["kind"]
+
+        if not is_instance_valid(visual):
+            continue
+
+        if not visual.mesh is BoxMesh:
+            continue
+
+        if not visual.visible:
+            continue
+
+        if visual.get_script() != null:
+            continue
+
+        if visual.get_child_count() != 1:
+            continue
+
+        var body := visual.get_child(0) as StaticBody3D
+
+        if body == null or body.get_script() != null:
+            continue
+
+        if body.get_child_count() != 1:
+            continue
+
+        var collider := body.get_child(0) as CollisionShape3D
+
+        if collider == null or collider.shape == null:
+            continue
+
+        if visual.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+            continue
+
+        if visual.transform.basis != Basis.IDENTITY:
+            continue
+
+        var material := (
+            visual.get_active_material(0)
+            as StandardMaterial3D
+        )
+
+        if material == null:
+            continue
+
+        if material.emission_enabled:
+            continue
+
+        if material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+            continue
+
+        if material.uv1_triplanar and not material.uv1_world_triplanar:
+            continue
+
+        if material.uv2_triplanar:
+            continue
+
+        var region := "Roof"
+
+        var band := floori(
+            visual.position.y / (FLOOR_HEIGHT * 2.0)
+        )
+
+        if kind == "FloorSlab":
+            region = "Slabs"
+
+        elif kind == "StructuralColumn":
+            region = (
+                "ColumnsLeft"
+                if visual.position.x < 0.0
+                else "ColumnsRight"
+            )
+
+        elif kind in [
+            "FrontWindow",
+            "SideWindow",
+            "GroundFloorFront",
+            "GroundFloorSide",
+            "RearWall",
+            "EntranceCanopy"
+        ]:
+            if visual.position.x > 5.5:
+                region = "Right"
+            elif visual.position.x < -5.5:
+                region = "Left"
+            elif visual.position.z > 0.0:
+                region = "Rear"
+            else:
+                region = "Front"
+
+        else:
+            band = 0
+
+        var key: String = "%s_%d_%d_%d" % [
+            region,
+            band,
+            material.get_instance_id(),
+            visual.layers
+        ]
+
+        if not groups.has(key):
+            groups[key] = []
+
+        groups[key].append(visual)
+
+    var original := 0
+    var batches := 0
+    var preserved_collisions := 0
+
+    for key in groups:
+        var parts: Array = groups[key]
+
+        if parts.size() < 2:
+            continue
+
+        var first := parts[0] as MeshInstance3D
+
+        var surface := SurfaceTool.new()
+        surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+        for item in parts:
+            var visual := item as MeshInstance3D
+
+            surface.append_from(
+                visual.mesh,
+                0,
+                visual.transform
+            )
+
+        surface.set_material(
+            first.get_active_material(0)
+        )
+
+        var merged_mesh := surface.commit()
+
+        if merged_mesh == null:
+            continue
+
+        var batch := MeshInstance3D.new()
+
+        batch.name = "SolidBuildingBatch_" + str(batches)
+        batch.mesh = merged_mesh
+        batch.layers = first.layers
+
+        batch.cast_shadow = (
+            GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        )
+
+        add_child(batch)
+
+        for item in parts:
+            var visual := item as MeshInstance3D
+
+            # Hide only the original visual.
+            # Keep the original physics hierarchy intact.
+            visual.hide()
+
+            preserved_collisions += 1
+
+        original += parts.size()
+        batches += 1
+
+    print(
+        "[SolidBuildingBatch] Original: ", original,
+        " | Batches: ", batches,
+        " | Saved: ", original - batches,
+        " | Collisions preserved: ", preserved_collisions
+    )

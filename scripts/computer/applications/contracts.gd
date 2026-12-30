@@ -587,7 +587,7 @@ func get_guided_mission_id() -> String:
     if tutorial == null:
         return ""
 
-    if tutorial.get_current_step() in [
+    if tutorial.get_guidance_step() in [
         tutorial.Step.OPEN_CONTRACTS,
         tutorial.Step.SUBMIT_CONTRACT
     ]:

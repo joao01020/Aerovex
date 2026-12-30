@@ -43,7 +43,16 @@ func _ready() -> void:
     pole_material.roughness = 0.8
 
     generate_cameras()
+    var startup_city := get_node_or_null("../City")
+    if startup_city != null and startup_city.has_method("wait_for_startup_generation"):
+        await startup_city.call("wait_for_startup_generation")
     create_atm_camera()
+
+    if (
+        "--disable-surveillance-region-batching" not in OS.get_cmdline_user_args()
+        and "--disable-static-mesh-batching" not in OS.get_cmdline_user_args()
+    ):
+        batch_static_camera_mounts()
 
     surveillance.drone_detected.connect(
         on_drone_detected
@@ -293,3 +302,63 @@ func create_atm_camera() -> void:
     else:
         camera.queue_free()
         push_error("[Surveillance] ATM camera registration failed")
+
+
+func batch_static_camera_mounts() -> void:
+    var entries: Array[Dictionary] = []
+
+    for camera in cameras:
+        if not is_instance_valid(camera):
+            continue
+
+        # Only fixed camera parts.
+        # CameraHead and OpticalOrigin remain independent.
+        for child in camera.get_children():
+            var visual := child as MeshInstance3D
+
+            if visual == null or visual.get_child_count() != 0:
+                continue
+
+            var material := visual.get_active_material(0)
+
+            if material == null:
+                continue
+
+            if not camera.materials.values().has(material):
+                continue
+
+            entries.append({
+                "visual": visual,
+                "material_key": (
+                    "CameraPalette_" + str(material.albedo_color)
+                )
+            })
+
+        var mount := camera.get_parent()
+
+        if mount == self:
+            continue
+
+        for child in mount.get_children():
+            var pole := child as MeshInstance3D
+
+            if pole == null or pole.get_child_count() != 0:
+                continue
+
+            if pole.get_active_material(0) != pole_material:
+                continue
+
+            entries.append({
+                "visual": pole
+            })
+
+    var batcher = preload(
+        "res://scripts/environment/optimization/regional_static_batcher.gd"
+    )
+
+    batcher.merge_regions(
+        self,
+        entries,
+        36.0,
+        "SurveillanceRegionBatch"
+    )

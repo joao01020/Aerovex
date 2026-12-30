@@ -10,6 +10,13 @@ var last_profile_msec: int = -1000
 var slow_frame_count: int = 0
 var peak_frame_ms: float = 0.0
 
+var profile_previous_direction := Vector2.ZERO
+var profile_previous_camera: Camera3D
+var profile_yaw_travel: float = 0.0
+var profile_frame_total: float = 0.0
+var profile_frame_count: int = 0
+
+
 var elapsed: float = 0.0
 var warmup: float = 0.0
 var last_frame_usec: int = 0
@@ -143,11 +150,38 @@ func reset_samples() -> void:
 
 
 func profile_gameplay(frame_ms: float) -> void:
-    if frame_ms < SLOW_FRAME_MS:
-        return
+    if frame_ms >= SLOW_FRAME_MS:
+        slow_frame_count += 1
 
-    slow_frame_count += 1
     peak_frame_ms = maxf(peak_frame_ms, frame_ms)
+
+    profile_frame_total += frame_ms
+    profile_frame_count += 1
+
+    var active_camera := get_viewport().get_camera_3d()
+
+    if is_instance_valid(active_camera):
+        var forward := -active_camera.global_transform.basis.z
+
+        var direction := Vector2(
+            forward.x,
+            forward.z
+        ).normalized()
+
+        if (
+            active_camera == profile_previous_camera
+            and not direction.is_zero_approx()
+            and not profile_previous_direction.is_zero_approx()
+        ):
+            profile_yaw_travel += absf(rad_to_deg(
+                profile_previous_direction.angle_to(direction)
+            ))
+
+        profile_previous_direction = direction
+        profile_previous_camera = active_camera
+    else:
+        profile_previous_direction = Vector2.ZERO
+        profile_previous_camera = null
 
     var now := Time.get_ticks_msec()
 
@@ -171,6 +205,18 @@ func profile_gameplay(frame_ms: float) -> void:
 
     var metrics := {
         "timestamp_ms": now,
+
+        "fps_avg": snappedf(
+            float(profile_frame_count) * 1000.0 /
+            maxf(profile_frame_total, 1.0),
+            0.01
+        ),
+
+        "yaw_deg_s": snappedf(
+            profile_yaw_travel * 1000.0 /
+            maxf(profile_frame_total, 1.0),
+            0.01
+        ),
         "frame_ms": snappedf(frame_ms, 0.01),
         "peak_frame_ms": snappedf(peak_frame_ms, 0.01),
         "slow_frames": slow_frame_count,
@@ -212,3 +258,7 @@ func profile_gameplay(frame_ms: float) -> void:
 
     slow_frame_count = 0
     peak_frame_ms = 0.0
+
+    profile_yaw_travel = 0.0
+    profile_frame_total = 0.0
+    profile_frame_count = 0

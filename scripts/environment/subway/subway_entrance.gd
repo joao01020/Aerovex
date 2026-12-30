@@ -111,15 +111,15 @@ func _ready() -> void:
         )
 
     Geometry.text(
-        self, "METRÔ",
+        self, "ESTAÇÃO DE TREM",
         Vector3(0, 2.65, -6.09),
-        96, 0.004, PI
+        80, 0.004, PI
     )
 
     Geometry.text(
-        self, "METRÔ",
+        self, "ESTAÇÃO DE TREM",
         Vector3(0, 2.65, -5.91),
-        96, 0.004
+        80, 0.004
     )
 
     for z in [-3.5, 0.5]:

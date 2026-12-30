@@ -132,6 +132,17 @@ static func create(
         )
         batcher.merge_children(entrance)
 
+        if "--disable-entrance-metal-batching" not in OS.get_cmdline_user_args():
+            var removed: int = batcher.merge_children(
+                entrance, true
+            )
+
+            if removed > 0:
+                print(
+                    "[EntranceMetalBatch] Commercial | Removed: ",
+                    removed
+                )
+
 
 static func create_material(
     color: String,

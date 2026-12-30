@@ -434,7 +434,7 @@ func _process(_delta: float) -> void:
     var highlight_transfer := false
 
     if tutorial != null and is_visible_in_tree():
-        var step: int = tutorial.get_current_step()
+        var step: int = tutorial.get_guidance_step()
 
         if step in [
             tutorial.Step.CONNECT_DRONE,

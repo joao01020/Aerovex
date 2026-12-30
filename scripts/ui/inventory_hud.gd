@@ -207,7 +207,7 @@ func refresh() -> void:
 func _process(_delta: float) -> void:
     var highlight: bool = (
         inventory.inventory_open
-        and tutorial.get_current_step()
+        and tutorial.get_guidance_step()
             == tutorial.Step.SELECT_DRONE
     )
 

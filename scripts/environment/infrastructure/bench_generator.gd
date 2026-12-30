@@ -48,7 +48,11 @@ func generate(owner: Node3D) -> void:
     )
 
     spawn_camila()
+    if city.has_method("startup_render_checkpoint"):
+        await city.call("startup_render_checkpoint", true)
     spawn_daniel()
+    if city.has_method("startup_render_checkpoint"):
+        await city.call("startup_render_checkpoint", true)
 
     print("[Benches] Central plaza: 3 | Parks: 3 | Total: 6")
 

@@ -17,6 +17,8 @@ var postpone_remaining: float = 0.0
 
 var remaining_time: float = DISPLAY_DURATION
 var incident_tutorial_visible: bool = false
+var guidance_kind := ""
+var flight_display_step := -1
 
 @onready var tutorial = $"../TutorialService"
 @onready var desktop = $"../ComputerDesktop"
@@ -145,7 +147,14 @@ func on_step_changed(_step: int) -> void:
 
 
 func refresh() -> void:
-    if tutorial.is_completed():
+    guidance_kind = ""
+    if tutorial.has_flight_guidance() and not terminal_hud.terminal_open and not tutorial.mission_service.has_security_incident():
+        show_independent_flight()
+        return
+    if tutorial.is_mission_guidance_hidden():
+        panel.hide()
+        return
+    if tutorial.is_exploration_intro_hidden() or tutorial.is_completed():
         panel.hide()
         return
 
@@ -174,6 +183,42 @@ func refresh() -> void:
     description_label.text = instruction.get(
         "description", ""
     )
+    if tutorial.get_current_step() != tutorial.Step.ACCESS_COMPUTER:
+        guidance_kind = "mission"
+        description_label.text += "  •  F2: Pular tutorial"
+
+
+func show_independent_flight() -> void:
+    if guidance_kind != "flight" or flight_display_step != int(tutorial.flight_guide.step):
+        flight_display_step = int(tutorial.flight_guide.step)
+        var instruction: Dictionary = tutorial.get_flight_instruction()
+        heading_label.text = "TREINAMENTO DE VOO"
+        title_label.text = instruction.get("title", "")
+        description_label.text = str(instruction.get("description", "")) + "  •  F2: Pular tutorial"
+    guidance_kind = "flight"
+    var width := minf(460.0, get_viewport().get_visible_rect().size.x - 48.0)
+    panel.offset_left = -width * 0.5
+    panel.offset_right = width * 0.5
+    panel.offset_top = 136.0
+    panel.offset_bottom = 222.0
+    panel.modulate.a = 1.0
+    panel.show()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+    if not event is InputEventKey or not event.pressed or event.echo:
+        return
+    if event.physical_keycode != KEY_F2 or not panel.is_visible_in_tree():
+        return
+    if guidance_kind == "flight" and tutorial.has_flight_guidance():
+        tutorial.skip_flight_guidance()
+    elif guidance_kind == "mission" and not tutorial.is_mission_guidance_hidden():
+        tutorial.skip_mission_guidance()
+    else:
+        return
+    guidance_kind = ""
+    refresh()
+    get_viewport().set_input_as_handled()
 
 
 func _process(_delta: float) -> void:
@@ -181,6 +226,7 @@ func _process(_delta: float) -> void:
 
     if is_instance_valid(mission_service):
         if mission_service.has_security_incident():
+            guidance_kind = ""
             update_incident_tutorial()
             return
 
@@ -190,11 +236,31 @@ func _process(_delta: float) -> void:
 
     if is_instance_valid(mission_service):
         if update_mission_03_tutorial(mission_service):
+            guidance_kind = ""
             return
 
 
+    if tutorial.has_flight_guidance() and not terminal_hud.terminal_open:
+        show_independent_flight()
+        return
+    if guidance_kind == "flight":
+        refresh()
+    if tutorial.is_mission_guidance_hidden():
+        guidance_kind = ""
+        panel.hide()
+        return
+
     if tutorial.is_completed():
         update_mission_02_tutorial()
+        return
+
+    if tutorial.is_exploration_intro_hidden():
+        panel.hide()
+        return
+
+    # Finance renders its own in-flow guidance, preserving tabs and actions.
+    if tutorial.is_financial_step() and tutorial.is_application_open("Finanças"):
+        panel.hide()
         return
 
     var step: int = tutorial.get_current_step()
@@ -365,9 +431,10 @@ func update_mission_02_tutorial() -> void:
         return
 
     heading_label.text = "ENTREGA DA OPERAÇÃO"
+    guidance_kind = "mission"
 
     title_label.text = instruction.get("title", "")
-    description_label.text = instruction.get("description", "")
+    description_label.text = str(instruction.get("description", "")) + "  •  F2: Pular tutorial"
 
     var viewport_width: float = (
         get_viewport().get_visible_rect().size.x

@@ -325,6 +325,19 @@ func create_power_supply(origin: Vector3) -> void:
                 BLACK)
 
 
+    if "--disable-residence-equipment-batching" not in OS.get_cmdline_user_args():
+        var batcher = preload(
+            "res://scripts/environment/optimization/static_mesh_batcher.gd"
+        )
+
+        var removed: int = batcher.merge_children(group)
+
+        print(
+            "[ResidenceEquipmentBatch] Power supply saved: ",
+            removed
+        )
+
+
 func create_esp32(origin: Vector3) -> void:
     var board := ESP32Pickup.new()
 

@@ -28,7 +28,7 @@ static func get_points() -> Array[Dictionary]:
         },
         {
             "id": "subway",
-            "name": "Estação de metrô",
+            "name": "Estação de trem",
             "category": "Transporte público",
             "position": SubwayLayout.entrance_rect().get_center(),
             "color": MapStyle.INTEREST,

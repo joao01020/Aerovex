@@ -66,9 +66,15 @@ func generate(city: Node3D) -> void:
             continue
 
         create_road(index)
+        if city.has_method("startup_render_checkpoint"):
+            await city.call("startup_render_checkpoint")
 
     create_western_avenue()
+    if city.has_method("startup_render_checkpoint"):
+        await city.call("startup_render_checkpoint")
     create_railway_overpass()
+    if city.has_method("startup_render_checkpoint"):
+        await city.call("startup_render_checkpoint")
 
     create_batch(
         "RoadGuardrails",

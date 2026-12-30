@@ -4,7 +4,8 @@ extends RefCounted
 static func build(
     source: ArrayMesh,
     terrain_size: float,
-    chunk_size: float
+    chunk_size: float,
+    startup_tree: SceneTree = null
 ) -> Array[ArrayMesh]:
     var result: Array[ArrayMesh] = []
 
@@ -22,7 +23,11 @@ static func build(
     var half := terrain_size * 0.5
     var dimension := ceili(terrain_size / chunk_size)
 
+    var slice_started := Time.get_ticks_usec()
     for index in range(0, indices.size(), 3):
+        if startup_tree != null and index % 1536 == 0 and Time.get_ticks_usec() - slice_started >= 6000:
+            await startup_tree.process_frame
+            slice_started = Time.get_ticks_usec()
         var a := indices[index]
         var b := indices[index + 1]
         var c := indices[index + 2]
@@ -50,6 +55,9 @@ static func build(
         groups[key].append(c)
 
     for key in groups:
+        if startup_tree != null and Time.get_ticks_usec() - slice_started >= 6000:
+            await startup_tree.process_frame
+            slice_started = Time.get_ticks_usec()
         var chunk_vertices := PackedVector3Array()
         var chunk_normals := PackedVector3Array()
         var chunk_uvs := PackedVector2Array()

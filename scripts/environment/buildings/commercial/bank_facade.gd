@@ -5,11 +5,15 @@ const FRAME_COLOR := Color("#778894")
 const LIGHT_COLOR := Color("#dcefff")
 
 
-func generate(city: Node3D, origin: Vector3) -> void:
+func generate(
+        city: Node3D,
+        origin: Vector3,
+        plan_scale: Vector3 = Vector3.ONE
+) -> void:
 	var root := Node3D.new()
 	root.name = "BankFacade"
 	city.add_child(root)
-	root.position = origin + Vector3(0, 3.85, -5.65)
+	root.position = origin + Vector3(0, 3.85, -5.65 * plan_scale.z)
 
 	var panel_material := StandardMaterial3D.new()
 	panel_material.albedo_color = PANEL_COLOR
@@ -32,7 +36,7 @@ func generate(city: Node3D, origin: Vector3) -> void:
 	create_box(
 		root,
 		Vector3.ZERO,
-		Vector3(10.8, 1.15, 0.24),
+		Vector3(10.8 * plan_scale.x, 1.15, 0.24),
 		panel_material
 	)
 
@@ -41,7 +45,7 @@ func generate(city: Node3D, origin: Vector3) -> void:
 		create_box(
 			root,
 			Vector3(0, y, -0.02),
-			Vector3(10.85, 0.055, 0.28),
+			Vector3(10.85 * plan_scale.x, 0.055, 0.28),
 			frame_material
 		)
 
@@ -49,7 +53,7 @@ func generate(city: Node3D, origin: Vector3) -> void:
 	create_box(
 		root,
 		Vector3(0, -0.48, -0.135),
-		Vector3(10.4, 0.035, 0.025),
+		Vector3(10.4 * plan_scale.x, 0.035, 0.025),
 		light_material
 	)
 

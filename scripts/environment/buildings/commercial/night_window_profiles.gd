@@ -50,72 +50,14 @@ static func apply_profiles(
 
     var center := Vector2(-29.5, 29.5)
 
-    var candidates: Array[int] = []
-
     for i in range(transforms.size()):
+        var point := transforms[i].origin
+        var offset := Vector2(point.x, point.z) - center
 
-        var t := transforms[i]
+        if maxf(absf(offset.x), absf(offset.y)) <= 10.5:
+            colors[i].a = 0.0
 
-        var offset := Vector2(
-            t.origin.x, t.origin.z
-        ) - center
-
-        if maxf(
-            absf(offset.x),
-            absf(offset.y)
-        ) > 10.5:
-            continue
-
-        var color := colors[i]
-        color.a = 0.0
-        colors[i] = color
-
-        var height := t.basis.y.length()
-
-        var width := maxf(
-            t.basis.x.length(),
-            t.basis.z.length()
-        )
-
-        if (
-            height >= 0.45
-            and height <= 5.5
-            and width >= 0.45
-            and width <= 7.0
-            and t.origin.y >= 2.5
-        ):
-
-            candidates.append(i)
-
-    shuffle_indices(candidates, 2026)
-
-    var pair_base := pair_count(colors)
-
-    var count := mini(
-        roundi(candidates.size() * 0.10),
-        126 - pair_base
-    )
-
-    for i in range(count):
-
-        var pair_id := pair_base + i
-
-        var index := candidates[i]
-
-        var reserve := candidates[count + i]
-
-        colors[index].a = (
-            float(3 + pair_id * 2) / 255.0
-        )
-
-        colors[reserve].a = (
-            float(2 + pair_id * 2) / 255.0
-        )
-
-    print(
-        "[WindowProfile] Bank: ",
-        count, " active window pairs."
-    )
+    print("[WindowProfile] Bank: All windows OFF")
 
 
 static func residential_colors(

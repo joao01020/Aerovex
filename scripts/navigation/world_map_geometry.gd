@@ -14,22 +14,33 @@ const RailwayLayout = preload(
 )
 
 var surfaces: Array[Dictionary] = []
+var startup_tree: SceneTree
+var slice_started: int = 0
+var mesh_nodes: Array[Node] = []
+
+func _checkpoint() -> void:
+    if startup_tree != null and Time.get_ticks_usec() - slice_started >= 6000:
+        await startup_tree.process_frame
+        slice_started = Time.get_ticks_usec()
 
 
-func collect(city: Node3D) -> void:
+func collect(city: Node3D, tree: SceneTree = null) -> void:
+    startup_tree = tree
+    slice_started = Time.get_ticks_usec()
     surfaces.clear()
+    mesh_nodes = city.find_children("*", "MeshInstance3D", true, false)
 
-    collect_surfaces(city, "ParkGround", MapStyle.SIDEWALK, 10)
-    collect_surfaces(city, "ParkPath", MapStyle.ROAD, 20)
-    collect_surfaces(city, "FootballField", MapStyle.FOOTBALL_FIELD, 20)
-    collect_surfaces(city, "PedestrianTiles", MapStyle.SIDEWALK, 20)
-    collect_surfaces(city, "ResidentialRoadSurface", MapStyle.ROAD, 20)
+    await collect_surfaces("ParkGround", MapStyle.SIDEWALK, 10)
+    await collect_surfaces("ParkPath", MapStyle.ROAD, 20)
+    await collect_surfaces("FootballField", MapStyle.FOOTBALL_FIELD, 20)
+    await collect_surfaces("PedestrianTiles", MapStyle.SIDEWALK, 20)
+    await collect_surfaces("ResidentialRoadSurface", MapStyle.ROAD, 20)
 
-    collect_surfaces(city, "CurvedRoad_0", MapStyle.ROAD, 30)
-    collect_surfaces(city, "CurvedRoad_1", MapStyle.BRIDGE, 40)
-    collect_surfaces(city, "CurvedRoad_3", MapStyle.ROAD, 30)
-    collect_surfaces(city, "WesternAvenue", MapStyle.AVENUE, 30)
-    collect_surfaces(city, "RailwayOverpassRoad", MapStyle.BRIDGE, 50)
+    await collect_surfaces("CurvedRoad_0", MapStyle.ROAD, 30)
+    await collect_surfaces("CurvedRoad_1", MapStyle.BRIDGE, 40)
+    await collect_surfaces("CurvedRoad_3", MapStyle.ROAD, 30)
+    await collect_surfaces("WesternAvenue", MapStyle.AVENUE, 30)
+    await collect_surfaces("RailwayOverpassRoad", MapStyle.BRIDGE, 50)
 
     var terrain := city.get_parent().get_node_or_null("Terrain")
 
@@ -39,13 +50,16 @@ func collect(city: Node3D) -> void:
         collect_railway(half_extent)
 
     collect_bridge(city)
-    collect_buildings(city)
+    await collect_buildings(city)
+    await _checkpoint()
     collect_substation(city)
 
-    collect_surfaces(city, "CommercialAsphalt", MapStyle.ASPHALT, 6)
-    collect_surfaces(city, "IndustrialAsphalt", MapStyle.ASPHALT, 6)
-    collect_surfaces(city, "ParkAsphalt", MapStyle.ASPHALT, 6)
+    await collect_surfaces("CommercialAsphalt", MapStyle.ASPHALT, 6)
+    await collect_surfaces("IndustrialAsphalt", MapStyle.ASPHALT, 6)
+    await collect_surfaces("ParkAsphalt", MapStyle.ASPHALT, 6)
 
+    mesh_nodes.clear()
+    startup_tree = null
     surfaces.sort_custom(
         func(a: Dictionary, b: Dictionary) -> bool:
             return int(a["layer"]) < int(b["layer"])
@@ -53,12 +67,14 @@ func collect(city: Node3D) -> void:
 
 
 func collect_surfaces(
-    root: Node3D,
     prefix: String,
     color: Color,
     layer: int
 ) -> void:
-    for node in root.find_children("*", "MeshInstance3D", true, false):
+    await _checkpoint()
+    for node in mesh_nodes:
+        if not is_instance_valid(node):
+            continue
         if not String(node.name).begins_with(prefix):
             continue
 
@@ -67,10 +83,13 @@ func collect_surfaces(
         if visual.mesh == null:
             continue
 
+        await _checkpoint()
         var faces := visual.mesh.get_faces()
         var triangles := PackedVector2Array()
 
         for i in range(0, faces.size() - 2, 3):
+            if startup_tree != null and i % 768 == 0:
+                await _checkpoint()
             var a := visual.global_transform * faces[i]
             var b := visual.global_transform * faces[i + 1]
             var c := visual.global_transform * faces[i + 2]
@@ -302,6 +321,8 @@ func collect_buildings(city: Node3D) -> void:
         var bounds := batch.mesh.get_aabb()
 
         for i in range(batch.instance_count):
+            if startup_tree != null and i % 64 == 0:
+                await _checkpoint()
             var pose := (
                 visual.global_transform
                 * batch.get_instance_transform(i)

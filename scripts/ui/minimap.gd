@@ -1,5 +1,10 @@
 extends Control
 
+signal redraw_requested
+
+var rendering_active := true
+var surveillance_pulse_active := false
+
 const CityMapData = preload(
     "res://scripts/navigation/city_map_data.gd"
 )
@@ -50,6 +55,7 @@ func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_IGNORE
 
     clip_contents = true
+    set_process(false)
 
 
 func initialize(city_map: CityMapData) -> void:
@@ -63,7 +69,7 @@ func initialize(city_map: CityMapData) -> void:
     if not map_data.world_surfaces.is_empty():
         remove_legacy_residential_grid()
 
-    queue_redraw()
+    _invalidate_map()
 
 
 func set_tracking(
@@ -76,14 +82,18 @@ func set_tracking(
     if not is_finite(heading):
         return
 
-    player_position = Vector2(
+    var next_position := Vector2(
         world_position.x,
         world_position.z
     )
 
+    if player_position == next_position and player_heading == heading:
+        return
+
+    player_position = next_position
     player_heading = heading
 
-    queue_redraw()
+    _invalidate_map()
 
 
 func set_destination(
@@ -92,38 +102,53 @@ func set_destination(
     if not world_position.is_finite():
         return
 
-    destination = Vector2(
+    var next_destination := Vector2(
         world_position.x,
         world_position.z
     )
 
+    if has_destination and destination == next_destination:
+        return
+
+    destination = next_destination
     has_destination = true
 
-    queue_redraw()
+    _invalidate_map()
 
 
 func clear_destination() -> void:
+    if not has_destination and route.is_empty():
+        return
+
     has_destination = false
     route.clear()
 
-    queue_redraw()
+    _invalidate_map()
 
 
 func set_route(
     new_route: PackedVector2Array
 ) -> void:
+    if route == new_route:
+        return
+
     route = new_route.duplicate()
 
-    queue_redraw()
+    _invalidate_map()
 
 
 func set_view_radius(value: float) -> void:
     if not is_finite(value):
         return
 
-    view_radius = clampf(value, 20.0, 250.0)
+    var next_radius := clampf(value, 20.0, 250.0)
 
-    queue_redraw()
+    if view_radius == next_radius:
+        return
+
+    view_radius = next_radius
+
+    _invalidate_map()
 
 
 func get_map_scale() -> float:
@@ -241,7 +266,7 @@ func set_home_destination_priority(value: bool) -> void:
         return
 
     home_destination_priority = value
-    queue_redraw()
+    _invalidate_map()
 
 
 func get_clamped_marker_position(
@@ -411,6 +436,9 @@ func set_home_position(world_position: Vector3) -> void:
     if not world_position.is_finite():
         return
 
+    if home_marker != null and home_marker.position == world_position:
+        return
+
     home_marker = MapMarker.new(
         "player_residence",
         "Casa",
@@ -420,7 +448,7 @@ func set_home_position(world_position: Vector3) -> void:
         true
     )
 
-    queue_redraw()
+    _invalidate_map()
 
 
 func draw_home_marker() -> void:
@@ -502,9 +530,38 @@ func set_surveillance(
     cameras: Array[Dictionary],
     altitude: float
 ) -> void:
-    surveillance_cameras = cameras
+    var cameras_changed := surveillance_cameras != cameras
+    var altitude_changed := false
+
+    if not cameras_changed:
+        for camera in cameras:
+            if not bool(camera["powered"]):
+                continue
+
+            var limit := float(camera["max_altitude"])
+
+            if (surveillance_altitude > limit) != (altitude > limit):
+                altitude_changed = true
+                break
+
     surveillance_altitude = altitude
-    queue_redraw()
+
+    if cameras_changed:
+        surveillance_cameras = cameras.duplicate(true)
+
+        surveillance_pulse_active = false
+
+        for camera in surveillance_cameras:
+            if float(camera.get("exposure_ratio", 0.0)) > 0.0:
+                surveillance_pulse_active = true
+                break
+
+        set_process(
+            rendering_active and surveillance_pulse_active
+        )
+
+    if cameras_changed or altitude_changed:
+        _invalidate_map()
 
 
 func draw_surveillance() -> void:
@@ -683,24 +740,7 @@ func draw_subway_marker() -> void:
         true
     )
 
-    var symbol := PackedVector2Array([
-        center + Vector2(-5, 3),
-        center + Vector2(-5, -5),
-        center + Vector2(0, 0),
-        center + Vector2(5, -5),
-        center + Vector2(5, 3)
-    ])
-
-    draw_polyline(symbol, color, 2.0, true)
-
-    draw_line(
-        center + Vector2(-5, 6),
-        center + Vector2(5, 6),
-        color,
-        1.2,
-        true
-    )
-
+    draw_train_station_symbol(center, color)
 
 func remove_legacy_residential_grid() -> void:
     var residential_area := Rect2(
@@ -793,5 +833,76 @@ func draw_surveillance_pulse(
         24,
         Color(color, outline_alpha),
         2.0,
+        true
+    )
+
+
+func _invalidate_map() -> void:
+    if not rendering_active:
+        return
+
+    queue_redraw()
+    redraw_requested.emit()
+
+
+func set_rendering_active(value: bool) -> void:
+    if rendering_active == value:
+        return
+
+    rendering_active = value
+
+    set_process(
+        rendering_active and surveillance_pulse_active
+    )
+
+    if rendering_active:
+        _invalidate_map()
+
+
+func _process(_delta: float) -> void:
+    # Preserve animated surveillance alerts when necessary.
+    if rendering_active and surveillance_pulse_active:
+        _invalidate_map()
+
+
+func draw_train_station_symbol(
+    center: Vector2,
+    color: Color
+) -> void:
+    draw_multiline(
+        PackedVector2Array([
+            center + Vector2(-5, 4),
+            center + Vector2(-5, -4),
+            center + Vector2(-5, -4),
+            center + Vector2(-3, -6),
+            center + Vector2(-3, -6),
+            center + Vector2(3, -6),
+            center + Vector2(3, -6),
+            center + Vector2(5, -4),
+            center + Vector2(5, -4),
+            center + Vector2(5, 4),
+            center + Vector2(5, 4),
+            center + Vector2(-5, 4),
+            center + Vector2(-3, -3),
+            center + Vector2(3, -3),
+            center + Vector2(-3, -3),
+            center + Vector2(-3, -0.5),
+            center + Vector2(3, -3),
+            center + Vector2(3, -0.5),
+            center + Vector2(-3, -0.5),
+            center + Vector2(3, -0.5),
+            center + Vector2(-3, 2),
+            center + Vector2(-2, 2),
+            center + Vector2(2, 2),
+            center + Vector2(3, 2),
+            center + Vector2(-3, 4),
+            center + Vector2(-5, 7),
+            center + Vector2(3, 4),
+            center + Vector2(5, 7),
+            center + Vector2(-4, 6),
+            center + Vector2(4, 6),
+        ]),
+        color,
+        1.3,
         true
     )

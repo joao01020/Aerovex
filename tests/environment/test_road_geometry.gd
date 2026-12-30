@@ -15,6 +15,7 @@ func run() -> void:
     var scene := load("res://scenes/world/main.tscn") as PackedScene
     var world := scene.instantiate()
     root.add_child(world)
+    current_scene = world
 
     await process_frame
 
@@ -22,7 +23,8 @@ func run() -> void:
 
     if terrain == null:
         print("[FAIL] Terrain unavailable")
-        quit(1)
+        world.queue_free()
+        call_deferred("finish_tests", 1)
         return
 
     for index in [0, 1, 3]:
@@ -44,8 +46,7 @@ func run() -> void:
     print("[RoadGeometry] Failures: ", failures)
 
     world.queue_free()
-    await process_frame
-    quit(1 if failures > 0 else 0)
+    call_deferred("finish_tests", 1 if failures > 0 else 0)
 
 
 func inspect_road(
@@ -118,3 +119,15 @@ func check(condition: bool, description: String) -> void:
     else:
         failures += 1
         print("[FAIL] ", description)
+
+
+# environment_test_cleanup_v1
+func finish_tests(exit_code: int) -> void:
+    # The test function has returned: local references are now out of scope.
+    # Let pending deletion and deferred work finish in idle and physics.
+    await process_frame
+    await physics_frame
+    await process_frame
+    await physics_frame
+    await process_frame
+    quit(exit_code)

@@ -19,6 +19,8 @@ const BALLAST = preload(
 const SLEEPER_SPACING := 0.625
 
 var cable_material := StandardMaterial3D.new()
+signal startup_railway_finished
+var startup_railway_complete := false
 
 
 func _ready() -> void:
@@ -30,7 +32,14 @@ func _ready() -> void:
     var half := terrain_size * 0.5
     var start := -half
 
+    var startup := get_node_or_null("/root/StartupController")
+    var incremental := startup != null and bool(startup.call("use_incremental_startup"))
+    var slice_started := Time.get_ticks_usec()
+
     while start < half:
+        if incremental and Time.get_ticks_usec() - slice_started >= 6000:
+            await get_tree().process_frame
+            slice_started = Time.get_ticks_usec()
         var length := minf(
             Layout.SEGMENT_LENGTH,
             half - start
@@ -40,6 +49,8 @@ func _ready() -> void:
         start += length
 
     print("[Railway] Length: ", terrain_size, " meters")
+    startup_railway_complete = true
+    startup_railway_finished.emit()
 
 
 func create_segment(start: float, length: float) -> void:

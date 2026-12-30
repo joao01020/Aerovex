@@ -50,6 +50,12 @@ func _ready() -> void:
 
 
 func run(world: Node3D) -> void:
+
+    if "--benchmark-city-audit" in OS.get_cmdline_user_args():
+        audit_city_meshes(world)
+        get_tree().quit()
+        return
+
     var atmosphere := world.get_node_or_null("Atmosphere")
 
     if atmosphere == null:
@@ -103,7 +109,16 @@ func run(world: Node3D) -> void:
         DisplayServer.window_get_vsync_mode())
     print("[AutoBenchmark] Max FPS: ", Engine.max_fps)
 
-    if "--benchmark-foliage" in OS.get_cmdline_user_args():
+    if "--benchmark-occlusion" in OS.get_cmdline_user_args():
+        await run_occlusion_comparison(world)
+    elif "--benchmark-urban-terrain" in OS.get_cmdline_user_args():
+        await run_scenario(SCENARIOS[4])
+        await run_scenario({
+            "name": "High altitude",
+            "position": Vector3(0, 220, 70),
+            "direction": Vector3(0, -1, -0.32)
+        })
+    elif "--benchmark-foliage" in OS.get_cmdline_user_args():
         await run_foliage_isolation(world)
     elif "--benchmark-vegetation" in OS.get_cmdline_user_args():
         await run_vegetation_isolation(world)
@@ -331,6 +346,14 @@ func report(scenario_name: String) -> void:
 
 
 func expected_scenarios() -> int:
+
+    if "--benchmark-occlusion" in OS.get_cmdline_user_args():
+        return 6
+
+
+    if "--benchmark-urban-terrain" in OS.get_cmdline_user_args():
+        return 2
+
     if "--benchmark-foliage" in OS.get_cmdline_user_args():
         return 5
 
@@ -841,3 +864,134 @@ func run_foliage_isolation(world: Node3D) -> void:
 
     scenario["name"] = "Foliage depth pre-pass restored"
     await run_scenario(scenario)
+
+
+func run_occlusion_comparison(world: Node3D) -> void:
+
+    var viewport := world.get_viewport()
+    var original := viewport.use_occlusion_culling
+
+    for index in [1, 4]:
+        var scenario := SCENARIOS[index].duplicate()
+        var base_name: String = scenario["name"]
+
+        viewport.use_occlusion_culling = false
+
+        scenario["name"] = base_name + " | Occlusion OFF"
+        await run_scenario(scenario)
+
+        viewport.use_occlusion_culling = true
+
+        scenario["name"] = base_name + " | Occlusion ON"
+        await run_scenario(scenario)
+
+        viewport.use_occlusion_culling = false
+
+        scenario["name"] = base_name + " | OFF repeat"
+        await run_scenario(scenario)
+
+    viewport.use_occlusion_culling = original
+
+
+func audit_city_meshes(world: Node3D) -> void:
+
+    var branches: Dictionary = {}
+    var materials: Dictionary = {}
+
+    var total_meshes := 0
+    var total_surfaces := 0
+
+    for node in world.find_children(
+        "*", "MeshInstance3D", true, false
+    ):
+        var visual := node as MeshInstance3D
+
+        if visual.mesh == null:
+            continue
+
+        if not visual.is_visible_in_tree():
+            continue
+
+        var branch: Node = visual
+
+        while branch.get_parent() != world:
+            if branch.get_parent() == null:
+                break
+
+            branch = branch.get_parent()
+
+        var category := String(branch.name)
+
+        if category == "City":
+            var child: Node = visual
+
+            while child.get_parent() != branch:
+                if child.get_parent() == null:
+                    break
+
+                child = child.get_parent()
+
+            var child_name := String(child.name)
+
+            if child_name.begins_with("@"):
+                child_name = child.get_class()
+
+            category += "/" + child_name
+
+        var count := visual.mesh.get_surface_count()
+
+        total_meshes += 1
+        total_surfaces += count
+
+        branches[category] = int(
+            branches.get(category, 0)
+        ) + count
+
+        for i in range(count):
+            var material := visual.get_active_material(i)
+            var key := "Default material"
+
+            if material != null:
+                key = material.resource_path
+
+                if key.is_empty():
+                    key = "%s:%s:%d" % [
+                        material.get_class(),
+                        material.resource_name,
+                        material.get_instance_id()
+                    ]
+
+            materials[key] = int(
+                materials.get(key, 0)
+            ) + 1
+
+    print("[MeshAudit] Individual meshes: ", total_meshes)
+    print("[MeshAudit] Mesh surfaces: ", total_surfaces)
+
+    print_audit_ranking("BRANCH", branches)
+    print_audit_ranking("MATERIAL", materials)
+
+
+func print_audit_ranking(
+    category: String,
+    values: Dictionary
+) -> void:
+
+    var keys := values.keys()
+
+    keys.sort_custom(
+        func(a, b):
+            return int(values[a]) > int(values[b])
+    )
+
+    for i in range(mini(keys.size(), 25)):
+        var key = keys[i]
+
+        print(
+            "[MeshAudit] ",
+            category,
+            " | ",
+            key,
+            " | Surfaces: ",
+            values[key]
+        )

@@ -1,5 +1,8 @@
 extends Node
 
+signal drone_mode_entered
+signal drone_mode_exited
+
 const HardwareBridgeManager = preload(
     "res://scripts/hardware/hardware_bridge_manager.gd"
 )
@@ -87,6 +90,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func activate_player() -> void:
+    var was_drone := current_mode == ControlMode.DRONE
     current_mode = ControlMode.PLAYER
 
     drone.set_controls_enabled(false)
@@ -96,6 +100,9 @@ func activate_player() -> void:
     flight_hud.hide()
 
     print("[Controls] Player mode")
+
+    if was_drone:
+        drone_mode_exited.emit()
 
 
 func activate_drone() -> void:
@@ -126,6 +133,7 @@ func activate_drone() -> void:
     flight_hud.show()
 
     print("[Controls] Drone mode")
+    drone_mode_entered.emit()
 
 
 func on_hardware_arm_requested() -> void:
