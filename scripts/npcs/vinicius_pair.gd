@@ -27,6 +27,10 @@ var phase: float = 0.0
 var quiet_time: float = 0.0
 var sleeping := false
 var drone_latched := false
+var pulse_group: Node
+var group_player_time := 0.0
+var group_drone_time := 0.0
+const PulseGroup = preload("res://scripts/npcs/group_conversation.gd")
 
 func configure(a: Node3D, v: Node3D, controller: Node) -> bool:
 	andre = a
@@ -86,6 +90,10 @@ func _ready() -> void:
 	timer.timeout.connect(evaluate)
 	add_child(timer)
 	start_conversation()
+	pulse_group = PulseGroup.new()
+	pulse_group.name = "PulseGroupConversation"
+	pulse_group.call("configure", self)
+	add_child(pulse_group)
 	timer.start()
 	evaluate()
 
@@ -115,6 +123,11 @@ func drone_in_view(radius: float) -> bool:
 	return false
 
 func evaluate() -> void:
+	_evaluate_pair()
+	if is_instance_valid(pulse_group):
+		pulse_group.call("tick", INTERVAL)
+
+func _evaluate_pair() -> void:
 	var player_distance := distance_squared(player_target)
 	var drone_distance := distance_squared(drone_target) if drone_available() else INF
 	var active_limit := ACTIVE_RADIUS if sleeping else SLEEP_RADIUS
@@ -130,10 +143,22 @@ func evaluate() -> void:
 	var drone_near := drone_in_view(d_radius)
 	if not drone_near:
 		drone_latched = false
-	if player_distance <= p_radius * p_radius:
+	# Give a passing player/drone attention, then continue the social group.
+	# Reset the latch once the visitor leaves; standalone pair stays unchanged.
+	var group_ready := is_instance_valid(pulse_group) and bool(pulse_group.get("ready_group"))
+	if group_ready:
+		if player_distance > 16.0:
+			group_player_time = 0.0
+		elif player_distance <= p_radius * p_radius:
+			group_player_time += INTERVAL
+		if not drone_near:
+			group_drone_time = 0.0
+		else:
+			group_drone_time += INTERVAL
+	if player_distance <= p_radius * p_radius and (not group_ready or group_player_time < 5.0):
 		quiet_time = 0.0
 		set_reaction(State.PLAYER, player_target)
-	elif drone_near:
+	elif drone_near and (not group_ready or group_drone_time < 8.0):
 		quiet_time = 0.0
 		if not drone_latched:
 			drone_latched = true
