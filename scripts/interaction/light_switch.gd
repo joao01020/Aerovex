@@ -1,5 +1,9 @@
 extends "res://scripts/interaction/interactable.gd"
 
+const SWITCH_AUDIO_PATH := "res://assets/audio/interactions/light_switch.wav"
+
+var switch_audio: AudioStreamPlayer3D
+
 var lights_enabled: bool = false
 
 var lights: Array[OmniLight3D] = []
@@ -11,6 +15,7 @@ var indicator_material: StandardMaterial3D
 
 func _ready() -> void:
     update_lighting()
+    setup_switch_audio()
 
 
 func get_interaction_prompt() -> String:
@@ -24,6 +29,10 @@ func interact() -> void:
     lights_enabled = not lights_enabled
 
     update_lighting()
+
+    if is_instance_valid(switch_audio):
+        switch_audio.pitch_scale = randf_range(0.97, 1.03)
+        switch_audio.play()
 
     print(
         "[Electrical] Residence lights ",
@@ -51,3 +60,29 @@ func update_lighting() -> void:
             if lights_enabled
             else Color("#454545")
         )
+
+
+func setup_switch_audio() -> void:
+    if not ResourceLoader.exists(SWITCH_AUDIO_PATH):
+        push_warning("[LightSwitchAudio] Audio unavailable")
+        return
+
+    var stream := load(SWITCH_AUDIO_PATH) as AudioStream
+
+    if stream == null:
+        return
+
+    switch_audio = AudioStreamPlayer3D.new()
+    switch_audio.name = "SwitchAudio"
+    switch_audio.stream = stream
+
+    switch_audio.volume_db = -4.0
+    switch_audio.unit_size = 1.5
+    switch_audio.max_distance = 8.0
+    switch_audio.max_polyphony = 1
+
+    switch_audio.doppler_tracking = (
+        AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+    )
+
+    add_child(switch_audio)
