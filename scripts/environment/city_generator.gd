@@ -129,6 +129,8 @@ func _ready() -> void:
     preload("res://scripts/environment/infrastructure/bench_generator.gd").new().generate(self)
 
     call_deferred("_spawn_marcos")
+    call_deferred("_spawn_isabela")
+    call_deferred("_spawn_lucas")
     vegetation_generator.print_summary()
     create_windows_batch()
     create_residential_windows_batch()
@@ -144,6 +146,7 @@ func _ready() -> void:
     residential_details.print_summary()
     create_boxes_batch()
     create_pavement_batch()
+    create_nightclub_outdoor()
     create_building_concrete_batch()
     create_roof_tiles_batch()
     create_residential_bricks_batch()
@@ -2902,3 +2905,142 @@ func _spawn_marcos() -> void:
     )
 
     print("[NPC] Marcos placed: ", marcos.global_position)
+
+func create_nightclub_outdoor() -> void:
+    if "--disable-nightclub-outdoor" in OS.get_cmdline_user_args():
+        return
+
+    if has_node("NightclubOutdoorLounge"):
+        return
+
+    var lounge_scene := load(
+        "res://scenes/environment/nightclub/outdoor_lounge.tscn"
+    ) as PackedScene
+
+    if lounge_scene == null:
+        push_warning("[Nightclub] Scene unavailable.")
+        return
+
+    var lounge := lounge_scene.instantiate() as Node3D
+
+    if lounge == null:
+        push_warning("[Nightclub] Invalid scene root.")
+        return
+
+    lounge.name = "NightclubOutdoorLounge"
+
+    lounge.position = to_local(
+        Vector3(0, 0.210, 41.9)
+    )
+
+    lounge.rotation_degrees.y = 0.0
+
+    add_child(lounge)
+    call_deferred("_spawn_andre_at_lounge", lounge)
+
+    print(
+        "[Nightclub] Outdoor lounge placed at: ",
+        lounge.global_position
+    )
+
+
+func _spawn_isabela() -> void:
+    if has_node("Isabela"):
+        return
+
+    var room := get_node_or_null(
+        "NightclubWalkInInterior"
+    ) as Node3D
+
+    if room == null:
+        push_warning("[NPC] Nightclub entrance not found")
+        return
+
+    var packed := load(
+        "res://scenes/npcs/isabela.tscn"
+    ) as PackedScene
+
+    if packed == null:
+        push_warning("[NPC] Isabela scene not found")
+        return
+
+    var isabela := packed.instantiate() as Node3D
+
+    if isabela == null:
+        return
+
+    var room_depth := float(room.get("room_depth"))
+
+    var front_z := -(room_depth * 0.5 + 0.24)
+
+    var queue_position := Vector3(
+        1.85,
+        0.0,
+        front_z - 1.20
+    )
+
+    isabela.name = "Isabela"
+    isabela.position = to_local(Vector3(-3.235, 0.200, 25.714))
+
+    var entrance_world := room.to_global(
+        Vector3(0.0, 0.0, front_z)
+    )
+
+    var entrance_local := to_local(entrance_world)
+    var direction := entrance_local - isabela.position
+
+    isabela.rotation.y = atan2(
+        direction.x,
+        direction.z
+    )
+
+    add_child(isabela)
+
+    print("[NPC] Isabela placed: ", isabela.global_position)
+
+
+func _spawn_lucas() -> void:
+    if has_node("Lucas"):
+        return
+
+    var seat := get_node_or_null(
+        "NightclubOutdoorLounge/LucasSeat"
+    ) as Marker3D
+
+    if seat == null:
+        push_warning("[Lucas] Seat marker not found")
+        return
+
+    var packed := load(
+        "res://scenes/npcs/lucas.tscn"
+    ) as PackedScene
+
+    if packed == null:
+        push_warning("[Lucas] Scene unavailable")
+        return
+
+    var npc := packed.instantiate() as Node3D
+
+    if npc == null:
+        return
+
+    npc.name = "Lucas"
+
+    npc.transform = global_transform.affine_inverse() * seat.global_transform
+
+    add_child(npc)
+
+    print("[Lucas] Seated at: ", npc.global_position)
+
+
+func _spawn_andre_at_lounge(lounge: Node3D) -> void:
+    if not is_instance_valid(lounge):
+        return
+    var andre_spawner = load("res://scripts/npcs/andre_spawn.gd")
+    if andre_spawner != null:
+        andre_spawner.spawn(lounge)
+        var vinicius_spawner = load("res://scripts/npcs/vinicius_spawn.gd")
+        vinicius_spawner.spawn(lounge)
+        var isabela_dancer_spawner = load("res://scripts/npcs/isabela_dancer_spawn.gd")
+        isabela_dancer_spawner.spawn(lounge)
+
