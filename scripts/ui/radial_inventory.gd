@@ -3,12 +3,15 @@ extends Control
 signal drone_pressed
 
 const SLOT_COUNT: int = 8
+const HARDWARE_DEADZONE: float = 0.35
 const OUTER_RADIUS: float = 140.0
 const INNER_RADIUS: float = 65.0
 const ACCENT := Color("#7fffd0")
 const MUTED := Color("#94a3b8")
 
 var has_drone: bool = false
+var has_usb: bool = false
+var has_esp32: bool = false
 var drone_selected: bool = false
 var integrity: float = 100.0
 var tutorial_highlight: bool = false
@@ -19,6 +22,7 @@ var pulse_time: float = 0.0
 func _ready() -> void:
     mouse_filter = Control.MOUSE_FILTER_STOP
     mouse_exited.connect(clear_hover)
+    add_to_group("radial_inventory")
 
 
 func _process(delta: float) -> void:
@@ -152,6 +156,25 @@ func draw_slot(center: Vector2, index: int) -> void:
             border.a = 0.6 + sin(pulse_time * 4.0) * 0.4
             border_width = 2.0
 
+    if index == 1 and has_usb:
+        fill = Color(0.12, 0.19, 0.20, 0.92)
+
+        if hovered_slot == 1:
+            border = ACCENT
+            border_width = 2.0
+
+    if index == 2 and has_esp32:
+        fill = Color(0.12, 0.19, 0.20, 0.92)
+
+        if hovered_slot == 2:
+            border = ACCENT
+            border_width = 2.0
+
+    if hovered_slot == index:
+        fill = Color(0.12, 0.28, 0.23, 0.94)
+        border = ACCENT
+        border_width = 2.0
+
     draw_colored_polygon(points, fill)
 
     points.append(points[0])
@@ -171,6 +194,10 @@ func draw_slot(center: Vector2, index: int) -> void:
 
     if index == 0 and has_drone:
         draw_drone_icon(icon_position)
+    elif index == 1 and has_usb:
+        draw_usb_icon(icon_position)
+    elif index == 2 and has_esp32:
+        draw_esp32_icon(icon_position)
     else:
         draw_circle(
             icon_position,
@@ -225,6 +252,78 @@ func draw_drone_icon(center: Vector2) -> void:
 
 
 func draw_center_information(center: Vector2) -> void:
+    if (
+        hovered_slot >= 0
+        and not (
+            (hovered_slot == 0 and has_drone)
+            or (hovered_slot == 1 and has_usb)
+            or (hovered_slot == 2 and has_esp32)
+        )
+    ):
+        draw_centered_text(
+            "Vazio",
+            center + Vector2(0, 5),
+            18,
+            MUTED
+        )
+        return
+
+
+    if has_esp32 and (
+        hovered_slot == 2
+        or (
+            hovered_slot == -1
+            and not has_drone
+            and not has_usb
+        )
+    ):
+        draw_centered_text(
+            "ESP32",
+            center + Vector2(0, -10),
+            18,
+            Color.WHITE
+        )
+
+        draw_centered_text(
+            "Equipamento",
+            center + Vector2(0, 10),
+            11,
+            MUTED
+        )
+
+        draw_centered_text(
+            "Armazenado",
+            center + Vector2(0, 28),
+            11,
+            ACCENT
+        )
+
+        return
+
+    if has_usb and (hovered_slot == 1 or not has_drone):
+        draw_centered_text(
+            "Pendrive",
+            center + Vector2(0, -10),
+            18,
+            Color.WHITE
+        )
+
+        draw_centered_text(
+            "Item de missão",
+            center + Vector2(0, 10),
+            11,
+            MUTED
+        )
+
+        draw_centered_text(
+            "Armazenado",
+            center + Vector2(0, 28),
+            11,
+            ACCENT
+        )
+
+        return
+
     if not has_drone:
         draw_centered_text(
             "Vazio",
@@ -299,3 +398,107 @@ func draw_centered_text(
         font_size,
         color
     )
+
+
+func update_mission_items(usb_available: bool) -> void:
+    if has_usb == usb_available:
+        return
+
+    has_usb = usb_available
+    queue_redraw()
+
+
+func draw_usb_icon(center: Vector2) -> void:
+    var color := ACCENT if hovered_slot == 1 else Color("#b9cbd0")
+
+    draw_rect(
+        Rect2(center + Vector2(-8, -8), Vector2(16, 26)),
+        color
+    )
+
+    draw_rect(
+        Rect2(center + Vector2(-5, -19), Vector2(10, 11)),
+        Color("#aab4be")
+    )
+
+    for x in [-3.0, 1.0]:
+        draw_rect(
+            Rect2(center + Vector2(x, -16), Vector2(2, 3)),
+            Color("#34414b")
+        )
+
+
+func update_hardware_selection(direction: Vector2) -> void:
+    if not is_visible_in_tree():
+        return
+
+    if direction.length() < HARDWARE_DEADZONE:
+        return
+
+    var point := (
+        size / 2.0
+        + direction.normalized()
+        * (INNER_RADIUS + OUTER_RADIUS) / 2.0
+    )
+
+    var slot := get_slot_at(point)
+
+    if slot != hovered_slot:
+        hovered_slot = slot
+        queue_redraw()
+
+
+func confirm_hardware_selection() -> void:
+    if not is_visible_in_tree():
+        return
+
+    if hovered_slot == 0 and has_drone:
+        drone_pressed.emit()
+
+
+func update_esp32(available: bool) -> void:
+    if has_esp32 == available:
+        return
+
+    has_esp32 = available
+    queue_redraw()
+
+
+func draw_esp32_icon(center: Vector2) -> void:
+    var color := ACCENT if hovered_slot == 2 else Color("#b9cbd0")
+
+    var board := Rect2(
+        center + Vector2(-12, -23),
+        Vector2(24, 46)
+    )
+
+    draw_rect(board, Color("#183c30"))
+    draw_rect(board, color, false, 1.5)
+
+    draw_rect(
+        Rect2(center + Vector2(-8, -17), Vector2(16, 18)),
+        Color("#b8c2c7")
+    )
+
+    draw_rect(
+        Rect2(center + Vector2(-5, 5), Vector2(10, 9)),
+        Color("#171b20")
+    )
+
+    draw_rect(
+        Rect2(center + Vector2(-5, 17), Vector2(10, 8)),
+        Color("#b8c2c7")
+    )
+
+    for side in [-1.0, 1.0]:
+        for index in range(10):
+            draw_rect(
+                Rect2(
+                    center + Vector2(
+                        side * 10.0 - 1.0,
+                        -19.0 + index * 4.0
+                    ),
+                    Vector2(2, 2)
+                ),
+                Color("#c5a45b")
+            )

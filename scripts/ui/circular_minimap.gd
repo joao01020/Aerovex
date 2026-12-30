@@ -39,6 +39,7 @@ func initialize(city_map: CityMapData) -> void:
     renderer = Minimap.new()
     map_viewport.add_child(renderer)
 
+    renderer.redraw_requested.connect(_request_map_frame)
     renderer.initialize(city_map)
 
     var texture := TextureRect.new()
@@ -122,14 +123,26 @@ func update_rendering() -> void:
     if map_viewport == null:
         return
 
-    if is_visible_in_tree():
-        map_viewport.render_target_update_mode = (
-            SubViewport.UPDATE_ALWAYS
-        )
+    var visible_now := is_visible_in_tree()
+
+    if renderer != null:
+        renderer.set_rendering_active(visible_now)
+
+    if visible_now:
+        _request_map_frame()
     else:
         map_viewport.render_target_update_mode = (
             SubViewport.UPDATE_DISABLED
         )
+
+
+func _request_map_frame() -> void:
+    if map_viewport == null or not is_visible_in_tree():
+        return
+
+    map_viewport.render_target_update_mode = (
+        SubViewport.UPDATE_ONCE
+    )
 
 
 func set_tracking(

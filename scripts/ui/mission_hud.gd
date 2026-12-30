@@ -1,5 +1,15 @@
 extends CanvasLayer
 
+const Mission02 = preload(
+    "res://scripts/missions/contracts/mission_02.gd"
+)
+
+const MessageNotification = preload(
+    "res://scripts/ui/message_notification.gd"
+)
+
+var message_notification: MessageNotification
+
 const CircularMinimap = preload(
     "res://scripts/ui/circular_minimap.gd"
 )
@@ -22,9 +32,9 @@ const NightReconnaissance = preload(
 
 const ROUTE_UPDATE_INTERVAL: float = 0.25
 
-@onready var mission_building: Node3D = (
-    $"../City/ReconnaissanceBuilding"
-)
+signal startup_navigation_finished
+var startup_navigation_complete := false
+var mission_building: Node3D
 
 @onready var city = $"../City"
 @onready var player: Node3D = $"../Player"
@@ -35,6 +45,22 @@ const ROUTE_UPDATE_INTERVAL: float = 0.25
 @onready var desktop = $"../ComputerDesktop"
 @onready var inventory = $"../PlayerInventory"
 @onready var tutorial = $"../TutorialService"
+
+const FullWorldMap = preload(
+    "res://scripts/ui/full_world_map.gd"
+)
+
+const WaypointManager = preload(
+    "res://scripts/navigation/waypoint_manager.gd"
+)
+
+var full_map: FullWorldMap
+var custom_waypoint := WaypointManager.new()
+
+var map_open := false
+var previous_mouse_mode: int
+var previous_player_controls: bool
+var previous_drone_mode_for_map: bool
 
 var navigation: NavigationService
 var waypoint: MissionWaypoint
@@ -61,17 +87,56 @@ var current_mission_id: String = ""
 func _ready() -> void:
     layer = 2
 
-    var city_map = city.get_map_data()
+    await city.wait_for_startup_generation()
+    mission_building = $"../City/ReconnaissanceBuilding"
+
+    var startup_tree: SceneTree = null
+    if bool(city.get("startup_checkpoints_enabled")):
+        startup_tree = get_tree()
+        var startup := get_node_or_null("/root/StartupController")
+        if startup != null:
+            startup.call("report_city_progress", 40.0, "Preparando o mapa...")
+
+    var city_map = await city.get_map_data(startup_tree)
 
     navigation = NavigationService.new(city_map)
 
     create_interface()
+    create_message_notification()
 
     mission_progress_panel = MissionProgressPanel.new()
 
     root.add_child(mission_progress_panel)
 
     minimap.initialize(city_map)
+
+    var map_layer := CanvasLayer.new()
+    map_layer.name = "FullWorldMapLayer"
+    map_layer.layer = 100
+    add_child(map_layer)
+
+    full_map = FullWorldMap.new()
+    map_layer.add_child(full_map)
+
+    full_map.set_anchors_and_offsets_preset(
+        Control.PRESET_FULL_RECT
+    )
+
+    full_map.initialize(
+        city_map,
+        minimap.renderer.surface_cache,
+        custom_waypoint
+    )
+
+    full_map.destination_selected.connect(
+        custom_waypoint.set_destination
+    )
+
+    full_map.destination_removed.connect(
+        custom_waypoint.clear_destination
+    )
+
+    full_map.close_requested.connect(close_world_map)
 
     minimap.set_home_position(
         residence.global_position
@@ -82,6 +147,8 @@ func _ready() -> void:
     root.hide()
 
     print("[Navigation] Mission HUD initialized")
+    startup_navigation_complete = true
+    startup_navigation_finished.emit()
 
 
 func create_interface() -> void:
@@ -163,8 +230,23 @@ func update_visibility(value: bool) -> void:
         animation.tween_callback(root.hide)
 
 
+func update_marker_priority() -> void:
+    var prioritize_home: bool = (
+        waypoint != null
+        and waypoint.waypoint_id in [
+            "residence",
+            "incident_computer"
+        ]
+    )
+
+    minimap.renderer.set_home_destination_priority(
+        prioritize_home
+    )
+
+
 func clear_operation_waypoint() -> void:
     waypoint = null
+    update_marker_priority()
     minimap.clear_destination()
     minimap.set_route(PackedVector2Array())
     route_elapsed = ROUTE_UPDATE_INTERVAL
@@ -192,6 +274,10 @@ func update_preparation_waypoint() -> void:
 
 
 func update_waypoint(mission: Mission) -> void:
+    if mission.mission_id == Mission02.MISSION_ID:
+        update_mission_02_waypoint(mission)
+        return
+
     if tutorial.is_preparing_operation():
         update_preparation_waypoint()
         return
@@ -290,6 +376,11 @@ func _process(delta: float) -> void:
         heading
     )
 
+    full_map.update_tracking(
+        tracked.global_position,
+        heading
+    )
+
     update_surveillance_radar(drone_mode)
 
     var home_offset := (
@@ -313,12 +404,16 @@ func _process(delta: float) -> void:
 
     if (
         mission == null
-        or mission.mission_id
-        != NightReconnaissance.MISSION_ID
+        or mission.mission_id not in [
+            NightReconnaissance.MISSION_ID,
+            Mission02.MISSION_ID
+        ]
     ):
         if waypoint != null:
             waypoint = null
             minimap.clear_destination()
+
+        update_marker_priority()
 
         mission_indicator.hide()
         mission_progress_panel.update_mission(null, drone_mode)
@@ -336,6 +431,7 @@ func _process(delta: float) -> void:
         waypoint = null
 
     update_waypoint(mission)
+    update_marker_priority()
 
     mission_indicator.hide()
 
@@ -344,7 +440,8 @@ func _process(delta: float) -> void:
     mission_progress_panel.update_mission(
         mission,
         drone_mode,
-        tutorial.is_preparing_operation()
+        mission.mission_id == NightReconnaissance.MISSION_ID
+        and tutorial.is_preparing_operation()
     )
 
     if waypoint == null:
@@ -525,6 +622,8 @@ func update_incident_interface(
 
         minimap.set_destination(target)
 
+    update_marker_priority()
+
     minimap.set_distance(
         waypoint.get_horizontal_distance(
             tracked.global_position
@@ -534,3 +633,183 @@ func update_incident_interface(
     minimap.set_route(PackedVector2Array())
 
     update_visibility(true)
+
+
+func _input(event: InputEvent) -> void:
+    if not event is InputEventKey:
+        return
+
+    if not event.pressed or event.echo:
+        return
+
+    if map_open:
+        if event.physical_keycode in [KEY_F1, KEY_ESCAPE]:
+            close_world_map()
+
+        get_viewport().set_input_as_handled()
+        return
+
+    if event.physical_keycode != KEY_F1:
+        return
+
+    if desktop.desktop_open or inventory.inventory_open:
+        return
+
+    if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+        return
+
+    open_world_map()
+    get_viewport().set_input_as_handled()
+
+
+func open_world_map() -> void:
+    if map_open or full_map == null:
+        return
+
+    previous_mouse_mode = Input.mouse_mode
+    previous_player_controls = player.controls_enabled
+
+    previous_drone_mode_for_map = (
+        controls.current_mode == controls.ControlMode.DRONE
+    )
+
+    map_open = true
+
+    player.set_controls_enabled(false)
+    drone.set_controls_enabled(false)
+
+    controls.set_process_unhandled_key_input(false)
+
+    controls.camera_manager.set_process_unhandled_key_input(
+        false
+    )
+
+    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+    full_map.open_map()
+
+    print("[WorldMap] Opened")
+
+
+func close_world_map() -> void:
+    if not map_open:
+        return
+
+    map_open = false
+
+    full_map.hide()
+
+    player.set_controls_enabled(previous_player_controls)
+
+    drone.set_controls_enabled(
+        previous_drone_mode_for_map
+    )
+
+    controls.set_process_unhandled_key_input(true)
+
+    controls.camera_manager.set_process_unhandled_key_input(
+        previous_drone_mode_for_map
+    )
+
+    Input.mouse_mode = previous_mouse_mode
+
+    print("[WorldMap] Closed")
+
+
+func create_message_notification() -> void:
+    message_notification = MessageNotification.new()
+
+    add_child(message_notification)
+
+    message_notification.set_anchors_and_offsets_preset(
+        Control.PRESET_TOP_RIGHT
+    )
+
+    message_notification.offset_left = -360
+    message_notification.offset_right = -24
+    message_notification.offset_top = 48
+    message_notification.offset_bottom = 48
+
+    mission_service.get_message_service().message_received.connect(
+        on_world_message_received
+    )
+
+
+func on_world_message_received(id: String) -> void:
+    if desktop.desktop_open:
+        return
+
+    if not id.begins_with("mission-02:location-update"):
+        return
+
+    var message: Dictionary = (
+        mission_service.get_message_service().get_message(id)
+    )
+
+    message_notification.display_message(message)
+
+
+func update_mission_02_waypoint(mission: Mission) -> void:
+    var station := get_node_or_null(
+        "../SubwayStation"
+    ) as Node3D
+
+    if station == null:
+        return
+
+    var arrival = mission.get_objective(
+        Mission02.REACH_STATION
+    )
+
+    var recovery = mission.get_objective(
+        Mission02.RECOVER_USB
+    )
+
+    if arrival == null or recovery == null:
+        return
+
+    var target_id: String
+    var target_title: String
+    var target_position: Vector3
+    var target_type = MissionWaypoint.Type.MISSION_TARGET
+
+    if not arrival.is_completed():
+        target_id = "subway_station"
+        target_title = "Estação Central"
+
+        target_position = station.to_global(
+            Vector3(0, 0.2, -7.0)
+        )
+
+    elif not recovery.is_completed():
+        if waypoint != null:
+            clear_operation_waypoint()
+
+        return
+
+    else:
+        target_id = "residence"
+        target_title = "Residência"
+
+        target_position = (
+            residence.global_position
+            + Vector3(0, 0, 6)
+        )
+
+        target_type = MissionWaypoint.Type.RETURN_POINT
+
+    if (
+        waypoint == null
+        or waypoint.waypoint_id != target_id
+        or waypoint.position.distance_to(target_position) > 1.0
+    ):
+        waypoint = MissionWaypoint.new(
+            target_id,
+            target_title,
+            target_position,
+            target_type
+        )
+
+        minimap.set_destination(target_position)
+
+        route_elapsed = ROUTE_UPDATE_INTERVAL

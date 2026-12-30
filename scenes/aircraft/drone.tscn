@@ -73,11 +73,11 @@ script = ExtResource("2_visual")
 
 [node name="FPVCamera" type="Camera3D" parent="."]
 script = ExtResource("3_gimbal")
-position = Vector3(0, -0.14, -0.65)
+position = Vector3(0, -0.06, -0.65)
 rotation_degrees = Vector3(0, 0, 0)
 fov = 90.0
-near = 0.02
-far = 1000.0
+near = 0.05
+far = 600.0
 current = false
 
 [node name="DamageSystem" type="Node" parent="."]

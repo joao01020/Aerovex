@@ -199,3 +199,9 @@ func project_to_road(position: Vector2) -> Vector2:
                 nearest = candidate
 
     return nearest
+
+
+var world_surfaces: Array[Dictionary] = []
+
+var terrain_map_texture: Texture2D
+var terrain_map_bounds := Rect2()

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+    <polygon points="128,3 253,128 128,253 3,128"
+             fill="#efbc25"/>
+    <polygon points="128,17 239,128 128,239 17,128"
+             fill="none" stroke="#171717" stroke-width="5"/>
+<g transform="translate(256 0) scale(-1 1)">
+    <path d="M118 190 V116 Q118 98 100 98 H83"
+          fill="none" stroke="#171717"
+          stroke-width="19" stroke-linejoin="round"/>
+    <polygon points="62,98 100,69 100,127"
+             fill="#171717"/>
+</g></svg>

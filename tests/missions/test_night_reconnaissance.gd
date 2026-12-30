@@ -68,7 +68,7 @@ func _initialize() -> void:
     )
 
     check(
-        mission.reward == 500,
+        mission.reward == 184000,
         "Contract reward"
     )
 
@@ -237,7 +237,7 @@ func _initialize() -> void:
     )
 
     check(
-        reward_received == 500,
+        reward_received == 184000,
         "Correct reward event"
     )
 
@@ -252,7 +252,7 @@ func _initialize() -> void:
     )
 
     check(
-        reward_received == 500,
+        reward_received == 184000,
         "Prevent duplicate reward"
     )
 

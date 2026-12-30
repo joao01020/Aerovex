@@ -1,5 +1,13 @@
 extends CanvasLayer
 
+const USBFlashDrive = preload(
+    "res://scripts/electronics/storage/usb_flash_drive.gd"
+)
+
+const USBData = preload(
+    "res://scripts/storage/mission_usb_data.gd"
+)
+
 const DesktopTheme = preload(
     "res://scripts/computer/desktop_theme.gd"
 )
@@ -42,6 +50,10 @@ const ContractsApp = preload(
 
 const MessagesApp = preload(
     "res://scripts/computer/applications/messages.gd"
+)
+
+const SecurityApp = preload(
+    "res://scripts/computer/applications/security.gd"
 )
 
 const ContractOfferPopup = preload(
@@ -125,9 +137,26 @@ func _ready() -> void:
         is_drone_available
     )
 
+    device_manager.set_connection_guard(
+        "board-001",
+        is_esp32_available
+    )
+
     inventory.inventory_changed.connect(
         synchronize_drone_connection
     )
+
+    device_manager.set_connection_guard(
+        USBData.DEVICE_ID,
+        is_mission_usb_available
+    )
+
+    inventory.inventory_changed.connect(
+        synchronize_mission_usb_connection
+    )
+
+    synchronize_mission_usb_connection()
+
 
     create_desktop()
 
@@ -550,6 +579,31 @@ func create_application_window() -> void:
 
     application_window.hide()
 
+    # Resize only the financial app, on layout/window events.
+    root.resized.connect(fit_finance_window, CONNECT_DEFERRED)
+    application_window.minimum_size_changed.connect(fit_finance_window, CONNECT_DEFERRED)
+
+
+func fit_finance_window() -> void:
+    if not is_instance_valid(active_application) or not application_window.is_visible_in_tree():
+        return
+    if not active_application is FinanceApp:
+        return
+
+    # Keep the window between the top bar and dock, with small side margins.
+    var origin := Vector2(12, 48)
+    var available := (root.size - Vector2(24, 145)).max(Vector2.ZERO)
+    var minimum := application_window.get_combined_minimum_size()
+    var requested := available if maximized else application_window.size.min(available)
+    var target := requested.max(minimum)
+    var position := origin if maximized else application_window.position.clamp(
+        origin, (origin + available - target).max(origin)
+    )
+    if application_window.size != target:
+        application_window.size = target
+    if application_window.position != position:
+        application_window.position = position
+
 
 func on_titlebar_input(event: InputEvent) -> void:
     if event is InputEventMouseButton:
@@ -571,6 +625,7 @@ func on_titlebar_input(event: InputEvent) -> void:
             maxf(38.0, root.size.y - 100.0
                 - application_window.size.y)
         )
+        fit_finance_window()
 
 
 func toggle_maximize() -> void:
@@ -590,6 +645,7 @@ func toggle_maximize() -> void:
         maximized = true
 
     dragging = false
+    fit_finance_window.call_deferred()
 
 
 func open_application(app: String) -> void:
@@ -601,6 +657,7 @@ func open_application(app: String) -> void:
 
     application_window.show()
     application_window.move_to_front()
+    fit_finance_window.call_deferred()
 
     application_window.modulate.a = 0.0
 
@@ -765,6 +822,20 @@ func load_application_content(app: String) -> void:
     application_content.hide()
 
     match app:
+        "Segurança":
+            var security_app = SecurityApp.new()
+
+            application_host.add_child(security_app)
+
+            security_app.initialize(
+                mission_service.computer_security,
+                mission_service.get_manager(),
+                mission_service.mission_03_event_id,
+                filesystem
+            )
+
+            active_application = security_app
+
         "Mensagens":
             tutorial_service.on_messages_opened()
 
@@ -801,6 +872,9 @@ func load_application_content(app: String) -> void:
             finance.initialize(finance_service)
 
             active_application = finance
+            finance.tabs.tab_changed.connect(
+                func(_index: int) -> void: fit_finance_window.call_deferred()
+            )
 
         "Terminal":
             var terminal = TerminalApp.new()
@@ -963,7 +1037,7 @@ func on_offer_visibility_changed() -> void:
 
     var highlight: bool = (
         popup_visible
-        and tutorial_service.get_current_step()
+        and tutorial_service.get_guidance_step()
             == tutorial_service.Step.REVIEW_CONTRACT
     )
 
@@ -1006,6 +1080,8 @@ func create_power_highlight() -> void:
 
 func on_tutorial_step_changed(_step: int) -> void:
     update_power_highlight()
+    if tutorial_service.is_mission_guidance_hidden():
+        offer_popup.set_tutorial_highlight(false)
 
 
 func update_power_highlight() -> void:
@@ -1016,7 +1092,7 @@ func update_power_highlight() -> void:
 
     var enabled: bool = (
         desktop_open
-        and tutorial_service.get_current_step()
+        and tutorial_service.get_guidance_step()
             == tutorial_service.Step.EXIT_COMPUTER
     )
 
@@ -1097,7 +1173,7 @@ func update_messages_highlight() -> void:
 
     var tutorial_requires_messages: bool = (
         not mission_service.has_security_incident()
-        and tutorial_service.get_current_step()
+        and tutorial_service.get_guidance_step()
             == tutorial_service.Step.CHECK_MESSAGES
     )
 
@@ -1156,7 +1232,7 @@ func update_dock_highlights() -> void:
     var target: String = ""
 
     if desktop_open:
-        var step: int = tutorial_service.get_current_step()
+        var step: int = tutorial_service.get_guidance_step()
 
         if step in [
             tutorial_service.Step.OPEN_DEVICES,
@@ -1171,8 +1247,22 @@ func update_dock_highlights() -> void:
         ]:
             target = "Contratos"
 
-        elif step == tutorial_service.Step.CHECK_PAYMENT:
+        elif not tutorial_service.is_mission_guidance_hidden() and tutorial_service.is_financial_step():
             target = "Finanças"
+
+        var second_step: int = (
+            tutorial_service.get_mission_02_step()
+        )
+
+        var second_steps = (
+            tutorial_service.Mission02Tutorial.Step
+        )
+
+        if second_step == second_steps.OPEN_DEVICES:
+            target = "Dispositivos"
+
+        elif second_step == second_steps.OPEN_CONTRACTS:
+            target = "Contratos"
 
         if application_window.visible:
             if application_title.text == target:
@@ -1325,3 +1415,37 @@ func get_incident_tutorial_instruction() -> Dictionary:
             }
 
     return {}
+
+
+func is_mission_usb_available() -> bool:
+    return inventory.has_mission_item(USBData.ITEM_ID)
+
+
+func synchronize_mission_usb_connection() -> void:
+    var device = device_manager.get_device(
+        USBData.DEVICE_ID
+    )
+
+    if is_mission_usb_available():
+        if device == null:
+            device_manager.register_device(
+                USBFlashDrive.new()
+            )
+
+        return
+
+    if device == null:
+        return
+
+    if device.connected:
+        device_manager.disconnect_device(
+            USBData.DEVICE_ID
+        )
+
+    device_manager.unregister_device(
+        USBData.DEVICE_ID
+    )
+
+
+func is_esp32_available() -> bool:
+    return inventory.has_equipment("board-001")

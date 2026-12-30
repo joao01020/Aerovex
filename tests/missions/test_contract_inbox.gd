@@ -89,7 +89,29 @@ func _initialize() -> void:
     var information := inbox.get_offer(id)
 
     check(
-        information["reward"] == 500,
+        information.has("summary"),
+        "Offer contains summary"
+    )
+
+    check(
+        not str(information["summary"]).is_empty(),
+        "Offer summary is not empty"
+    )
+
+    check(
+        str(information["summary"]).length()
+            < str(information["description"]).length(),
+        "Summary shorter than full description"
+    )
+
+    check(
+        information["summary"] == Contract.create().summary,
+        "Original contract summary preserved"
+    )
+
+
+    check(
+        information["reward"] == 184000,
         "Offer reward"
     )
 

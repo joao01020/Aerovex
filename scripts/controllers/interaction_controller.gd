@@ -6,6 +6,11 @@ extends Node
 var interaction_requested: bool = false
 var interaction_message: String = ""
 
+const PICKUP_AUDIO_PATH := "res://assets/audio/interactions/item_pickup.wav"
+
+var pickup_audio: AudioStreamPlayer
+
+
 @onready var player = $"../Player"
 @onready var drone = $"../Drone"
 @onready var inventory = $"../PlayerInventory"
@@ -90,10 +95,14 @@ func process_collection(requested: bool) -> void:
         return
 
     if drone.store_equipment():
-        inventory.store_drone(drone)
-        interaction_message = "Drone guardado"
+        if inventory.store_drone(drone):
+            interaction_message = "Drone guardado"
 
-        print("[Inventory] Drone collected")
+            _play_pickup_audio()
+
+            print("[Inventory] Drone collected")
+        else:
+            push_warning("[Inventory] Drone storage failed")
 
 
 func process_deployment(requested: bool) -> void:
@@ -188,6 +197,73 @@ func process_interactable(requested: bool) -> bool:
     interaction_message = target.get_interaction_prompt()
 
     if requested:
+        var pickup_callback := Callable(
+            self,
+            "_on_pickup_confirmed"
+        )
+
+        var connected_for_pickup := false
+
+        if target.has_signal("collected"):
+            if not target.is_connected(
+                "collected",
+                pickup_callback
+            ):
+                connected_for_pickup = (
+                    target.connect(
+                        "collected",
+                        pickup_callback,
+                        CONNECT_ONE_SHOT
+                    ) == OK
+                )
+
         target.interact()
 
+        if connected_for_pickup:
+            if is_instance_valid(target):
+                if target.is_connected(
+                    "collected",
+                    pickup_callback
+                ):
+                    target.disconnect(
+                        "collected",
+                        pickup_callback
+                    )
+
     return true
+
+
+func _ready() -> void:
+    if not ResourceLoader.exists(PICKUP_AUDIO_PATH):
+        push_warning("[PickupAudio] Audio file unavailable")
+        return
+
+    var sound := load(PICKUP_AUDIO_PATH) as AudioStream
+
+    if sound == null:
+        push_warning("[PickupAudio] Invalid audio")
+        return
+
+    pickup_audio = AudioStreamPlayer.new()
+    pickup_audio.name = "ItemPickupAudio"
+    pickup_audio.stream = sound
+    pickup_audio.volume_db = -6.0
+    pickup_audio.max_polyphony = 1
+
+    add_child(pickup_audio)
+
+    print("[PickupAudio] Shared player initialized")
+
+
+func _on_pickup_confirmed(item_id: String) -> void:
+    _play_pickup_audio()
+
+    print("[PickupAudio] Item collected: ", item_id)
+
+
+func _play_pickup_audio() -> void:
+    if not is_instance_valid(pickup_audio):
+        return
+
+    pickup_audio.stop()
+    pickup_audio.play()

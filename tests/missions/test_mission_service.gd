@@ -102,7 +102,7 @@ func _initialize() -> void:
     )
 
     check(
-        mission.reward == 500,
+        mission.reward == 184000,
         "Correct mission reward"
     )
 

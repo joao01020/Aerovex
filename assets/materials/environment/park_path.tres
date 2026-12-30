@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/environment/park_path/monastery_stone_floor_diff_1k.jpg" id="1_albedo"]
+
+[resource]
+albedo_texture = ExtResource("1_albedo")
+metallic = 0.0
+roughness = 0.95
+texture_filter = 3

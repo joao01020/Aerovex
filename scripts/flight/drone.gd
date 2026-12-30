@@ -1,7 +1,7 @@
 extends RigidBody3D
 
 const AircraftState = preload(
-    "res://scripts/aircraft/aircraft_state.gd"
+	"res://scripts/aircraft/aircraft_state.gd"
 )
 
 var aircraft_state := AircraftState.new()
@@ -19,28 +19,70 @@ enum FlightMode {
 
 @export var flight_mode: FlightMode = FlightMode.NORMAL
 
-@export var normal_speed: float = 8.0
-@export var sport_speed: float = 18.0
+@export var normal_speed: float = 22.2222
+@export var sport_speed: float = 41.6667
 
-@export var normal_acceleration: float = 4.0
+@export var normal_acceleration: float = 5.0
 @export var sport_acceleration: float = 10.0
 
-@export var normal_tilt: float = 20.0
-@export var sport_tilt: float = 35.0
+@export var normal_tilt: float = 35.0
+@export var sport_tilt: float = 55.0
 
-@export var climb_speed: float = 4.0
-@export var descent_speed: float = 3.0
+@export var climb_speed: float = 10.0
+@export var descent_speed: float = 8.0
+
+@export var min_altitude: float = -20.0
+@export var max_altitude: float = 150.0
 
 @export var altitude_gain: float = 2.0
 @export var vertical_gain: float = 5.0
-@export var velocity_gain: float = 3.0
+@export var velocity_gain: float = 1.8
 
-@export var stabilization: float = 15.0
-@export var angular_damping: float = 5.0
-@export var yaw_speed: float = 1.5
-@export var yaw_gain: float = 5.0
+@export var stabilization: float = 32.0
+@export var angular_damping: float = 8.0
+@export var yaw_speed: float = 3.2
+@export var yaw_gain: float = 12.0
+
+@export var normal_motor_response: float = 6.0
+@export var sport_motor_response: float = 9.0
+
+@export var normal_braking: float = 9.0
+@export var sport_braking: float = 12.0
+
+@export var aerodynamic_drag: float = 0.04
+
+@export var normal_turn_assist: float = 12.0
+@export var sport_turn_assist: float = 15.0
+
+
+# assisted_flight_v2
+@export var sport_climb_speed: float = 18.0
+
+# vertical_flight_v4
+@export var sport_descent_speed: float = 15.0
+
+@export var normal_vertical_acceleration: float = 8.0
+@export var sport_vertical_acceleration: float = 14.0
+
+@export var normal_vertical_braking: float = 12.0
+@export var sport_vertical_braking: float = 10.0
+
+var vertical_command_active: bool = false
+var desired_vertical_velocity: float = 0.0
+
+
+
+# gesture_maneuvers_v1
+const FlightManeuvers = preload("res://scripts/flight/flight_maneuvers.gd")
+var flight_maneuvers := FlightManeuvers.new()
+
+var motor_response := Vector3.ZERO
+var requested_acceleration := Vector3.ZERO
+
 
 var controls_enabled: bool = true
+
+var hardware_controller: Node
 
 var target_altitude: float = 0.0
 var desired_velocity := Vector3.ZERO
@@ -55,8 +97,17 @@ var recovery_supported: bool = false
 @onready var drone_visual = $DroneVisual
 @onready var crash_effects = $CrashEffects
 
+var audio_lift_load: float = 0.0
+var audio_horizontal_load: float = 0.0
+
 func _ready() -> void:
 	spawn_transform = global_transform
+
+	var motor_audio := preload(
+		"res://scripts/aircraft/drone_motor_audio.gd"
+	).new()
+	motor_audio.name = "DroneMotorAudio"
+	add_child(motor_audio)
 	target_altitude = global_position.y
 
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
@@ -65,7 +116,7 @@ func _ready() -> void:
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	angular_damp = 1.0
 
-	can_sleep = false
+	can_sleep = true
 	continuous_cd = true
 	contact_monitor = true
 	max_contacts_reported = 8
@@ -75,6 +126,10 @@ func _ready() -> void:
 	)
 
 func _physics_process(delta: float) -> void:
+	grid_pull_command = Vector3.ZERO
+	if stored or reset_requested or damage_system.destroyed or not controls_enabled or not aircraft_state.is_flying() or flight_mode != FlightMode.SPORT:
+		flight_maneuvers.reset()
+
 	if stored or reset_requested or damage_system.destroyed:
 		return
 
@@ -85,14 +140,23 @@ func _physics_process(delta: float) -> void:
 		if not controls_enabled:
 			return
 
-		if not Input.is_physical_key_pressed(KEY_SPACE):
+		if not (Input.is_physical_key_pressed(KEY_SPACE) or get_hardware_axis("throttle") > 0.2):
 			return
 
 		if not grounded:
 			return
 
+		can_sleep = false
+		sleeping = false
+
 		target_altitude = global_position.y + 0.5
 		desired_velocity = Vector3.ZERO
+		grid_previous_velocity = Vector3.ZERO
+		motor_response = Vector3.ZERO
+		flight_maneuvers.reset()
+		desired_vertical_velocity = 0.0
+		vertical_command_active = false
+		requested_acceleration = Vector3.ZERO
 
 		aircraft_state.transition_to(
 			AircraftState.State.FLYING
@@ -128,18 +192,64 @@ func _physics_process(delta: float) -> void:
 	if controls_enabled and Input.is_physical_key_pressed(KEY_E):
 		yaw_input -= 1.0
 
+	if controls_enabled:
+		input_direction.x += get_hardware_axis("roll")
+		input_direction.z -= get_hardware_axis("pitch")
+		vertical_input += get_hardware_axis("throttle")
+		yaw_input -= get_hardware_axis("yaw")
+
+	vertical_input = clampf(vertical_input, -1.0, 1.0)
+	yaw_input = clampf(yaw_input, -1.0, 1.0)
+
 	if grounded and vertical_input < 0.0:
+		grid_pull_session.release()
 		aircraft_state.transition_to(
 			AircraftState.State.ARMED
 		)
 
 		desired_velocity = Vector3.ZERO
+		grid_previous_velocity = Vector3.ZERO
+		motor_response = Vector3.ZERO
+		flight_maneuvers.reset()
+		desired_vertical_velocity = 0.0
+		vertical_command_active = false
+		requested_acceleration = Vector3.ZERO
 		target_altitude = global_position.y
+
+		can_sleep = true
 
 		print("[Aircraft] Landed")
 		return
 
-	input_direction = input_direction.normalized()
+	input_direction = input_direction.limit_length(1.0)
+
+	var heading_vector := -global_transform.basis.z
+	heading_vector.y = 0.0
+	if heading_vector.length_squared() > 0.04:
+		heading_vector = heading_vector.normalized()
+	else:
+		heading_vector = flight_maneuvers.forward_heading
+	var horizontal_speed := Vector3(linear_velocity.x, 0.0, linear_velocity.z).dot(heading_vector)
+	var hardware_connected: bool = is_instance_valid(hardware_controller) and bool(hardware_controller.connected)
+	var hardware_gesture := hardware_connected and not (Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_S))
+	flight_maneuvers.update(
+		delta,
+		flight_mode == FlightMode.SPORT and controls_enabled and aircraft_state.is_flying(),
+		-input_direction.z,
+		vertical_input,
+		horizontal_speed,
+		heading_vector,
+		hardware_connected,
+		hardware_gesture,
+		global_position.y,
+		min_altitude,
+		max_altitude
+	)
+	vertical_input = flight_maneuvers.vertical_input(vertical_input)
+
+
+	if controls_enabled and aircraft_state.is_flying():
+		grid_pull_command = (Basis(Vector3.UP, global_rotation.y) * input_direction + Vector3.UP * vertical_input).limit_length(1.0) * float(damage_system.get_power_factor())
 
 	update_horizontal(
 		input_direction,
@@ -158,151 +268,262 @@ func update_horizontal(
 	input_direction: Vector3,
 	delta: float
 ) -> void:
+	if flight_maneuvers.mode != FlightManeuvers.Mode.NONE:
+		desired_velocity = Vector3.ZERO
+		requested_acceleration = flight_maneuvers.braking_acceleration(linear_velocity, delta)
+		motor_response = requested_acceleration
+		var maneuver_power: float = clampf(damage_system.get_power_factor(), 0.0, 1.0)
+		apply_central_force(motor_response * mass * maneuver_power)
+		audio_horizontal_load = clampf(motor_response.length() / maxf(get_acceleration(), 0.001), 0.0, 1.0)
+		return
+
+	var sport := flight_mode == FlightMode.SPORT
 	var speed := get_max_speed()
 	var acceleration := get_acceleration()
 
-	var heading := Basis(
-		Vector3.UP,
-		global_rotation.y
-	)
+	var braking := sport_braking if sport else normal_braking
+	var steering := sport_turn_assist if sport else normal_turn_assist
+	var response := sport_motor_response if sport else normal_motor_response
 
-	var target_velocity := (
-		heading * input_direction * speed
-	)
-
-	desired_velocity = desired_velocity.move_toward(
-		target_velocity,
-		acceleration * delta
-	)
-
+	var heading := Basis(Vector3.UP, global_rotation.y)
 	var horizontal_velocity := Vector3(
-		linear_velocity.x,
-		0.0,
-		linear_velocity.z
+		linear_velocity.x, 0.0, linear_velocity.z
 	)
 
-	var velocity_error := (
-		desired_velocity - horizontal_velocity
+	var target_velocity := heading * input_direction * speed
+
+	var has_input := input_direction.length_squared() > 0.001
+	var correction := Vector3.ZERO
+
+	if has_input:
+		var direction := target_velocity.normalized()
+		var forward_speed := horizontal_velocity.dot(direction)
+		var lateral_velocity := horizontal_velocity - direction * forward_speed
+
+		var target_speed := target_velocity.length()
+		var forward_error := target_speed - forward_speed
+
+		var forward_limit := acceleration
+
+		if forward_speed < 0.0 or forward_error < 0.0:
+			forward_limit = braking
+
+		var forward_force := direction * clampf(
+			forward_error * velocity_gain,
+			-forward_limit,
+			forward_limit
+		)
+
+		var lateral_force := (
+			-lateral_velocity * 3.0
+		).limit_length(steering)
+
+		correction = forward_force + lateral_force
+	else:
+		correction = (
+			-horizontal_velocity * velocity_gain
+		).limit_length(braking)
+
+	desired_velocity = target_velocity
+	requested_acceleration = correction
+
+	var blend := 1.0 - exp(-response * delta)
+
+	motor_response = motor_response.lerp(
+		correction, blend
 	)
 
-	var correction := (
-		velocity_error * velocity_gain
+	var velocity_ratio := clampf(
+		horizontal_velocity.length() / maxf(speed, 0.001),
+		0.0, 1.0
 	)
 
-	correction = correction.limit_length(
-		acceleration
-	)
+	var drag := horizontal_velocity * aerodynamic_drag * velocity_ratio
+	var power: float = damage_system.get_power_factor()
 
 	apply_central_force(
-		correction * mass * damage_system.get_power_factor()
+		(motor_response * power - drag) * mass
+	)
+
+	audio_horizontal_load = clampf(
+		motor_response.length() / maxf(acceleration, 0.001),
+		0.0, 1.0
 	)
 
 func update_altitude(
 	vertical_input: float,
 	delta: float
 ) -> void:
-	var vertical_limit := (
-		climb_speed if vertical_input >= 0.0
-		else descent_speed
+	var sport := flight_mode == FlightMode.SPORT
+
+	var active_climb := (
+		sport_climb_speed if sport else climb_speed
 	)
 
-	target_altitude += (
-		vertical_input * vertical_limit * delta
+	var active_descent := (
+		sport_descent_speed if sport else descent_speed
 	)
 
-	target_altitude = clampf(
-		target_altitude,
-		0.15,
-		150.0
+	var acceleration := (
+		sport_vertical_acceleration if sport
+		else normal_vertical_acceleration
 	)
 
-	# Prevent excessive accumulated altitude error.
-	target_altitude = clampf(
-		target_altitude,
-		global_position.y - 2.0,
-		global_position.y + 2.0
-	)
-
-	var altitude_error := (
-		target_altitude - global_position.y
-	)
-
-	var target_vertical_speed := clampf(
-		altitude_error * altitude_gain,
-		-descent_speed,
-		climb_speed
-	)
-
-	var velocity_error := (
-		target_vertical_speed - linear_velocity.y
+	var braking := (
+		sport_vertical_braking if sport
+		else normal_vertical_braking
 	)
 
 	var gravity: float = ProjectSettings.get_setting(
 		"physics/3d/default_gravity"
 	)
 
-	var lift := mass * (
-		gravity + velocity_error * vertical_gain
+	var target_speed := 0.0
+	var has_input := absf(vertical_input) > 0.05
+
+	if has_input:
+		vertical_command_active = true
+
+		var speed_limit := (
+			active_climb if vertical_input > 0.0
+			else active_descent
+		)
+
+		target_speed = vertical_input * speed_limit
+
+		target_altitude = global_position.y
+
+	else:
+		if vertical_command_active:
+			vertical_command_active = false
+
+			var stopping_distance := (
+				linear_velocity.y * absf(linear_velocity.y)
+				/ maxf(2.0 * braking, 0.001)
+			)
+
+			target_altitude = (
+				global_position.y + stopping_distance
+			)
+
+		target_altitude = clampf(
+			target_altitude,
+			min_altitude,
+			max_altitude
+		)
+
+		target_speed = clampf(
+			(target_altitude - global_position.y) * altitude_gain,
+			-active_descent,
+			active_climb
+		)
+
+	# Slow down near the configured altitude limits.
+	var upper_distance := maxf(
+		max_altitude - global_position.y, 0.0
 	)
 
-	lift = clampf(
-		lift,
+	var lower_distance := maxf(
+		global_position.y - min_altitude, 0.0
+	)
+
+	target_speed = clampf(
+		target_speed,
+		-sqrt(2.0 * braking * lower_distance),
+		sqrt(2.0 * braking * upper_distance)
+	)
+
+	var rate := acceleration if has_input else braking
+
+	if target_speed * linear_velocity.y < 0.0:
+		rate = braking
+
+	desired_vertical_velocity = move_toward(
+		desired_vertical_velocity,
+		target_speed,
+		rate * delta
+	)
+
+	var velocity_error := (
+		desired_vertical_velocity - linear_velocity.y
+	)
+
+	var vertical_correction := clampf(
+		velocity_error * vertical_gain,
+		-braking,
+		acceleration
+	)
+
+	var lift := mass * (
+		gravity + vertical_correction
+	)
+
+	var max_lift := mass * gravity * 2.5
+
+	lift = clampf(lift, 0.0, max_lift)
+
+	var power: float = damage_system.get_power_factor()
+
+	audio_lift_load = clampf(
+		lift * power / maxf(max_lift, 0.001),
 		0.0,
-		mass * gravity * 2.5
+		1.0
 	)
 
 	apply_central_force(
-		Vector3.UP * lift * damage_system.get_power_factor()
+		Vector3.UP * lift * power
 	)
 
 func update_attitude(yaw_input: float) -> void:
-	var heading := Basis(
-		Vector3.UP,
-		global_rotation.y
+	# dynamic_attitude_v3
+	var sport := flight_mode == FlightMode.SPORT
+
+	var gravity: float = ProjectSettings.get_setting(
+		"physics/3d/default_gravity"
 	)
 
-	var horizontal_velocity := Vector3(
-		linear_velocity.x,
+	var acceleration := Vector3(
+		motor_response.x,
 		0.0,
-		linear_velocity.z
+		motor_response.z
 	)
 
-	var acceleration_request := (
-		desired_velocity - horizontal_velocity
-	) * velocity_gain
+	var tilt_limit := deg_to_rad(get_max_tilt())
 
-	var local_acceleration := (
-		heading.inverse() * acceleration_request
-	)
-
-	var tilt_limit := deg_to_rad(
-		get_max_tilt()
-	)
-
-	var target_pitch := clampf(
-		local_acceleration.z / get_acceleration(),
-		-1.0,
+	# Reduce excessive inclination while climbing.
+	var climb_ratio := clampf(
+		linear_velocity.y / 5.0,
+		0.0,
 		1.0
-	) * tilt_limit
-
-	var target_roll := -clampf(
-		local_acceleration.x / get_acceleration(),
-		-1.0,
-		1.0
-	) * tilt_limit
-
-	var target_basis := Basis.from_euler(
-		Vector3(
-			target_pitch,
-			global_rotation.y,
-			target_roll
-		)
 	)
+
+	var climb_tilt := deg_to_rad(
+		45.0 if sport else 30.0
+	)
+
+	tilt_limit = lerpf(
+		tilt_limit,
+		climb_tilt,
+		climb_ratio
+	)
+
+	var tilt_angle := minf(
+		atan2(acceleration.length(), gravity),
+		tilt_limit
+	)
+
+	var target_up := Vector3.UP
+
+	if acceleration.length_squared() > 0.0025:
+		target_up = (
+			Vector3.UP * cos(tilt_angle) +
+			acceleration.normalized() * sin(tilt_angle)
+		).normalized()
+
+	target_up = flight_maneuvers.target_up(target_up)
 
 	var correction := (
-		global_transform.basis.y.cross(
-			target_basis.y
-		)
+		global_transform.basis.y.normalized().cross(target_up)
 	)
 
 	var damping := Vector3(
@@ -316,10 +537,7 @@ func update_attitude(yaw_input: float) -> void:
 	)
 
 	var target_yaw_rate := yaw_input * yaw_speed
-
-	var yaw_error := (
-		target_yaw_rate - angular_velocity.y
-	)
+	var yaw_error := target_yaw_rate - angular_velocity.y
 
 	apply_torque(
 		Vector3.UP * yaw_error * yaw_gain
@@ -369,10 +587,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			KEY_U:
 				if can_recover_upright():
 					recovery_requested = true
+					sleeping = false
 				get_viewport().set_input_as_handled()
 
 			KEY_T:
 				reset_requested = true
+				sleeping = false
 				get_viewport().set_input_as_handled()
 
 func toggle_flight_mode() -> void:
@@ -387,25 +607,35 @@ func _integrate_forces(
 	state: PhysicsDirectBodyState3D
 ) -> void:
 	if stored:
+		grid_pull_session.release()
 		return
 
 	update_ground_contact(state)
 	update_recovery_support(state)
 
 	if recovery_requested:
+		grid_pull_session.release()
 		recovery_requested = false
 
 		if not reset_requested and recover_upright(state):
+			clear_scrape_contact()
 			return
 
 	if not reset_requested:
 		detect_impacts(state)
+		stabilize_ground_rest(state)
 		return
 
+	grid_pull_session.release()
 	aircraft_state.reset()
+	can_sleep = true
 	grounded = false
 	damage_system.repair()
 	crash_effects.repair()
+	previous_audio_contact_id = 0
+	previous_audio_impulse = 0.0
+	last_contact_audio_ms = -10000
+	clear_scrape_contact()
 	drone_visual.repair_visual()
 
 	state.transform = spawn_transform
@@ -413,6 +643,12 @@ func _integrate_forces(
 	state.angular_velocity = Vector3.ZERO
 
 	desired_velocity = Vector3.ZERO
+	grid_previous_velocity = Vector3.ZERO
+	motor_response = Vector3.ZERO
+	flight_maneuvers.reset()
+	desired_vertical_velocity = 0.0
+	vertical_command_active = false
+	requested_acceleration = Vector3.ZERO
 	target_altitude = spawn_transform.origin.y
 
 	reset_requested = false
@@ -420,22 +656,110 @@ func _integrate_forces(
 	reset_physics_interpolation.call_deferred()
 
 
+var previous_audio_contact_id: int = 0
+var previous_audio_impulse: float = 0.0
+var last_contact_audio_ms: int = -10000
+
+const SCRAPE_START_SPEED := 0.60
+const SCRAPE_KEEP_SPEED := 0.40
+const SCRAPE_MAX_IMPULSE := 0.85
+const SCRAPE_REFRESH_MS := 100
+const SCRAPE_RELEASE_MS := 110
+
+var scrape_contact_active: bool = false
+var last_scrape_contact_ms: int = -10000
+var last_scrape_update_ms: int = -10000
+
+
+# power_grid_contact_v1
+var grid_previous_velocity := Vector3.ZERO # cable_pull_only_v1
+const GridPullSession = preload("res://scripts/environment/infrastructure/power_grid_pull_session.gd")
+var grid_pull_session := GridPullSession.new()
+var grid_pull_command := Vector3.ZERO
+
+
 func detect_impacts(
 	state: PhysicsDirectBodyState3D
 ) -> void:
+	# Keep the previous solver step's speed; contact resolution may already have slowed the drone.
+	var grid_motion := grid_previous_velocity
+	grid_previous_velocity = state.linear_velocity
+	var grid_speed_squared := 0.0
+	if state.get_contact_count() > 0:
+		if grid_previous_velocity.length_squared() > grid_motion.length_squared():
+			grid_motion = grid_previous_velocity
+		grid_speed_squared = grid_motion.length_squared()
 	var strongest := 0.0
 	var impact_position := Vector3.ZERO
+	var candidate: StaticBody3D = null
+	var candidate_position := Vector3.ZERO
+	var candidate_speed := 0.0
+	var candidate_motion := Vector3.ZERO
+	var best_score := -1.0
+	var active_cable := grid_pull_session.active_cable()
+	var strongest_collider_id: int = 0
+	var strongest_normal := Vector3.ZERO
+	var scrape_speed_squared := 0.0
+	var scrape_position := Vector3.ZERO
+	var scrape_min_speed := SCRAPE_KEEP_SPEED if scrape_contact_active else SCRAPE_START_SPEED
+	var scrape_min_speed_squared := scrape_min_speed * scrape_min_speed
 
 	for i in range(state.get_contact_count()):
 		var impulse := state.get_contact_impulse(i)
 		var intensity := impulse.length() / mass
 
+		# Only actual cable contacts can start a pull. No world scans or proximity sensors.
+		var collider := state.get_contact_collider_object(i)
+		if collider is StaticBody3D and collider.is_in_group("interactive_power_grid") and not bool(collider.get("pole")) and not bool(collider.get("disabled")):
+			var speed := maxf(sqrt(grid_speed_squared), intensity)
+			var motion := grid_motion if grid_speed_squared >= 0.04 else -impulse / mass
+			var score := intensity + (100000.0 if collider == active_cable else 0.0)
+			var confirmed := intensity >= 0.05 or collider == active_cable or (speed < 2.0 and intensity > 0.005 and grid_pull_command.length_squared() > 0.01)
+			if confirmed and score > best_score:
+				best_score = score
+				candidate = collider
+				candidate_position = state.get_contact_local_position(i)
+				candidate_speed = speed
+				candidate_motion = motion
+
 		if intensity > strongest:
 			strongest = intensity
+			strongest_collider_id = state.get_contact_collider_id(i)
+			strongest_normal = state.get_contact_local_normal(i)
 
 			impact_position = state.transform.affine_inverse() * (
 				state.get_contact_local_position(i)
 			)
+
+	# Do not start a scrape on the physics step of a damaging impact.
+	if strongest <= damage_system.impact_threshold and scrape_speed_squared > 0.0:
+		update_scrape_contact(sqrt(scrape_speed_squared), scrape_position)
+	else:
+		update_scrape_contact(0.0, Vector3.ZERO)
+
+	# A separate sound gate catches low impulses and repeated bounces.
+	# Track the strongest contact without creating arrays or extra callbacks.
+	var new_contact := strongest_collider_id != 0 and strongest_collider_id != previous_audio_contact_id
+	var impulse_peak := strongest >= previous_audio_impulse + 0.20
+	previous_audio_contact_id = strongest_collider_id
+	previous_audio_impulse = strongest
+
+	if strongest >= 0.20:
+		var moving := state.linear_velocity.length_squared() > 0.0225 or state.angular_velocity.length_squared() > 0.0625
+		if new_contact or impulse_peak or (moving and strongest >= 0.42) or strongest > damage_system.impact_threshold:
+			var now := Time.get_ticks_msec()
+			if now - last_contact_audio_ms >= 100:
+				last_contact_audio_ms = now
+				var ground_or_tumble := strongest_normal.dot(Vector3.UP) > 0.55 or state.angular_velocity.length_squared() > 0.64
+				crash_effects.call_deferred(
+					"register_contact_audio",
+					strongest,
+					state.transform * impact_position,
+					ground_or_tumble
+				)
+
+	if candidate != null or active_cable != null:
+		grid_pull_session.update(candidate, candidate_position, candidate_speed, candidate_motion, grid_pull_command, state.transform.origin, state.linear_velocity, state.step)
 
 	if strongest <= damage_system.impact_threshold:
 		return
@@ -464,6 +788,30 @@ func detect_impacts(
 			damage_system.integrity,
 			damage_system.motor_health
 		)
+
+# Called only by the existing collision callback. At most 10 refreshes/sec.
+func update_scrape_contact(speed: float, world_position: Vector3) -> void:
+	if speed <= 0.0 and not scrape_contact_active:
+		return
+
+	var now := Time.get_ticks_msec()
+	if speed > 0.0:
+		last_scrape_contact_ms = now
+		if not scrape_contact_active or now - last_scrape_update_ms >= SCRAPE_REFRESH_MS:
+			last_scrape_update_ms = now
+			crash_effects.call_deferred("register_scrape_audio", speed, world_position)
+		scrape_contact_active = true
+	elif now - last_scrape_contact_ms >= SCRAPE_RELEASE_MS:
+		clear_scrape_contact()
+
+
+func clear_scrape_contact() -> void:
+	if scrape_contact_active:
+		crash_effects.call_deferred("stop_scrape_audio")
+	scrape_contact_active = false
+	last_scrape_contact_ms = -10000
+	last_scrape_update_ms = -10000
+
 
 func get_integrity() -> float:
 	return damage_system.integrity
@@ -504,6 +852,10 @@ func get_camera_shake() -> float:
 
 func set_controls_enabled(enabled: bool) -> void:
 	controls_enabled = enabled
+	if not enabled:
+		grid_pull_session.release()
+		grid_pull_command = Vector3.ZERO
+		flight_maneuvers.reset()
 
 
 func update_ground_contact(
@@ -540,6 +892,8 @@ func toggle_arming() -> void:
 				AircraftState.State.ARMED
 			)
 
+			can_sleep = true
+
 			print("[Aircraft] Motors armed")
 
 		AircraftState.State.ARMED:
@@ -550,6 +904,8 @@ func toggle_arming() -> void:
 				AircraftState.State.DISARMED
 			)
 
+			can_sleep = true
+
 			print("[Aircraft] Motors disarmed")
 
 		AircraftState.State.FLYING:
@@ -557,9 +913,14 @@ func toggle_arming() -> void:
 
 
 func on_aircraft_destroyed() -> void:
+	grid_pull_session.release()
+	grid_pull_command = Vector3.ZERO
+	flight_maneuvers.reset()
 	aircraft_state.transition_to(
 		AircraftState.State.DESTROYED
 	)
+
+	can_sleep = true
 
 	print("[Aircraft] Destroyed")
 
@@ -599,6 +960,9 @@ func store_equipment() -> bool:
 	if not can_be_collected():
 		return false
 
+	clear_scrape_contact()
+	grid_pull_session.release()
+	grid_pull_command = Vector3.ZERO
 	stored = true
 	controls_enabled = false
 
@@ -608,6 +972,12 @@ func store_equipment() -> bool:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	desired_velocity = Vector3.ZERO
+	grid_previous_velocity = Vector3.ZERO
+	motor_response = Vector3.ZERO
+	flight_maneuvers.reset()
+	desired_vertical_velocity = 0.0
+	vertical_command_active = false
+	requested_acceleration = Vector3.ZERO
 
 	freeze = true
 	collision_layer = 0
@@ -641,6 +1011,12 @@ func deploy_equipment(pose: Transform3D) -> bool:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	desired_velocity = Vector3.ZERO
+	grid_previous_velocity = Vector3.ZERO
+	motor_response = Vector3.ZERO
+	flight_maneuvers.reset()
+	desired_vertical_velocity = 0.0
+	vertical_command_active = false
+	requested_acceleration = Vector3.ZERO
 
 	target_altitude = pose.origin.y
 	grounded = false
@@ -815,6 +1191,12 @@ func recover_upright(
 	state.angular_velocity = Vector3.ZERO
 
 	desired_velocity = Vector3.ZERO
+	grid_previous_velocity = Vector3.ZERO
+	motor_response = Vector3.ZERO
+	flight_maneuvers.reset()
+	desired_vertical_velocity = 0.0
+	vertical_command_active = false
+	requested_acceleration = Vector3.ZERO
 	target_altitude = position.y
 	grounded = false
 	recovery_supported = false
@@ -822,6 +1204,95 @@ func recover_upright(
 
 	reset_physics_interpolation.call_deferred()
 
+	can_sleep = true
+
 	print("[Aircraft] Upright recovery completed")
 
 	return true
+
+
+
+func stabilize_ground_rest(
+	state: PhysicsDirectBodyState3D
+) -> void:
+	if stored or damage_system.destroyed:
+		return
+
+	if not grounded:
+		return
+
+	if aircraft_state.current not in [
+		AircraftState.State.DISARMED,
+		AircraftState.State.ARMED
+	]:
+		return
+
+	if state.linear_velocity.length() > 0.25:
+		return
+
+	if state.angular_velocity.length() > 0.25:
+		return
+
+	state.linear_velocity = Vector3.ZERO
+	state.angular_velocity = Vector3.ZERO
+	desired_velocity = Vector3.ZERO
+	grid_previous_velocity = Vector3.ZERO
+	motor_response = Vector3.ZERO
+	flight_maneuvers.reset()
+	desired_vertical_velocity = 0.0
+	vertical_command_active = false
+	requested_acceleration = Vector3.ZERO
+	target_altitude = state.transform.origin.y
+	clear_scrape_contact()
+	state.sleeping = true
+
+
+func set_hardware_controller(controller: Node) -> void:
+	hardware_controller = controller
+
+
+func get_hardware_axis(axis: String) -> float:
+	if not controls_enabled:
+		return 0.0
+
+	if not is_instance_valid(hardware_controller):
+		return 0.0
+
+	if not hardware_controller.connected:
+		return 0.0
+
+	return float(hardware_controller.get(axis))
+
+
+func get_audio_motor_power() -> float:
+	if stored or reset_requested or damage_system.destroyed:
+		return 0.0
+
+	match aircraft_state.current:
+		AircraftState.State.ARMED:
+			return 0.15
+
+		AircraftState.State.FLYING:
+			var motor_load := clampf(
+				audio_lift_load + audio_horizontal_load * 0.18,
+				0.0,
+				1.0
+			)
+
+			var health_factor := clampf(
+				float(damage_system.get_power_factor()),
+				0.0,
+				1.0
+			)
+
+			return clampf(
+				0.15 + 0.85 * sqrt(motor_load * health_factor),
+				0.15,
+				1.0
+			)
+
+	return 0.0
+
+
+func _exit_tree() -> void:
+	grid_pull_session.release()

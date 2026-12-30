@@ -193,13 +193,21 @@ func refresh() -> void:
         integrity
     )
 
+    wheel.update_mission_items(
+        inventory.has_mission_item("mission_02_usb")
+    )
+
+    wheel.update_esp32(
+        inventory.has_equipment("board-001")
+    )
+
     quick_slot.text = "[1] Drone  |  [0] Desequipar"
 
 
 func _process(_delta: float) -> void:
     var highlight: bool = (
         inventory.inventory_open
-        and tutorial.get_current_step()
+        and tutorial.get_guidance_step()
             == tutorial.Step.SELECT_DRONE
     )
 

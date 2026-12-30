@@ -1,5 +1,17 @@
 extends PanelContainer
 
+const MoneyLabel = preload(
+    "res://scripts/finance/money_label.gd"
+)
+
+
+const Currency = preload(
+    "res://scripts/finance/currency.gd"
+)
+
+
+signal offer_postponed
+
 const DesktopTheme = preload(
     "res://scripts/computer/desktop_theme.gd"
 )
@@ -13,7 +25,7 @@ var inbox: ContractInbox
 var title_label: Label
 var sender_label: Label
 var message_label: Label
-var reward_label: Label
+var reward_label: MoneyLabel
 var status_label: Label
 var accept_button: Button
 var highlight_style: StyleBoxFlat
@@ -59,7 +71,9 @@ func initialize(contract_inbox: ContractInbox) -> void:
     message_label = make_label("", 14)
     layout.add_child(message_label)
 
-    reward_label = make_label("", 22)
+    reward_label = MoneyLabel.new()
+    reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    reward_label.add_theme_font_size_override("font_size", 22)
     reward_label.modulate = Color("#79d5a4")
 
     layout.add_child(reward_label)
@@ -104,7 +118,7 @@ func initialize(contract_inbox: ContractInbox) -> void:
 
     DesktopTheme.style_button(later)
 
-    later.pressed.connect(hide)
+    later.pressed.connect(postpone_offer)
     actions.add_child(later)
 
     status_label = make_label("", 13)
@@ -164,10 +178,18 @@ func refresh() -> void:
         "Remetente: " + str(offer["contractor"])
     )
 
-    message_label.text = str(offer["description"])
+    message_label.text = str(
+        offer.get("summary", offer["description"])
+    )
 
-    reward_label.text = (
-        "Recompensa: $ %d,00" % offer["reward"]
+    var finance = get_tree().current_scene.get_node_or_null(
+        "FinanceService"
+    )
+
+    reward_label.configure(
+        finance,
+        int(offer["reward"]),
+        "Recompensa: "
     )
 
     status_label.text = ""
@@ -245,3 +267,8 @@ func set_tutorial_highlight(enabled: bool) -> void:
         Color("#7fffd0"),
         0.8
     )
+
+
+func postpone_offer() -> void:
+    hide()
+    offer_postponed.emit()

@@ -7,7 +7,8 @@ enum Category {
     NETWORK,
     EQUIPMENT,
     FINANCE,
-    MESSAGE
+    MESSAGE,
+    SECURITY
 }
 
 enum Priority {

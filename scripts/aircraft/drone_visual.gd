@@ -8,6 +8,7 @@ var rotor_health: Array[float] = [
 	100.0, 100.0, 100.0, 100.0
 ]
 
+var carbon_fiber: StandardMaterial3D
 var graphite: StandardMaterial3D
 var dark: StandardMaterial3D
 var metal: StandardMaterial3D
@@ -21,11 +22,16 @@ func _ready() -> void:
 	create_arms()
 	create_camera()
 	create_landing_gear()
+	create_underbody()
 
 func create_materials() -> void:
-	graphite = make_material(
-		Color("#454b50"), 0.25, 0.45
-	)
+	carbon_fiber = preload(
+		"res://assets/materials/drone/carbon_fiber.tres"
+	).duplicate() as StandardMaterial3D
+
+	graphite = preload(
+		"res://assets/materials/drone/plastic.tres"
+	).duplicate() as StandardMaterial3D
 
 	dark = make_material(
 		Color("#14171b"), 0.1, 0.65
@@ -129,7 +135,7 @@ func create_arms() -> void:
 				0.085,
 				direction.length()
 			),
-			graphite
+			carbon_fiber
 		)
 
 		arm.rotation.y = atan2(
@@ -261,12 +267,104 @@ func create_camera() -> void:
 func create_landing_gear() -> void:
 	for x in [-0.23, 0.23]:
 		for z in [-0.32, 0.32]:
+			var leg := make_box(
+				self,
+				Vector3(x, -0.135, z),
+				Vector3(0.055, 0.15, 0.075),
+				graphite
+			)
+
+			leg.rotation.z = -signf(x) * 0.18
+
 			make_box(
 				self,
-				Vector3(x, -0.13, z),
-				Vector3(0.07, 0.10, 0.12),
+				Vector3(x + signf(x) * 0.014, -0.215, z),
+				Vector3(0.085, 0.03, 0.14),
 				dark
 			)
+
+			make_box(
+				self,
+				Vector3(x, -0.075, z),
+				Vector3(0.11, 0.045, 0.15),
+				carbon_fiber
+			)
+
+
+func create_underbody() -> void:
+	# Lower protective panel.
+	make_box(
+		self,
+		Vector3(0, -0.112, 0.04),
+		Vector3(0.36, 0.055, 0.58),
+		carbon_fiber
+	)
+
+	# Electronics compartment.
+	make_box(
+		self,
+		Vector3(0, -0.15, 0.13),
+		Vector3(0.28, 0.045, 0.31),
+		graphite
+	)
+
+	# Cooling slots.
+	for i in range(5):
+		make_box(
+			self,
+			Vector3(0, -0.175, 0.04 + i * 0.043),
+			Vector3(0.19, 0.008, 0.018),
+			dark
+		)
+
+	# Downward optical sensor module.
+	make_box(
+		self,
+		Vector3(0, -0.145, -0.20),
+		Vector3(0.25, 0.075, 0.15),
+		dark
+	)
+
+	for side in [-1.0, 1.0]:
+		make_cylinder(
+			self,
+			Vector3(side * 0.07, -0.187, -0.20),
+			0.035, 0.018, metal
+		)
+
+		make_cylinder(
+			self,
+			Vector3(side * 0.07, -0.198, -0.20),
+			0.025, 0.012, glass
+		)
+
+	# Lower chassis fasteners.
+	for x in [-0.15, 0.15]:
+		for z in [-0.21, 0.29]:
+			make_cylinder(
+				self,
+				Vector3(x, -0.143, z),
+				0.012, 0.009, metal
+			)
+
+	# Camera mounting brackets.
+	for side in [-1.0, 1.0]:
+		make_box(
+			self,
+			Vector3(side * 0.135, -0.125, -0.46),
+			Vector3(0.035, 0.13, 0.095),
+			graphite
+		)
+
+		var pivot := make_cylinder(
+			self,
+			Vector3(side * 0.145, -0.14, -0.48),
+			0.037, 0.025, metal
+		)
+
+		pivot.rotation.z = PI / 2.0
+
+	print("[DroneVisual] Underbody details generated")
 
 func _process(delta: float) -> void:
 	var power: float = get_parent().get_rotor_power()
@@ -343,6 +441,7 @@ func add_mesh(
 ) -> MeshInstance3D:
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	visual.material_override = material
 
 	parent.add_child(visual)
@@ -355,7 +454,12 @@ func update_damage(
 	integrity: float,
 	motors: Array
 ) -> void:
-	graphite.albedo_color = Color("#454b50").lerp(
+	carbon_fiber.albedo_color = Color.WHITE.lerp(
+		Color("#555555"),
+		clampf(1.0 - integrity / 100.0, 0.0, 1.0)
+	)
+
+	graphite.albedo_color = Color.WHITE.lerp(
 		Color("#181819"),
 		1.0 - integrity / 100.0
 	)
@@ -377,7 +481,8 @@ func update_damage(
 			rotor.get_child(4).hide()
 
 func repair_visual() -> void:
-	graphite.albedo_color = Color("#454b50")
+	carbon_fiber.albedo_color = Color.WHITE
+	graphite.albedo_color = Color.WHITE
 
 	for i in range(rotors.size()):
 		rotor_health[i] = 100.0

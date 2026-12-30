@@ -10,3 +10,7 @@
 *.tmp
 *.log
 *~
+
+# Python cache
+__pycache__/
+*.pyc

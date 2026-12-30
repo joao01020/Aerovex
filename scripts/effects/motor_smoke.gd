@@ -1,5 +1,8 @@
 extends CPUParticles3D
 
+# Read-only severity for the motor audio layer; same value as the smoke.
+var damage_severity: float = 0.0
+
 func _ready() -> void:
 	emitting = false
 	amount = 48
@@ -67,6 +70,7 @@ func update_health(health: float) -> void:
 		1.0
 	)
 
+	damage_severity = severity
 	emitting = severity > 0.0
 
 	speed_scale = lerpf(

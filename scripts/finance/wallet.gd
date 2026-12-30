@@ -11,6 +11,9 @@ signal transaction_added(transaction: Dictionary)
 var _balance: int = 0
 var _transactions: Array[Transaction] = []
 var _transaction_ids: Dictionary = {}
+var _notifications_deferred: bool = false
+var _pending_notifications: Array[Dictionary] = []
+
 
 
 func get_balance() -> int:
@@ -105,12 +108,12 @@ func record_transaction(
     _transactions.append(transaction)
     _transaction_ids[id] = true
 
-    transaction_added.emit(
-        transaction.get_information()
-    )
+    var information := transaction.get_information()
 
-    balance_changed.emit(_balance)
-    changed.emit()
+    if _notifications_deferred:
+        _pending_notifications.append(information)
+    else:
+        emit_transaction_notifications(information)
 
 
 func get_transactions() -> Array[Dictionary]:
@@ -120,3 +123,36 @@ func get_transactions() -> Array[Dictionary]:
         result.append(transaction.get_information())
 
     return result
+
+
+func begin_batch() -> bool:
+    if _notifications_deferred:
+        return false
+
+    _notifications_deferred = true
+    return true
+
+
+func is_batch_active() -> bool:
+    return _notifications_deferred
+
+
+func end_batch() -> void:
+    if not _notifications_deferred:
+        return
+
+    _notifications_deferred = false
+
+    var pending := _pending_notifications.duplicate()
+    _pending_notifications.clear()
+
+    for information in pending:
+        emit_transaction_notifications(information)
+
+
+func emit_transaction_notifications(
+    information: Dictionary
+) -> void:
+    transaction_added.emit(information)
+    balance_changed.emit(_balance)
+    changed.emit()

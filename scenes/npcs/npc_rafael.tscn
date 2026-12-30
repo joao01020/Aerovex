@@ -1,0 +1,17 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/npcs/npc_rafael.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/models/npcs/rafael/npc_rafael.glb" id="2_model"]
+
+[sub_resource type="CapsuleShape3D" id="NPCShape"]
+radius = 0.30
+height = 1.75
+
+[node name="Rafael" type="CharacterBody3D"]
+script = ExtResource("1_script")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.875, 0)
+shape = SubResource("NPCShape")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]

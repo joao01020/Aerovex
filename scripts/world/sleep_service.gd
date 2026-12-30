@@ -88,6 +88,29 @@ func perform_sleep() -> void:
 
     await fade_in.finished
 
+    var market_sleep_hours: float = fposmod(
+        night_cycle.get_wake_hour()
+        - atmosphere.current_hour,
+        24.0
+    )
+
+    if is_zero_approx(market_sleep_hours):
+        market_sleep_hours = 24.0
+
+    var finance = get_node_or_null("../FinanceService")
+
+    if is_instance_valid(finance):
+        var updates: int = finance.advance_market_time(
+            market_sleep_hours * 3600.0
+        )
+
+        print(
+            "[Market] Sleep simulation: %.2f hours"
+            % market_sleep_hours,
+            " | Updates: ", updates
+        )
+
+
     atmosphere.current_hour = night_cycle.get_wake_hour()
     atmosphere.time_paused = false
     atmosphere.update_atmosphere()

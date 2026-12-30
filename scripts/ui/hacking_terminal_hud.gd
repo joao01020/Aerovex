@@ -76,6 +76,8 @@ func _input(event: InputEvent) -> void:
         return
 
     if terminal_open:
+        if event.physical_keycode == KEY_F2:
+            return
         if event.physical_keycode in [KEY_J, KEY_ESCAPE]:
             close_terminal()
 
