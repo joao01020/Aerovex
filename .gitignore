@@ -14,3 +14,10 @@
 # Python cache
 __pycache__/
 *.pyc
+
+# Local development backups and reports
+/.*_backups/
+/.*_reports/
+
+# Godot generated cache
+/.godot/
