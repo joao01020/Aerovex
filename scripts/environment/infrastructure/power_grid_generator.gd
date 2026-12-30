@@ -5,10 +5,19 @@ const POLE_RADIUS := 0.16
 const CABLE_RADIUS := 0.018
 const SERVICE_RADIUS := 0.014
 const CABLE_SEGMENTS := 8
+const GridDamage = preload("res://scripts/environment/infrastructure/power_grid_damage.gd")
+
+var cable_links: Dictionary = {}
+var static_cable_count: int = 0
+var pilot_poles: Dictionary = {} # full_power_grid_v1
+# Legacy selector name; generate() now selects all connected poles.
+var grid_damage: Node3D
+var current_pole_root: Node3D
 
 var city: Node3D
 var poles: Array[Vector3] = []
 var connected_poles: Dictionary = {}
+var residential_feeders: Dictionary = {} # residential_outage_v1
 
 var concrete: StandardMaterial3D
 var metal: StandardMaterial3D
@@ -69,6 +78,14 @@ func generate(
     connect_main_network()
     connect_residences(connections)
 
+    select_all_connected_poles()
+    if not pilot_poles.is_empty():
+        grid_damage = GridDamage.new()
+        grid_damage.name = "InteractivePowerGrid"
+        grid_damage.set_meta("residential_feeders", residential_feeders.duplicate())
+        grid_damage.cable_material = cable_material
+        city.add_child(grid_damage)
+
     var candidates := poles.duplicate()
     poles.clear()
 
@@ -80,11 +97,16 @@ func generate(
         candidates.size() - poles.size())
 
     if not poles.is_empty():
+        if is_instance_valid(grid_damage):
+            current_pole_root = grid_damage.get_pole_root(poles[0])
         create_transformer(poles[0])
+        current_pole_root = null
 
-    var mesh := cable_surface.commit()
+    build_cable_batches()
 
-    if mesh != null:
+    var mesh: Mesh = cable_surface.commit() if static_cable_count > 0 else null
+
+    if mesh != null or not map_connections.is_empty():
         var visual := MeshInstance3D.new()
         visual.name = "PowerGridCables"
         visual.set_meta("map_connections", map_connections.duplicate(true))
@@ -113,6 +135,8 @@ func create_pole(base: Vector3) -> void:
 
 func build_pole(base: Vector3) -> void:
     poles.append(base)
+    if is_instance_valid(grid_damage) and pilot_poles.has(base):
+        current_pole_root = grid_damage.create_pole_root(base)
 
     var shaft := CylinderMesh.new()
     shaft.bottom_radius = POLE_RADIUS
@@ -137,6 +161,8 @@ func build_pole(base: Vector3) -> void:
     shape.height = POLE_HEIGHT
     collision.shape = shape
     body.add_child(collision)
+    if is_instance_valid(current_pole_root):
+        grid_damage.register_pole_body(base, body)
 
     add_box(
         base + Vector3(0, POLE_HEIGHT - 0.35, 0),
@@ -158,6 +184,8 @@ func build_pole(base: Vector3) -> void:
             metal,
             "PowerInsulator"
         )
+
+    current_pole_root = null
 
 
 func connect_main_network() -> void:
@@ -188,7 +216,8 @@ func connect_main_network() -> void:
                     a + attachment,
                     b + attachment,
                     distance * 0.025,
-                    CABLE_RADIUS
+                    CABLE_RADIUS,
+                    a, b
                 )
 
                 main_cable_count += 1
@@ -219,6 +248,7 @@ func connect_residences(connections: Dictionary) -> void:
             continue
 
         connected_poles[nearest] = true
+        residential_feeders[house_origin] = nearest
 
         var attachment := nearest + Vector3(
             0, POLE_HEIGHT - 0.85, 0
@@ -228,7 +258,8 @@ func connect_residences(connections: Dictionary) -> void:
             attachment,
             endpoint,
             0.25,
-            SERVICE_RADIUS
+            SERVICE_RADIUS,
+            nearest, null, house_origin
         )
 
         service_cable_count += 1
@@ -238,7 +269,10 @@ func add_cable(
     start: Vector3,
     end: Vector3,
     sag: float,
-    radius: float
+    radius: float,
+    pole_a: Vector3,
+    pole_b: Variant,
+    house_origin: Variant = null
 ) -> void:
     map_connections.append({
         "start": Vector2(start.x, start.z),
@@ -246,6 +280,15 @@ func add_cable(
         "main": is_equal_approx(radius, CABLE_RADIUS)
     })
 
+    var key := str(pole_a) + ":" + (str(pole_b) if pole_b != null else str(end))
+    if house_origin != null:
+        key += ":house:" + str(house_origin)
+    if not cable_links.has(key):
+        cable_links[key] = {"a":pole_a,"b":pole_b,"cables":[],"house":house_origin}
+    cable_links[key]["cables"].append({"start":start,"end":end,"sag":sag,"radius":radius})
+
+
+func emit_cable(start: Vector3, end: Vector3, sag: float, radius: float) -> void:
     for i in range(CABLE_SEGMENTS):
         var t0 := float(i) / CABLE_SEGMENTS
         var t1 := float(i + 1) / CABLE_SEGMENTS
@@ -254,6 +297,36 @@ func add_cable(
         var b := cable_point(start, end, sag, t1)
 
         add_cable_segment(a, b, radius)
+
+
+# All existing connected poles and spans are interactive; no extra poles.
+func select_all_connected_poles() -> void:
+    pilot_poles.clear()
+    for base in poles:
+        if connected_poles.has(base):
+            pilot_poles[base] = true
+
+
+func build_cable_batches() -> void:
+    var static_surface := cable_surface
+    for link in cable_links.values():
+        var interactive: bool = is_instance_valid(grid_damage) and (pilot_poles.has(link["a"]) or (link["b"] != null and pilot_poles.has(link["b"])))
+        if interactive:
+            cable_surface = SurfaceTool.new()
+            cable_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+        else:
+            cable_surface = static_surface
+        if not interactive:
+            static_cable_count += link["cables"].size()
+        for cable in link["cables"]:
+            emit_cable(cable["start"],cable["end"],cable["sag"],cable["radius"])
+        if interactive:
+            grid_damage.add_link(link["cables"],cable_surface.commit(),link["a"],link["b"],link.get("house"))
+    cable_surface = static_surface
+    if is_instance_valid(grid_damage):
+        print("[PowerGrid] Interactive network: ",pilot_poles.size()," poles | ",grid_damage.link_records.size()," links")
+        print("[PowerGrid] Interactive bases: ",pilot_poles.keys())
+    cable_links.clear()
 
 
 func cable_point(
@@ -354,7 +427,11 @@ func add_mesh(
     visual.material_override = material
     visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-    city.add_child(visual)
-    visual.position = position_value
+    if is_instance_valid(current_pole_root):
+        current_pole_root.add_child(visual)
+        visual.position = position_value - current_pole_root.position
+    else:
+        city.add_child(visual)
+        visual.position = position_value
 
     return visual
