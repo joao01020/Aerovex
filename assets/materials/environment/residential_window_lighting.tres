@@ -4,4 +4,4 @@
 
 [resource]
 shader = ExtResource("1_shader")
-shader_parameter/lit_fraction = 0.60
+shader_parameter/lit_fraction = 0.25

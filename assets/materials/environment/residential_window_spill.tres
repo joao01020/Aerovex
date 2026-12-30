@@ -7,4 +7,4 @@ shader = ExtResource("1")
 shader_parameter/wall_strength = 0.26
 shader_parameter/ground_strength = 0.19
 shader_parameter/ground_y = 0.025
-shader_parameter/lit_fraction = 0.60
+shader_parameter/lit_fraction = 0.25

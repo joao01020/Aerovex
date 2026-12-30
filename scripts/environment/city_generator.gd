@@ -434,6 +434,7 @@ var residential_roof := ResidentialRoof.new()
 
 
 func create_house(origin: Vector3) -> void:
+    var first_window := residential_window_glass.size()
     var width := rng.randf_range(7.0, 9.0)
     var depth := rng.randf_range(7.0, 9.0)
     var height := rng.randf_range(3.0, 4.5)
@@ -548,9 +549,12 @@ func create_house(origin: Vector3) -> void:
                 chimney_position = chimney_candidate
 
 
+        var outage_first_window := residential_window_glass.size()
         create_architectural_openings(
             base, size_value, index == 0
         )
+        for window_index in range(outage_first_window, residential_window_glass.size()):
+            residential_window_houses.append(origin)
 
         if index == 0:
             ResidentialGraffiti.generate(self, origin, base, size_value)
@@ -569,6 +573,11 @@ func create_house(origin: Vector3) -> void:
                 base,
                 size_value
             )
+
+    var house_windows: Array[int] = []
+    for window_index in range(first_window, residential_window_glass.size()):
+        house_windows.append(window_index)
+    residential_house_windows[origin] = house_windows
 
     if highest_chimney_roof > -INF:
         residential_details.generate_roof_chimney(
@@ -2582,7 +2591,9 @@ func create_residential_concrete_batch() -> void:
     residential_concrete_colors.clear()
 
 
+var residential_house_windows: Dictionary = {}
 var residential_window_glass: Array[Transform3D] = []
+var residential_window_houses: Array[Vector3] = [] # residential_outage_v1
 var residential_window_frames: Array[Transform3D] = []
 var residential_window_colors: Array[Color] = []
 
@@ -2673,12 +2684,38 @@ func create_residential_windows_batch() -> void:
     frame_material.roughness = 0.45
     frame_mesh.material = frame_material
 
-    var lighting_colors: Array[Color] = preload(
-        "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
-    ).residential_colors(
-        residential_window_glass.size(),
-        float(glass_material.get_shader_parameter("lit_fraction"))
+    var event_points: Array[Vector3] = [
+        to_local(Vector3(28.652, 0.544, 2.042)),
+        to_local(Vector3(48.040, 1.443, 10.233))
+    ]
+
+    # Preserve this event only if it was already installed.
+    if has_method("_spawn_residential_dialogue_audio"):
+        event_points.append(to_local(Vector3(62.459, 0.843, 46.583)))
+
+    var profile := preload(
+        "res://scripts/environment/buildings/residential/residential_night_profiles.gd"
+    ).build(
+        residential_house_windows,
+        residential_window_glass,
+        event_points,
+        city_seed
     )
+
+    var lighting_colors: Array[Color] = profile["colors"]
+
+    print(
+        "[ResidentialNight] Houses: ", profile["house_count"],
+        " | Selected: ", profile["active"].size(),
+        " | Permanently dark: ",
+        int(profile["house_count"]) - profile["active"].size()
+    )
+
+    for center in profile["protected"]:
+        print("[ResidentialNight] EVENT house: ", to_global(center))
+
+    for center in profile["future"]:
+        print("[ResidentialNight] FUTURE house: ", to_global(center))
 
     set_meta(
         "residential_pair_count",
@@ -2719,16 +2756,34 @@ func create_residential_windows_batch() -> void:
         "res://scripts/environment/infrastructure/window_spill_generator.gd"
     ).create_mesh(spill_material)
 
+    var spill_transforms: Array[Transform3D] = []
+    var spill_colors: Array[Color] = []
+
+    for i in range(residential_window_glass.size()):
+        # Keep every active or reserve window. Code 0 can never light.
+        if roundi(lighting_colors[i].a * 255.0) == 0:
+            continue
+
+        spill_transforms.append(residential_window_glass[i])
+        spill_colors.append(lighting_colors[i])
+
     create_residential_window_batch(
         "ResidentialWindowSpillBatch",
         spill_mesh,
-        residential_window_glass,
-        lighting_colors
+        spill_transforms,
+        spill_colors
     )
 
+    var interactive_grid := get_node_or_null("InteractivePowerGrid")
+    if is_instance_valid(interactive_grid):
+        var outage := preload("res://scripts/environment/infrastructure/residential_power_outage.gd").new()
+        outage.name = "ResidentialPowerOutage"
+        add_child(outage)
+        outage.configure(self, interactive_grid, residential_window_glass, residential_window_houses, lighting_colors)
+
     print(
-        "[WindowSpill] Window instances: ",
-        residential_window_glass.size()
+        "[WindowSpill] Window instances: ", spill_transforms.size(),
+        " | Removed: ", residential_window_glass.size() - spill_transforms.size()
     )
 
     create_residential_window_batch(
@@ -2783,6 +2838,8 @@ func create_residential_window_batch(
     visual.name = batch_name
     visual.multimesh = batch
     visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    visual.set_meta("source_transforms", transforms.duplicate())
+    visual.set_meta("source_colors", colors.duplicate())
     add_child(visual)
 
 
