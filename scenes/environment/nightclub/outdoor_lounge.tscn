@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/environment/nightclub/outdoor_lounge.gd" id="1_lounge"]
+
+[ext_resource type="Script" path="res://scripts/environment/nightclub/outdoor_decor.gd" id="decor_lounge"]
+
+[node name="NightclubOutdoorLounge" type="Node3D"]
+script = ExtResource("1_lounge")
+area_size = Vector2(10, 8)
+
+
+[node name="OutdoorDecor" type="Node3D" parent="."]
+script = ExtResource("decor_lounge")
+venue_name = "PULSO"
