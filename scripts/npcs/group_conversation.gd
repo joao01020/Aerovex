@@ -1,6 +1,6 @@
 extends Node
 ## Runs from the existing pair sensor; no additional timer or _process.
-const Mouth = preload("res://scripts/npcs/pulse_mouth.gd")
+const Mouth = preload("res://scripts/npcs/viela_mouth.gd")
 const BLEND := 0.40
 const NEAR := 24.0
 const FAR := 30.0
@@ -61,7 +61,7 @@ func setup_group() -> bool:
 		var npc := actors[i]
 		var sk := npc.find_children("*", "Skeleton3D", true, false)
 		var anchor := Marker3D.new()
-		anchor.name = "PulseConversationEyes"
+		anchor.name = "VielaConversationEyes"
 		npc.add_child(anchor)
 		anchor.position.y = 1.55
 		anchors.append(anchor)
@@ -80,16 +80,16 @@ func setup_group() -> bool:
 		var jaw := find_bone(skeleton, "jaw")
 		if jaw >= 0:
 			var mouth := Mouth.new()
-			mouth.name = "PulseSpeech"
+			mouth.name = "VielaSpeech"
 			mouth.setup(skeleton, jaw)
 			mouth.active = false
 			skeleton.add_child(mouth)
 			mouths[i] = mouth
 		else:
-			print("[PulseGroup] Jaw not found: ", npc.name)
+			print("[VielaGroup] Jaw not found: ", npc.name)
 		if i == 3 and head >= 0:
 			isa_look = LookAtModifier3D.new()
-			isa_look.name = "PulseIsabelaLook"
+			isa_look.name = "VielaIsabelaLook"
 			isa_look.bone_name = skeleton.get_bone_name(head)
 			isa_look.forward_axis = LookAtModifier3D.BONE_AXIS_PLUS_Z
 			isa_look.primary_rotation_axis = Vector3.AXIS_Y
@@ -103,7 +103,7 @@ func setup_group() -> bool:
 	drink_left = rng.randf_range(12.0, 30.0)
 	laugh_left = rng.randf_range(35.0, 90.0)
 	ready_group = true
-	print("[PulseGroup] Ready: Andre, Vinicius, Caio, Isabela. Jaw modifiers: ", mouths.keys())
+	print("[VielaGroup] Ready: Andre, Vinicius, Caio, Isabela. Jaw modifiers: ", mouths.keys())
 	return true
 
 func tick(dt: float) -> void:

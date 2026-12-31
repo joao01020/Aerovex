@@ -11,4 +11,4 @@ area_size = Vector2(10, 8)
 
 [node name="OutdoorDecor" type="Node3D" parent="."]
 script = ExtResource("decor_lounge")
-venue_name = "PULSO"
+venue_name = "VIELA"

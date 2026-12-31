@@ -7,7 +7,7 @@ const PANEL_DEPTH := 0.16
 
 const AD_TEXTURE_PATH := "res://assets/textures/advertising/nexus.svg"
 const DISPLAY_SHADER = preload(
-    "res://assets/shaders/advertising/pulse_after_dark.gdshader"
+    "res://assets/shaders/advertising/viela_after_dark.gdshader"
 )
 
 
@@ -89,12 +89,12 @@ func _create_panel() -> void:
 
     for i in range(1, 4):
         var texture_path := (
-            "res://assets/textures/advertising/pulse/scene_%02d.png" % i
+            "res://assets/textures/advertising/viela/scene_%02d.png" % i
         )
         var texture := load(texture_path) as Texture2D
 
         if texture == null:
-            push_warning("[PULSE] Missing texture: " + texture_path)
+            push_warning("[VIELA] Missing texture: " + texture_path)
             continue
 
         material.set_shader_parameter(

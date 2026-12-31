@@ -896,12 +896,6 @@ func create_upper_vip(y: float) -> void:
             Vector3(room_width * 0.45, 0.04, 0.04)
         )
 
-    create_label(
-        "LOUNGE VIP",
-        Vector3(0, 5.35, room_depth * 0.5 - 0.08),
-        PI,
-        80
-    )
 
     # One limited shadowless light.
     if "--disable-nightclub-upper-light" not in OS.get_cmdline_user_args():
@@ -971,15 +965,6 @@ func create_administration_floor(y: float) -> void:
         Vector3(3.2, 0.04, 0.055)
     )
 
-    create_label(
-        "ADMINISTRAÇÃO",
-        Vector3(
-            0, y + 2.2,
-            room_depth * 0.5 - 0.12
-        ) + detail_offset,
-        PI,
-        65
-    )
 
 
 func create_panorama_floor(y: float) -> void:
@@ -1015,12 +1000,3 @@ func create_panorama_floor(y: float) -> void:
             Vector3(3.20, 0.04, 0.045)
         )
 
-    create_label(
-        "SKY LOUNGE",
-        Vector3(
-            0, y + 2.2,
-            room_depth * 0.5 - 0.12
-        ) + detail_offset,
-        PI,
-        70
-    )

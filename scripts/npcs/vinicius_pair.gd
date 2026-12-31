@@ -27,10 +27,10 @@ var phase: float = 0.0
 var quiet_time: float = 0.0
 var sleeping := false
 var drone_latched := false
-var pulse_group: Node
+var viela_group: Node
 var group_player_time := 0.0
 var group_drone_time := 0.0
-const PulseGroup = preload("res://scripts/npcs/group_conversation.gd")
+const VielaGroup = preload("res://scripts/npcs/group_conversation.gd")
 
 func configure(a: Node3D, v: Node3D, controller: Node) -> bool:
 	andre = a
@@ -90,10 +90,10 @@ func _ready() -> void:
 	timer.timeout.connect(evaluate)
 	add_child(timer)
 	start_conversation()
-	pulse_group = PulseGroup.new()
-	pulse_group.name = "PulseGroupConversation"
-	pulse_group.call("configure", self)
-	add_child(pulse_group)
+	viela_group = VielaGroup.new()
+	viela_group.name = "VielaGroupConversation"
+	viela_group.call("configure", self)
+	add_child(viela_group)
 	timer.start()
 	evaluate()
 
@@ -124,8 +124,8 @@ func drone_in_view(radius: float) -> bool:
 
 func evaluate() -> void:
 	_evaluate_pair()
-	if is_instance_valid(pulse_group):
-		pulse_group.call("tick", INTERVAL)
+	if is_instance_valid(viela_group):
+		viela_group.call("tick", INTERVAL)
 
 func _evaluate_pair() -> void:
 	var player_distance := distance_squared(player_target)
@@ -145,7 +145,7 @@ func _evaluate_pair() -> void:
 		drone_latched = false
 	# Give a passing player/drone attention, then continue the social group.
 	# Reset the latch once the visitor leaves; standalone pair stays unchanged.
-	var group_ready := is_instance_valid(pulse_group) and bool(pulse_group.get("ready_group"))
+	var group_ready := is_instance_valid(viela_group) and bool(viela_group.get("ready_group"))
 	if group_ready:
 		if player_distance > 16.0:
 			group_player_time = 0.0

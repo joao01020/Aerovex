@@ -1,6 +1,6 @@
 extends Node3D
 
-const MUSIC_PATH := "res://assets/audio/nightclub/pulse_trap_atlanta.mp3"
+const MUSIC_PATH := "res://assets/audio/nightclub/viela_trap_atlanta.mp3"
 
 const MUSIC_BUS := &"NightclubMusic"
 

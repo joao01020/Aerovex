@@ -1,6 +1,6 @@
 extends Node3D
 
-@export var venue_name: String = "PULSO"
+@export var venue_name: String = "VIELA"
 
 var materials: Dictionary = {}
 var batches: Dictionary = {}
