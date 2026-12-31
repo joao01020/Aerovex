@@ -26,6 +26,9 @@ const MINIMUM_SIGNAL: float = 0.4
 @onready var sleep_service = $"../SleepService"
 var building: Node3D
 
+const ResidentialInvestigation = preload("res://scripts/investigations/residential_investigation.gd")
+var residential: Node
+
 var operation := CaptureOperation.new()
 var storage := DroneStorage.new()
 
@@ -44,6 +47,11 @@ func _ready() -> void:
     operation.credential_captured.connect(
         on_credential_captured
     )
+
+    residential = ResidentialInvestigation.new()
+    residential.name = "ResidentialInvestigation"
+    residential.configure(drone, network_service, storage, get_node("../Player"), get_node("../PlayerInventory"))
+    add_child(residential)
 
     print("[Hacking] Service initialized.")
 

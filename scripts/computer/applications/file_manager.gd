@@ -1,5 +1,7 @@
 extends VBoxContainer
 
+signal text_file_requested(path: String)
+
 const DesktopTheme = preload(
     "res://scripts/computer/desktop_theme.gd"
 )
@@ -458,6 +460,11 @@ func open_editor(path: String) -> void:
             "Arquivo criptografado. "
             + "Não é possível visualizar seu conteúdo."
         )
+        return
+
+    # Open every unprotected .txt in the independent desktop window.
+    if path.get_extension().to_lower() == "txt" and not text_file_requested.get_connections().is_empty():
+        text_file_requested.emit(path)
         return
 
     if editor_panel.visible:

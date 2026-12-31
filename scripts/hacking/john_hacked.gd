@@ -1,7 +1,7 @@
 extends RefCounted
 
 const PROGRAM_ID: String = "john_hacked"
-const DISPLAY_NAME: String = "JohnHacked"
+const DISPLAY_NAME: String = "Vigia"
 const VERSION: String = "0.1.0"
 
 const DESCRIPTION: String = (
@@ -27,3 +27,5 @@ static func get_information() -> Dictionary:
         "description": DESCRIPTION,
         "introduction": INTRODUCTION
     }
+
+# Aerovex terminal design V1

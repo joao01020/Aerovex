@@ -365,6 +365,14 @@ func _process(delta: float) -> void:
     var tracked: Node3D = drone if drone_mode else player
 
     var forward := -tracked.global_transform.basis.z
+    # The first-person camera controls the displayed walking heading.
+    # Its horizontal projection avoids pitch changing the minimap direction.
+    if not drone_mode:
+        var view_camera := player.get_node_or_null("Head/PlayerCamera") as Camera3D
+        if is_instance_valid(view_camera):
+            var view_forward := -view_camera.global_transform.basis.z
+            if Vector2(view_forward.x, view_forward.z).length_squared() > 0.0001:
+                forward = view_forward
 
     var heading := atan2(
         forward.x,

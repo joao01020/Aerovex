@@ -12,7 +12,11 @@ const MASK_SHADER = preload(
     "res://shaders/minimap_mask.gdshader"
 )
 
+@export var directional_minimap: bool = true
+
 var renderer: Minimap
+var map_texture: TextureRect
+var north_indicator: Label
 var map_viewport: SubViewport
 
 var distance_label: Label
@@ -37,12 +41,14 @@ func initialize(city_map: CityMapData) -> void:
     add_child(map_viewport)
 
     renderer = Minimap.new()
+    renderer.keep_map_symbols_upright = directional_minimap
     map_viewport.add_child(renderer)
 
     renderer.redraw_requested.connect(_request_map_frame)
     renderer.initialize(city_map)
 
     var texture := TextureRect.new()
+    map_texture = texture
 
     texture.texture = map_viewport.get_texture()
     texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -50,6 +56,7 @@ func initialize(city_map: CityMapData) -> void:
     texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 
     texture.size = Vector2(180, 180)
+    texture.pivot_offset = texture.size * 0.5
 
     var shader_material := ShaderMaterial.new()
     shader_material.shader = MASK_SHADER
@@ -59,6 +66,8 @@ func initialize(city_map: CityMapData) -> void:
     add_child(texture)
 
     var north := Label.new()
+    north_indicator = north
+    north.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
     north.text = "N"
     north.position = Vector2(80, 2)
@@ -149,10 +158,13 @@ func set_tracking(
     world_position: Vector3,
     heading: float
 ) -> void:
+    if not world_position.is_finite() or not is_finite(heading):
+        return
     renderer.set_tracking(
         world_position,
         heading
     )
+    _update_directional_view(heading)
 
 
 func set_destination(
@@ -201,3 +213,15 @@ func set_surveillance(
     altitude: float
 ) -> void:
     renderer.set_surveillance(cameras, altitude)
+
+func _update_directional_view(heading: float) -> void:
+    var angle := -heading if directional_minimap else 0.0
+    if not is_equal_approx(map_texture.rotation, angle):
+        map_texture.rotation = angle
+    # North moves along the rim while the label itself stays readable.
+    var center := map_texture.size * 0.5
+    var north_center := center + Vector2(0.0, -76.0).rotated(angle)
+    north_indicator.position = north_center - north_indicator.size * 0.5
+    # Keep the compass clear of the destination-distance text at the bottom.
+    var near_distance := north_center.y > 145.0 and absf(north_center.x - center.x) < 62.0
+    distance_label.position.y = 126.0 if near_distance else 151.0

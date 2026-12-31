@@ -74,7 +74,7 @@ func _process(_delta: float) -> void:
 
     var message: String = interaction.interaction_message
 
-    if message.begins_with("[E] "):
+    if message.begins_with("[E] ") or interaction.is_investigation_context(message):
         prompt.text = message
     else:
         prompt.text = ""

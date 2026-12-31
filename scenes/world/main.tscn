@@ -1,4 +1,4 @@
-[gd_scene load_steps=40 format=3]
+[gd_scene load_steps=41 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/streetlight_generator.gd" id="11_streetlights"]
 [ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
@@ -61,6 +61,8 @@
 [ext_resource type="Script" path="res://scripts/environment/railway/railway_generator.gd" id="railway_generator"]
 
 [ext_resource type="PackedScene" path="res://assets/npcs/caio/caio.tscn" id="CaioNPC_resource"]
+
+[ext_resource type="Script" path="res://scripts/investigations/interactive_residence_markers.gd" id="InteractiveLocationMarkers_resource"]
 
 [node name="World" type="Node3D"]
 
@@ -219,4 +221,7 @@ position = Vector3(1.712, 0.200, 43.259)
 use_world_spawn = true
 world_spawn = Vector3(1.712, 0.200, 43.259)
 facing_y_degrees = -60.1757
+
+[node name="InteractiveResidenceMarkers" type="Node3D" parent="."]
+script = ExtResource("InteractiveLocationMarkers_resource")
 

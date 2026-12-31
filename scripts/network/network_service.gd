@@ -8,6 +8,8 @@ const CorporateNetwork = preload(
     "res://scripts/network/corporate_network.gd"
 )
 
+const ResidenceCase = preload("res://scripts/investigations/residential_case.gd")
+
 var registry := NetworkRegistry.new()
 var initialized: bool = false
 
@@ -40,6 +42,11 @@ func initialize() -> bool:
 
     initialized = true
 
+    if ResidenceCase.install(registry):
+        print("[ResidenceA] Virtual residential network registered.")
+    else:
+        push_warning("[ResidenceA] Network installation failed; corporate network preserved.")
+
     print("[Network] Corporate infrastructure initialized.")
     print("[Network] Registered devices: ", registry.get_device_count())
 
@@ -66,5 +73,15 @@ func scan_networks(
                 registry,
                 observer_position
             )
-
+        elif result["id"] == ResidenceCase.ROUTER_ID:
+            var unlocked := ResidenceCase.discovery_unlocked()
+            var profile := ResidenceCase.network_security()
+            var accessible := ResidenceCase.can_access_network() and float(result["signal"]) >= ResidenceCase.MIN_DISCOVERY_SIGNAL
+            result["investigation_unlocked"] = unlocked
+            result["investigation_status"] = "" if unlocked else ResidenceCase.discovery_message()
+            result["accessible"] = accessible
+            result["residential_devices"] = ResidenceCase.discover_devices(registry) if accessible else []
+            result["vulnerability"] = str(profile["label"]) if unlocked else ""
     return results
+
+# Nogueira device scanner V2

@@ -1,0 +1,41 @@
+{
+  "id": "residence_a",
+  "title": "Vida dupla",
+  "ssid": "CasaDosNogueira",
+  "router_position": [
+    28.427,
+    2.552,
+    2.042
+  ],
+  "residents": "Marina e Eduardo Nogueira",
+  "evidence": [
+    {
+      "id": "A01",
+      "title": "Conversa privada",
+      "source": "Celular / Mensagens",
+      "content": "23:14 — Eduardo: Cheguei. Marina pensa que fiquei no trabalho.\n23:16 — Clara: Amanhã no mesmo lugar?\n23:17 — Eduardo: Às 20h. Melhor não contar ainda.",
+      "device_id": "residence_a_phone"
+    },
+    {
+      "id": "A02",
+      "title": "Registro de encontros",
+      "source": "Computador / Agenda",
+      "content": "Quarta, 20h — Café Horizonte.\nSexta, 21h — Reserva para duas pessoas.",
+      "device_id": "residence_a_computer"
+    },
+    {
+      "id": "A03",
+      "title": "Mensagem recuperada",
+      "source": "Celular / Arquivo virtual",
+      "content": "Eduardo: Precisamos conversar sobre o que está acontecendo. Não quero continuar escondendo isso.",
+      "device_id": "residence_a_phone"
+    },
+    {
+      "id": "A04",
+      "title": "Metadados de fotografia",
+      "source": "Computador / Galeria (registro textual)",
+      "content": "Foto IMG_017: duas pessoas em uma mesa do Café Horizonte. Arquivo original ainda não disponível.",
+      "device_id": "residence_a_computer"
+    }
+  ]
+}

@@ -2,6 +2,13 @@ extends Control
 
 signal redraw_requested
 
+const InteractiveLocationCatalog = preload("res://scripts/investigations/interactive_location_catalog.gd")
+const InvestigationFingerprint = preload("res://assets/ui/investigation_fingerprint.png")
+var interactive_locations: Array[Dictionary] = []
+const InvestigationMarkerState = preload("res://scripts/investigations/investigation_marker_state.gd")
+var _investigation_animation_timer: Timer
+var _investigation_animation_started_at: int = 0
+
 var rendering_active := true
 var surveillance_pulse_active := false
 
@@ -36,6 +43,7 @@ var map_data: CityMapData
 
 var player_position := Vector2.ZERO
 var player_heading: float = 0.0
+var keep_map_symbols_upright: bool = false
 
 var destination := Vector2.ZERO
 var has_destination: bool = false
@@ -60,6 +68,8 @@ func _ready() -> void:
 
 func initialize(city_map: CityMapData) -> void:
     map_data = city_map
+    interactive_locations = InteractiveLocationCatalog.load_locations()
+    _setup_investigation_animation()
 
     block_rects = map_data.get_blocks()
     road_rects = map_data.get_road_rects()
@@ -191,6 +201,8 @@ func _draw() -> void:
     draw_subway_marker()
     draw_surveillance()
     draw_route()
+    draw_interactive_locations()
+    draw_viela_marker()
     draw_home_marker()
     draw_destination()
     draw_player()
@@ -452,6 +464,8 @@ func set_home_position(world_position: Vector3) -> void:
 
 
 func draw_home_marker() -> void:
+    if _story_overlaps_home_marker():
+        return
     if not should_draw_home_marker():
         return
 
@@ -494,6 +508,7 @@ func draw_home_marker() -> void:
         true
     )
 
+    _begin_upright_map_symbol(marker)
     var roof := PackedVector2Array([
         marker + Vector2(-7, -1),
         marker + Vector2(0, -7),
@@ -520,6 +535,7 @@ func draw_home_marker() -> void:
         false,
         1.2
     )
+    _end_upright_map_symbol()
 
 
 var surveillance_cameras: Array[Dictionary] = []
@@ -740,7 +756,9 @@ func draw_subway_marker() -> void:
         true
     )
 
+    _begin_upright_map_symbol(center)
     draw_train_station_symbol(center, color)
+    _end_upright_map_symbol()
 
 func remove_legacy_residential_grid() -> void:
     var residential_area := Rect2(
@@ -838,6 +856,7 @@ func draw_surveillance_pulse(
 
 
 func _invalidate_map() -> void:
+    _sync_investigation_animation()
     if not rendering_active:
         return
 
@@ -850,6 +869,7 @@ func set_rendering_active(value: bool) -> void:
         return
 
     rendering_active = value
+    _sync_investigation_animation()
 
     set_process(
         rendering_active and surveillance_pulse_active
@@ -906,3 +926,180 @@ func draw_train_station_symbol(
         1.3,
         true
     )
+
+
+func draw_interactive_locations() -> void:
+    var occupied: Array[Vector2] = []
+    for location in interactive_locations:
+        var point: Vector3 = location["map_position"]
+        var marker := world_to_screen(Vector2(point.x, point.z))
+        if not _story_marker_visible(marker):
+            continue
+        var coincides := false
+        for drawn in occupied:
+            if marker.distance_squared_to(drawn) < 22.0 * 22.0:
+                coincides = true
+                break
+        if coincides:
+            continue
+        var id := str(location["id"])
+        # Nogueira synchronized marker
+        if id == "residence_a" and InvestigationMarkerState.is_finished(id):
+            continue
+        if InvestigationMarkerState.is_started(id) and (id != "residence_a" or InvestigationMarkerState.is_active(id)):
+            if _story_marker_visible(marker, 18.0):
+                occupied.append(marker)
+                _draw_investigation_search(marker, InvestigationMarkerState.is_active(id))
+            continue
+        occupied.append(marker)
+        # The player arrow stays readable when we reach the real point.
+        if marker.distance_squared_to(Vector2.ONE * MAP_RADIUS) < 20.0 * 20.0:
+            draw_arc(marker, 10.5, 0.0, TAU, 28, Color("#7fffd0"), 1.5, true)
+            continue
+        draw_circle(marker, 9.5, Color("#102820"), true, -1.0, true)
+        draw_arc(marker, 9.5, 0.0, TAU, 28, Color("#7fffd0"), 1.0, true)
+        _begin_upright_map_symbol(marker)
+        draw_texture_rect(InvestigationFingerprint, Rect2(marker - Vector2(8.0, 8.0), Vector2(16.0, 16.0)), false)
+        _end_upright_map_symbol()
+
+
+func _story_marker_visible(marker: Vector2, margin: float = 12.0) -> bool:
+    if not is_marker_visible(marker, margin):
+        return false
+    # Navigation destination takes precedence; no marker is relocated.
+    if should_draw_destination_marker():
+        var target := get_clamped_marker_position(destination)
+        if marker.distance_squared_to(target) < 28.0 * 28.0:
+            return false
+    return true
+
+
+func _story_overlaps_home_marker() -> bool:
+    if home_marker == null:
+        return false
+    var home_screen := get_clamped_marker_position(Vector2(home_marker.position.x, home_marker.position.z))
+    for location in interactive_locations:
+        var point: Vector3 = location["map_position"]
+        var marker := world_to_screen(Vector2(point.x, point.z))
+        var marker_case_id := str(location["id"])
+        if marker_case_id == "residence_a" and InvestigationMarkerState.is_finished(marker_case_id):
+            continue
+        var margin := 18.0 if InvestigationMarkerState.is_started(marker_case_id) and (marker_case_id != "residence_a" or InvestigationMarkerState.is_active(marker_case_id)) else 12.0
+        if _story_marker_visible(marker, margin) and marker.distance_squared_to(home_screen) < 29.0 * 29.0:
+            return true
+    return false
+
+func _on_investigation_marker_changed(_location_id: String) -> void:
+    _invalidate_map()
+
+
+func _setup_investigation_animation() -> void:
+    if _investigation_animation_timer != null:
+        return
+    _investigation_animation_timer = Timer.new()
+    _investigation_animation_timer.wait_time = 1.0 / 12.0
+    _investigation_animation_timer.timeout.connect(_invalidate_map)
+    add_child(_investigation_animation_timer)
+    add_to_group("investigation_marker_renderers")
+    _sync_investigation_animation()
+
+
+func _sync_investigation_animation() -> void:
+    if _investigation_animation_timer == null:
+        return
+    var animate := false
+    if rendering_active:
+        for location in interactive_locations:
+            if not InvestigationMarkerState.is_active(str(location["id"])):
+                continue
+            var point: Vector3 = location["map_position"]
+            var marker := world_to_screen(Vector2(point.x, point.z))
+            if _story_marker_visible(marker, 18.0):
+                animate = true
+                break
+    if animate and _investigation_animation_timer.is_stopped():
+        _investigation_animation_started_at = Time.get_ticks_msec()
+        _investigation_animation_timer.start()
+    elif not animate and not _investigation_animation_timer.is_stopped():
+        _investigation_animation_timer.stop()
+
+
+func _draw_investigation_search(marker: Vector2, animate: bool) -> void:
+    # Solid lens and thick, rounded handle; a bright sweep travels around the rim.
+    _begin_upright_map_symbol(marker)
+    var color := Color("#7fffd0")
+    var ring_color := Color(color, 0.55) if animate else color
+    draw_arc(marker, 10.0, 0.0, TAU, 36, ring_color, 2.4, true)
+    var direction := Vector2(0.62, 0.78).normalized()
+    var end := marker + direction * 16.0
+    draw_line(marker + direction * 9.2, end, color, 3.6, true)
+    draw_circle(end, 1.8, color, true, -1.0, true)
+    if animate:
+        var phase := fposmod(float(Time.get_ticks_msec() - _investigation_animation_started_at) * 0.001, 1.8) / 1.8
+        var angle := phase * TAU
+        draw_arc(marker, 10.0, angle, angle + TAU * 0.28, 18, color, 2.7, true)
+    _end_upright_map_symbol()
+
+# Counter-rotate symbols about their existing map position, not the world.
+func _begin_upright_map_symbol(center: Vector2) -> void:
+    if keep_map_symbols_upright:
+        draw_set_transform(center - center.rotated(player_heading), player_heading)
+
+
+func _end_upright_map_symbol() -> void:
+    if keep_map_symbols_upright:
+        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+# Permanent landmark: world X/Z, not an investigation or mission destination.
+const VIELA_WORLD_POSITION := Vector3(0.069, 0.224, 30.687)
+const VIELA_ICON_COLOR := Color("#b797ff")
+
+
+func draw_viela_marker() -> void:
+    var marker := world_to_screen(Vector2(VIELA_WORLD_POSITION.x, VIELA_WORLD_POSITION.z))
+    # No clamping to the border: the icon never represents a false position.
+    if not is_marker_visible(marker, 12.0):
+        return
+
+    # Mission destinations and existing investigation markers take priority.
+    if should_draw_destination_marker():
+        var target := get_clamped_marker_position(destination)
+        if marker.distance_squared_to(target) < 28.0 * 28.0:
+            return
+    for location in interactive_locations:
+        var point: Vector3 = location["map_position"]
+        var other := world_to_screen(Vector2(point.x, point.z))
+        var marker_case_id := str(location["id"])
+        if marker_case_id == "residence_a" and InvestigationMarkerState.is_finished(marker_case_id):
+            continue
+        var margin := 18.0 if InvestigationMarkerState.is_started(marker_case_id) and (marker_case_id != "residence_a" or InvestigationMarkerState.is_active(marker_case_id)) else 12.0
+        if _story_marker_visible(other, margin) and marker.distance_squared_to(other) < 26.0 * 26.0:
+            return
+
+    if home_marker != null and should_draw_home_marker() and not _story_overlaps_home_marker():
+        var home_screen := get_clamped_marker_position(Vector2(home_marker.position.x, home_marker.position.z))
+        if marker.distance_squared_to(home_screen) < 24.0 * 24.0:
+            return
+
+    var layout = preload("res://scripts/environment/subway/subway_layout.gd")
+    var subway := world_to_screen(layout.entrance_rect().get_center())
+    if is_marker_visible(subway, MARKER_MARGIN) and marker.distance_squared_to(subway) < 23.0 * 23.0:
+        return
+
+    # Close to the player arrow, use a slim outline rather than covering it.
+    if marker.distance_squared_to(Vector2.ONE * MAP_RADIUS) < 18.0 * 18.0:
+        draw_arc(marker, 10.5, 0.0, TAU, 28, VIELA_ICON_COLOR, 1.6, true)
+        return
+
+    draw_circle(marker, 10.5, Color("#241a38"), true, -1.0, true)
+    draw_arc(marker, 10.5, 0.0, TAU, 28, VIELA_ICON_COLOR, 1.4, true)
+    # Keep the musical symbol upright using the directional minimap's helper.
+    _begin_upright_map_symbol(marker)
+    var left := marker + Vector2(-4.0, 3.0)
+    var right := marker + Vector2(3.0, 1.5)
+    draw_circle(left, 2.5, VIELA_ICON_COLOR, true, -1.0, true)
+    draw_circle(right, 2.5, VIELA_ICON_COLOR, true, -1.0, true)
+    draw_line(left + Vector2(2.0, 0.0), marker + Vector2(-2.0, -5.0), VIELA_ICON_COLOR, 1.8, true)
+    draw_line(right + Vector2(2.0, 0.0), marker + Vector2(5.0, -6.5), VIELA_ICON_COLOR, 1.8, true)
+    draw_line(marker + Vector2(-2.0, -5.0), marker + Vector2(5.0, -6.5), VIELA_ICON_COLOR, 2.1, true)
+    _end_upright_map_symbol()

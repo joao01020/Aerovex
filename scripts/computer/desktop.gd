@@ -103,6 +103,10 @@ var root: Control
 var clock_label: Label
 var launcher: PanelContainer
 
+const NotepadApp = preload("res://scripts/computer/applications/notepad.gd")
+var notepad_window: NotepadApp
+var notepad_task: Button
+
 var application_window: PanelContainer
 var application_title: Label
 var application_content: Label
@@ -401,6 +405,15 @@ func create_dock() -> void:
             highlight.attach_to(button)
 
             dock_highlights[app["name"]] = highlight
+
+    notepad_task = Button.new()
+    notepad_task.text = "Bloco de Notas"
+    notepad_task.tooltip_text = "Restaurar ou minimizar o Bloco de Notas"
+    notepad_task.custom_minimum_size = Vector2(110, 52)
+    DesktopTheme.style_button(notepad_task)
+    notepad_task.pressed.connect(toggle_notepad_task)
+    layout.add_child(notepad_task)
+    notepad_task.hide()
 
 
 func create_launcher() -> void:
@@ -741,12 +754,22 @@ func _input(event: InputEvent) -> void:
         if event.button_index == MOUSE_BUTTON_LEFT:
             if not event.pressed:
                 dragging = false
+                if is_instance_valid(notepad_window):
+                    notepad_window.dragging = false
+            elif not launcher.visible:
+                focus_desktop_window(event.position)
 
     if event is InputEventKey:
         if event.pressed and not event.echo:
+            if event.ctrl_pressed and event.physical_keycode == KEY_S and not launcher.visible and notepad_is_front():
+                notepad_window.save_document()
+                get_viewport().set_input_as_handled()
+                return
             if event.physical_keycode == KEY_ESCAPE:
                 if launcher.visible:
                     launcher.hide()
+                elif notepad_is_front():
+                    notepad_window.request_close()
                 elif application_window.visible:
                     close_application()
                 else:
@@ -916,6 +939,7 @@ func load_application_content(app: String) -> void:
             application_host.add_child(manager)
             manager.initialize(filesystem)
 
+            manager.text_file_requested.connect(open_notepad)
             active_application = manager
 
         "Dispositivos":
@@ -1449,3 +1473,44 @@ func synchronize_mission_usb_connection() -> void:
 
 func is_esp32_available() -> bool:
     return inventory.has_equipment("board-001")
+
+
+func open_notepad(path: String) -> void:
+    if not filesystem.is_file(path) or filesystem.is_protected_file(path):
+        return
+    if not is_instance_valid(notepad_window):
+        notepad_window = NotepadApp.new()
+        root.add_child(notepad_window)
+        notepad_window.initialize(filesystem, root)
+        notepad_window.document_closed.connect(notepad_task.hide)
+    launcher.hide()
+    notepad_window.open_document(path)
+    if notepad_window.has_document():
+        notepad_task.show()
+
+
+func notepad_is_front() -> bool:
+    return is_instance_valid(notepad_window) and notepad_window.visible and (
+        not application_window.visible or notepad_window.get_index() > application_window.get_index()
+    )
+
+
+func toggle_notepad_task() -> void:
+    if not is_instance_valid(notepad_window) or not notepad_window.has_document():
+        return
+    launcher.hide()
+    if notepad_is_front():
+        notepad_window.minimize_window()
+    else:
+        notepad_window.restore_window()
+
+
+func focus_desktop_window(point: Vector2) -> void:
+    if not is_instance_valid(notepad_window) or not notepad_window.visible:
+        return
+    var hits_note := notepad_window.get_global_rect().has_point(point)
+    var hits_app := application_window.visible and application_window.get_global_rect().has_point(point)
+    if hits_note and (not hits_app or notepad_is_front()):
+        notepad_window.move_to_front()
+    elif hits_app:
+        application_window.move_to_front()

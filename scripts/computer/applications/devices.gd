@@ -115,6 +115,16 @@ func initialize(
     information.add_child(transfer_button)
     transfer_button.hide()
 
+    residential_transfer_button = make_button(
+        "Transferir evidências residenciais",
+        _transfer_residential_selected
+    )
+    information.add_child(residential_transfer_button)
+    residential_transfer_button.hide()
+    rastro_usb_button = make_button("Transferir arquivos do Rastro", _transfer_rastro_usb_selected)
+    information.add_child(rastro_usb_button)
+    rastro_usb_button.hide()
+
     add_child(HSeparator.new())
 
     status_label = Label.new()
@@ -181,6 +191,10 @@ func select_device(index: int) -> void:
 
 
 func render_information() -> void:
+    rastro_usb_button.hide()
+    rastro_usb_button.disabled = true
+    residential_transfer_button.hide()
+    residential_transfer_button.disabled = true
     details.clear()
     transfer_button.hide()
     transfer_button.disabled = true
@@ -279,6 +293,12 @@ func render_information() -> void:
         render_drone_storage(device)
     elif selected_id == USBData.DEVICE_ID:
         render_usb_storage(device)
+    elif _is_residential_board(device):
+        details.add_text("\nARMAZENAMENTO DE INVESTIGAÇÃO\n")
+        if not device.connected or not manager.can_connect(selected_id):
+            details.add_text("Conecte o ESP32 via USB.\n")
+        elif hacking_service != null and filesystem != null:
+            _render_residential_storage("esp32")
 
 
 func add_property(label: String, value) -> void:
@@ -337,8 +357,10 @@ func render_drone_storage(device) -> void:
     if hacking_service == null or filesystem == null:
         return
 
+    _render_residential_storage()
+
     if not hacking_service.operation.has_capture():
-        details.add_text("Nenhum arquivo disponível.\n")
+        details.add_text("Nenhum arquivo de missão disponível.\n")
         return
 
     var filename: String = (
@@ -553,3 +575,105 @@ func transfer_usb_selected() -> void:
         status_label.modulate = Color("#ffb347")
 
         print("[USB] Transfer rejected: ", result.get("error"))
+
+var residential_transfer_button: Button
+
+func _is_residential_board(device) -> bool:
+    if device == null:
+        return false
+    return selected_id == "board-001" or str(device.get_information().get("chip", "")) == "ESP32"
+
+
+func _render_residential_storage(source: String = "drone") -> void:
+    _render_rastro_collected_storage(source)
+    var service = hacking_service.get("residential")
+    if service == null:
+        return
+    if int(service.state) == 3:
+        details.add_text("Investigação residencial: arquivo transferido.\n")
+    elif service.has_capture(source):
+        add_property("Arquivo residencial", "residence_a_evidence.txt")
+        residential_transfer_button.show()
+        residential_transfer_button.disabled = filesystem.exists("/home/player/Downloads/residence_a_evidence.txt")
+
+func _transfer_residential_selected() -> void:
+    if filesystem == null or hacking_service == null:
+        return
+    var service = hacking_service.get("residential")
+    var device = manager.get_device(selected_id)
+    if service == null or device == null:
+        return
+    var source := "drone" if selected_id == DRONE_ID else "esp32"
+    if source == "esp32" and not _is_residential_board(device):
+        return
+    var connected: bool = device.connected and manager.can_connect(selected_id) and manager.get_device_by_port(device.port) == device
+    var result: Dictionary = service.transfer(filesystem, connected, source)
+    refresh()
+    if result.get("success", false):
+        status_label.text = "Evidências transferidas para Downloads."
+        status_label.modulate = Color("#79d5a4")
+    else:
+        status_label.text = str(result.get("error", "Falha na transferência."))
+        status_label.modulate = Color("#ffb347")
+
+
+var rastro_usb_button: Button
+
+func _render_rastro_collected_storage(source: String) -> void:
+    if filesystem == null or hacking_service == null:
+        return
+    var service = hacking_service.get("residential")
+    var device = manager.get_device(selected_id)
+    if service == null or device == null or not device.connected or not manager.can_connect(selected_id):
+        return
+    if manager.get_device_by_port(device.port) != device:
+        return
+    var files: Array = service.list_collected_files(source, filesystem)
+    details.add_text("\n")
+    details.push_color(Color("#7fffd0"))
+    details.add_text("RASTRO · ARQUIVOS COLETADOS\n")
+    details.pop()
+    if files.is_empty():
+        details.add_text("Nenhum arquivo coletado neste equipamento.\n")
+        return
+    var pending := 0
+    for item in files:
+        var path := str(item["path"])
+        var status := str(item["status"])
+        var label := "Pronto para transferir"
+        if status == "downloaded":
+            label = "Em Downloads"
+        elif status == "conflict":
+            label = "Conflito · arquivo existente preservado"
+        else:
+            pending += 1
+        details.add_text(str(item["name"]) + " · " + label + "\n")
+        details.push_color(Color("#8294a6"))
+        details.add_text(path.trim_prefix("/home/player/Downloads/") + "\n")
+        details.pop()
+    rastro_usb_button.show()
+    rastro_usb_button.text = "Transferir %d arquivo(s) do Rastro" % pending
+    rastro_usb_button.disabled = pending == 0
+
+func _transfer_rastro_usb_selected() -> void:
+    if filesystem == null or hacking_service == null:
+        return
+    var service = hacking_service.get("residential")
+    var device = manager.get_device(selected_id)
+    if service == null or device == null:
+        return
+    var source := "drone" if selected_id == DRONE_ID else "esp32"
+    if source == "esp32" and not _is_residential_board(device):
+        return
+    var connected: bool = device.connected and manager.can_connect(selected_id) and manager.get_device_by_port(device.port) == device
+    var result: Dictionary = service.transfer_collected_files(filesystem, connected, source)
+    refresh()
+    var amount: int = result.get("transferred", []).size()
+    if bool(result.get("success", false)):
+        status_label.text = "%d arquivo(s) transferido(s) para Downloads/CasaDosNogueira." % amount
+        status_label.modulate = Color("#79d5a4")
+    else:
+        status_label.text = "%d transferido(s). %s" % [amount, str(result.get("error", ""))]
+        status_label.modulate = Color("#ffb347")
+
+# Rastro selective USB transfer V1

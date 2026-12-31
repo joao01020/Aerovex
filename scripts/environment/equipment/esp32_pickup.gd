@@ -13,6 +13,7 @@ func configure(player_inventory: Node) -> void:
 
 
 func _ready() -> void:
+    call_deferred("_install_collectible_brackets")
     create_geometry()
     create_collision()
 
@@ -184,3 +185,12 @@ func resolve_inventory() -> void:
         return
 
     print("[Equipment] ESP32 ready for collection.")
+
+# Collectible brackets V1
+func _install_collectible_brackets() -> void:
+    if not is_inside_tree() or has_node("CollectibleBrackets"):
+        return
+    var marker := preload("res://scripts/ui/collectible_brackets.gd").new()
+    marker.name = "CollectibleBrackets"
+    add_child(marker)
+    marker.configure(self)

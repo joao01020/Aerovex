@@ -15,6 +15,7 @@ run/main_scene="res://scenes/core/bootstrap.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
 [autoload]
+DecisionService="*res://scripts/progression/decision_service.gd"
 
 StartupController="*res://scripts/core/startup/startup_controller.gd"
 WorldMarker="*res://scripts/debug/world_marker.gd"

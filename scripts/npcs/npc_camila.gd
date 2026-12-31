@@ -37,3 +37,18 @@ func _ready() -> void:
     print("[NPC] Playing SittingIdle.")
     print("[NPC] Duration: ", animation.length)
     print("[NPC] Tracks: ", animation.get_track_count())
+
+# Aerovex named NPC conversation V2
+@onready var _named_conversation_setup: bool = _queue_named_conversation_bubble()
+
+func _queue_named_conversation_bubble() -> bool:
+    call_deferred("_install_named_conversation_bubble")
+    return true
+
+func _install_named_conversation_bubble() -> void:
+    if not is_inside_tree() or has_node("ConversationBubble"):
+        return
+    var bubble := preload("res://scripts/ui/npc_conversation_marker.gd").new()
+    bubble.name = "ConversationBubble"
+    add_child(bubble)
+    bubble.configure_npc(self)

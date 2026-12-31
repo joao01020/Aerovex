@@ -105,3 +105,22 @@ func interact() -> void:
     print("[MissionItems] USB drive collected.")
 
     queue_free()
+
+# Aerovex collectible brackets registration V1
+@onready var _aerovex_collectible_brackets_setup: bool = _queue_aerovex_collectible_brackets()
+
+func _queue_aerovex_collectible_brackets() -> bool:
+    call_deferred("_install_aerovex_collectible_brackets")
+    return true
+
+func _install_aerovex_collectible_brackets() -> void:
+    var target := self as Node3D
+    if not is_instance_valid(target) or not target.is_inside_tree() or target.is_queued_for_deletion():
+        return
+    if target.has_node("CollectibleBrackets") or target.has_node("CollectibleDiamond"):
+        return
+    var marker := preload("res://scripts/ui/collectible_brackets.gd").new()
+    marker.name = "CollectibleBrackets"
+    target.add_child(marker)
+    marker.configure(target)
+

@@ -45,11 +45,11 @@ func _unhandled_input(event: InputEvent) -> void:
             return
 
         rotate_y(
-            -event.relative.x * mouse_sensitivity
+            - event.relative.x * mouse_sensitivity
         )
 
         head.rotate_x(
-            -event.relative.y * mouse_sensitivity
+            - event.relative.y * mouse_sensitivity
         )
 
         head.rotation.x = clampf(
@@ -145,7 +145,7 @@ func update_hardware_camera(delta: float) -> void:
     var vertical := get_hardware_axis("pitch")
 
     rotate_y(
-        -horizontal * controller_look_speed * delta
+        - horizontal * controller_look_speed * delta
     )
 
     head.rotate_x(

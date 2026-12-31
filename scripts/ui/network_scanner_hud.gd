@@ -15,7 +15,11 @@ const BACKGROUND := Color(0.025, 0.06, 0.09, 0.94)
 @onready var desktop = $"../ComputerDesktop"
 @onready var inventory = $"../PlayerInventory"
 
+@onready var player: Node3D = get_node_or_null("../Player") as Node3D
+
 var scanner := NetworkScanner.new()
+var scan_observer: Node3D
+var scanner_title: Label
 
 var root: Control
 var panel: PanelContainer
@@ -36,6 +40,7 @@ func _ready() -> void:
     scanner.results_updated.connect(
         refresh_interface
     )
+    scanner.results_updated.connect(_sync_camera_world_icons)
 
     root.hide()
     panel.hide()
@@ -43,15 +48,23 @@ func _ready() -> void:
     print("[Scanner] Interface initialized.")
 
 
+func get_scanner_observer() -> Node3D:
+    if desktop.desktop_open or inventory.inventory_open:
+        return null
+
+    if controls.current_mode == controls.ControlMode.DRONE:
+        if not drone.is_stored() and str(drone.call("get_aircraft_status")).to_upper() != "DESTROYED":
+            return drone
+
+    if controls.current_mode == controls.ControlMode.PLAYER:
+        if is_instance_valid(player) and inventory.has_equipment("board-001"):
+            return player
+
+    return null
+
+
 func can_use_scanner() -> bool:
-    return (
-        controls.current_mode == controls.ControlMode.DRONE
-        and not drone.is_stored()
-        and not desktop.desktop_open
-        and not inventory.inventory_open
-        and str(drone.call("get_aircraft_status")).to_upper()
-            != "DESTROYED"
-    )
+    return is_instance_valid(get_scanner_observer())
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -76,43 +89,45 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func open_scanner() -> void:
-    scanner.start()
+    scan_observer = get_scanner_observer()
 
+    if not is_instance_valid(scan_observer):
+        return
+
+    scanner_title.text = "RADAR / ESP32" if scan_observer == player else "RADAR / DRONE"
+
+    scanner.start()
     hint_label.hide()
     panel.show()
 
-    scanner.update(
-        0.0,
-        drone.global_position,
-        service
-    )
+    scanner.update(0.0, scan_observer.global_position, service)
 
 
 func close_scanner() -> void:
     scanner.stop()
-
+    scan_observer = null
     panel.hide()
     hint_label.show()
 
 
 func _process(delta: float) -> void:
-    if not can_use_scanner():
+    var observer := get_scanner_observer()
+
+    if not is_instance_valid(observer):
         if scanner.active:
             close_scanner()
-
         root.hide()
         return
 
     root.show()
 
-    if not scanner.active:
-        return
+    if scanner.active and scan_observer != observer:
+        close_scanner()
 
-    scanner.update(
-        delta,
-        drone.global_position,
-        service
-    )
+    hint_label.text = "[ H ] RADAR ESP32" if observer == player else "[ H ] RADAR"
+
+    if scanner.active:
+        scanner.update(delta, observer.global_position, service)
 
 
 func create_interface() -> void:
@@ -127,7 +142,7 @@ func create_interface() -> void:
 
     hint_label = create_label(
         root,
-        "[ H ] SCANNER DE REDE",
+        "[ H ] RADAR",
         14,
         ACCENT
     )
@@ -164,9 +179,9 @@ func create_interface() -> void:
 
     panel.add_child(content)
 
-    create_label(
+    scanner_title = create_label(
         content,
-        "SCANNER DE REDE",
+        "RADAR",
         16,
         ACCENT
     )
@@ -238,9 +253,11 @@ func create_interface() -> void:
         WARNING
     )
 
+    _create_nogueira_device_list(content)
+
     create_label(
         content,
-        "[ H ] Fechar scanner",
+        "[ H ] Fechar Radar",
         12,
         MUTED
     )
@@ -248,6 +265,7 @@ func create_interface() -> void:
 
 func refresh_interface() -> void:
     var results := scanner.get_results()
+    _refresh_nogueira_devices(results)
 
     count_label.text = (
         "REDES DETECTADAS: %d" % results.size()
@@ -286,6 +304,26 @@ func refresh_interface() -> void:
     distance_label.text = (
         "DISTÂNCIA: %.1f m" % network["distance"]
     )
+
+    if network["id"] == "residence_a_router":
+        var unlocked := bool(network.get("investigation_unlocked", false))
+        security_label.text = str(network.get("vulnerability", "")) if unlocked else "Investigação indisponível"
+        if not unlocked:
+            set_access_status(str(network.get("investigation_status", "")).to_upper(), WARNING)
+        elif bool(network["accessible"]):
+            set_access_status("SINAL SUFICIENTE PARA ACESSO", ACCENT)
+        elif strength >= 40.0:
+            set_access_status("ACESSO DIRETO INDISPONÍVEL", WARNING)
+        else:
+            set_access_status("SINAL INSUFICIENTE", WARNING)
+        return
+
+    if scan_observer == player:
+        set_access_status(
+            "SINAL SUFICIENTE" if strength >= 40.0 else "SINAL FRACO",
+            ACCENT if strength >= 40.0 else WARNING
+        )
+        return
 
     if network["accessible"]:
         set_access_status(
@@ -340,3 +378,79 @@ func create_label(
     parent.add_child(label)
 
     return label
+
+# Shared list from NetworkService, refreshed only by the existing scanner.
+var nogueira_device_box: VBoxContainer
+var nogueira_device_header: Label
+var nogueira_device_rows: Array[Label] = []
+
+func _create_nogueira_device_list(parent: Control) -> void:
+    nogueira_device_box = VBoxContainer.new()
+    nogueira_device_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    nogueira_device_box.add_theme_constant_override("separation", 3)
+    parent.add_child(nogueira_device_box)
+    nogueira_device_header = create_label(nogueira_device_box, "", 13, ACCENT)
+    for i in range(3):
+        var label := create_label(nogueira_device_box, "", 13, MUTED)
+        label.hide()
+        nogueira_device_rows.append(label)
+    nogueira_device_box.hide()
+
+func _refresh_nogueira_devices(results: Array) -> void:
+    if not is_instance_valid(nogueira_device_box):
+        return
+    var residential: Dictionary = {}
+    for result in results:
+        if str(result.get("id", "")) == "residence_a_router":
+            residential = result
+            break
+    nogueira_device_box.visible = not residential.is_empty()
+    if residential.is_empty():
+        return
+    var unlocked := bool(residential.get("investigation_unlocked", false))
+    var devices: Array = residential.get("residential_devices", [])
+    if not unlocked:
+        nogueira_device_header.text = "CasaDosNogueira | " + str(residential.get("investigation_status", ""))
+    elif float(residential.get("signal", 0.0)) < 0.4:
+        nogueira_device_header.text = "CasaDosNogueira | Aproxime-se da rede"
+    else:
+        nogueira_device_header.text = "CasaDosNogueira | %s | %d dispositivos" % [str(residential.get("vulnerability", "")), devices.size()]
+    for i in range(nogueira_device_rows.size()):
+        var row := nogueira_device_rows[i]
+        row.visible = unlocked and i < devices.size()
+        if not row.visible:
+            continue
+        var device: Dictionary = devices[i]
+        var vulnerable := bool(device.get("accessible", false))
+        var next_text := "%s\n%s  ·  %s" % [str(device.get("name", "")), str(device.get("ip", "")), "VULNERÁVEL" if vulnerable else "PROTEGIDO"]
+        if row.text != next_text:
+            row.text = next_text
+            row.add_theme_color_override("font_color", WARNING if vulnerable else ACCENT)
+
+# Nogueira device scanner V2
+
+# Aerovex terminal design V1
+
+# Aerovex scanner camera icons V1
+const CameraWorldIcons = preload("res://scripts/ui/camera_world_icons.gd")
+var _camera_world_icons: CameraWorldIcons
+var _camera_surveillance_service: Object
+
+func _sync_camera_world_icons() -> void:
+    if not scanner.active or not is_instance_valid(scan_observer) or get_scanner_observer() != scan_observer:
+        if is_instance_valid(_camera_world_icons):
+            _camera_world_icons.clear_icons()
+        return
+    if not is_instance_valid(_camera_surveillance_service):
+        var generator = get_node_or_null("../SurveillanceGenerator")
+        if is_instance_valid(generator):
+            _camera_surveillance_service = generator.get_surveillance()
+    if not is_instance_valid(_camera_surveillance_service):
+        if is_instance_valid(_camera_world_icons):
+            _camera_world_icons.clear_icons()
+        return
+    if not is_instance_valid(_camera_world_icons):
+        _camera_world_icons = CameraWorldIcons.new()
+        _camera_world_icons.name = "CameraWorldIcons"
+        add_child(_camera_world_icons)
+    _camera_world_icons.synchronize(_camera_surveillance_service, scan_observer.global_position)

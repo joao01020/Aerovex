@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "locations": [
+    {
+      "id": "residence_a",
+      "enabled": true,
+      "map_position": [
+        29.49,
+        0.0,
+        1.173
+      ],
+      "marker_position": [
+        29.49,
+        0.0,
+        1.173
+      ],
+      "interaction_radius": 3.0
+    }
+  ]
+}
