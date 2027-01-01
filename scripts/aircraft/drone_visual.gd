@@ -452,7 +452,8 @@ func add_mesh(
 
 func update_damage(
 	integrity: float,
-	motors: Array
+	motors: Array,
+	spawn_debris: bool = true
 ) -> void:
 	carbon_fiber.albedo_color = Color.WHITE.lerp(
 		Color("#555555"),
@@ -473,11 +474,11 @@ func update_damage(
 		# Hub, blade, tip, blade, tip.
 
 		if rotor_health[i] <= 60.0:
-			detach_propeller_blade(rotor.get_child(1))
+			detach_propeller_blade(rotor.get_child(1), spawn_debris)
 			rotor.get_child(2).hide()
 
 		if rotor_health[i] <= 20.0:
-			detach_propeller_blade(rotor.get_child(3))
+			detach_propeller_blade(rotor.get_child(3), spawn_debris)
 			rotor.get_child(4).hide()
 
 func repair_visual() -> void:
@@ -492,7 +493,10 @@ func repair_visual() -> void:
 				child.show()
 
 
-func detach_propeller_blade(blade: MeshInstance3D) -> void:
+func detach_propeller_blade(
+	blade: MeshInstance3D,
+	spawn_debris: bool = true
+) -> void:
 	if not blade.visible:
 		return
 
@@ -500,7 +504,7 @@ func detach_propeller_blade(blade: MeshInstance3D) -> void:
 		"CrashEffects"
 	)
 
-	if is_instance_valid(effects):
+	if spawn_debris and is_instance_valid(effects):
 		effects.detach_blade(blade)
 
 	blade.hide()
