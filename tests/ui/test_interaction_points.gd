@@ -59,7 +59,26 @@ func _run() -> void:
     if not check(get_nodes_in_group(Point.MANAGER_GROUP).size() == 1 and manager.markers.size() == 3, "single proximity manager handles all three"): return
     if not check(points[0].poll == null and points[1].poll == null and points[2].poll == null, "no individual timers"): return
     if not check(points[0].visible and points[1].visible and points[2].visible, "three nearby objects visible"): return
-    if not check(points[0].texture == points[1].texture and points[1].texture == points[2].texture, "shared blue texture"): return
+    if not check(
+        points[0].texture == points[1].texture,
+        "computer and radio share blue texture"
+    ): return
+
+    if not check(
+        points[2].texture != null
+        and points[2].texture != points[0].texture,
+        "bed uses dedicated sleep icon"
+    ): return
+
+    if not check(
+        points[2].point_kind == "bed",
+        "bed animation selected"
+    ): return
+
+    if not check(
+        points[2].pulse != null,
+        "bed floating animation active"
+    ): return
     if not check(is_equal_approx(points[0].global_position.y, 0.6), "anchor above actual collider"): return
     var img := points[0].texture.get_image()
     if not check(img.get_pixel(48,48).a > 0.9 and img.get_pixel(68,48).a > 0.0 and img.get_pixel(0,0).a == 0.0, "soft halo and transparent background"): return

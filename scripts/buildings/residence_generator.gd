@@ -398,6 +398,10 @@ func create_bed() -> void:
         preload("res://scripts/interaction/interactive_bed.gd")
     )
 
+    # Explicitly initialize the procedural bed marker.
+    bed_body.call_deferred("_install_interaction_point")
+
+
     preload(
         "res://scripts/buildings/props/bed_details.gd"
     ).new().generate(self, origin, mattress)

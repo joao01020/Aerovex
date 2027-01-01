@@ -4,6 +4,13 @@ const MANAGER_GROUP := "aerovex_interaction_point_manager"
 const POINT_DISTANCE := 3.0
 const POINT_LOW := 0.52
 static var _point_texture: Texture2D
+static var _bed_texture: Texture2D
+
+const BED_DISTANCE := 4.0
+const BED_FLOAT_HEIGHT := 0.12
+
+var point_kind := ""
+var bed_float_offset := 0.0
 
 var local_anchor := Vector3.ZERO
 var suppressed_until := 0
@@ -54,8 +61,14 @@ func configure_point(target: Node3D, kind: String) -> void:
     pickup = target
     hide()
     top_level = true
-    texture = _get_point_texture()
-    pixel_size = 0.0017
+    point_kind = kind
+
+    if point_kind == "bed":
+        texture = _get_bed_texture()
+        pixel_size = 0.0035
+    else:
+        texture = _get_point_texture()
+        pixel_size = 0.0017
     billboard = BaseMaterial3D.BILLBOARD_ENABLED
     shaded = false
     no_depth_test = false
@@ -105,7 +118,7 @@ func _find_anchor(kind: String) -> Vector3:
             door_face_offset = Vector3.BACK * (bounds.size.z * 0.5 + 0.055)
         return center
     var top := bounds.get_center()
-    top.y = bounds.end.y + (0.12 if kind == "bed" else 0.10)
+    top.y = bounds.end.y + (0.65 if kind == "bed" else 0.10)
     return pickup.to_local(top)
 
 func _refresh_point(camera: Camera3D, blocked: bool) -> void:
@@ -116,7 +129,15 @@ func _refresh_point(camera: Camera3D, blocked: bool) -> void:
     var world_anchor := Vector3.ZERO
     if near:
         world_anchor = pickup.to_global(local_anchor)
-        near = camera.global_position.distance_squared_to(world_anchor) <= POINT_DISTANCE * POINT_DISTANCE
+        var distance := (
+            BED_DISTANCE if point_kind == "bed"
+            else POINT_DISTANCE
+        )
+
+        near = (
+            camera.global_position.distance_squared_to(world_anchor)
+            <= distance * distance
+        )
     if near and door_face_offset != Vector3.ZERO:
         var local_view := pickup.to_local(camera.global_position) - local_anchor
         var face := door_face_offset if local_view.dot(door_face_offset) >= 0.0 else -door_face_offset
@@ -127,11 +148,30 @@ func _refresh_point(camera: Camera3D, blocked: bool) -> void:
         _deactivate()
         return
     global_position = world_anchor
+
+    if point_kind == "bed":
+        global_position.y += bed_float_offset
+
     if visible:
         return
+
     show()
     modulate.a = 1.0
+
     pulse = create_tween().set_loops()
+
+    if point_kind == "bed":
+        bed_float_offset = 0.0
+
+        pulse.tween_method(
+            _animate_bed_marker,
+            0.0,
+            1.0,
+            3.0
+        ).set_trans(Tween.TRANS_LINEAR)
+
+        return
+
     pulse.tween_property(self, "modulate:a", POINT_LOW, 1.25).set_trans(Tween.TRANS_SINE)
     pulse.tween_property(self, "modulate:a", 1.0, 1.25).set_trans(Tween.TRANS_SINE)
 
@@ -156,3 +196,32 @@ static func _get_point_texture() -> Texture2D:
             image.set_pixel(x, y, color)
     _point_texture = ImageTexture.create_from_image(image)
     return _point_texture
+
+
+func _animate_bed_marker(progress: float) -> void:
+    if not is_instance_valid(pickup):
+        return
+
+    bed_float_offset = (
+        sin(progress * PI) * BED_FLOAT_HEIGHT
+    )
+
+    global_position = (
+        pickup.to_global(local_anchor)
+        + Vector3.UP * bed_float_offset
+    )
+
+    modulate.a = (
+        0.65 + 0.35 * sin(progress * PI)
+    )
+
+
+static func _get_bed_texture() -> Texture2D:
+    if _bed_texture != null:
+        return _bed_texture
+
+    _bed_texture = load(
+        "res://assets/textures/ui/interactions/bed_sleep.svg"
+    ) as Texture2D
+
+    return _bed_texture
