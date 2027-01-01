@@ -159,6 +159,15 @@ func run() -> void:
     drone_camera.make_current()
     check(not manager.can_repair_link(0),"Near active drone camera blocks even with player camera far away")
     drone_camera.look_at(drone_camera.global_position + Vector3.BACK)
+
+    # Synchronize the effective camera transform before
+    # evaluating visibility after an immediate rotation.
+    drone_camera.force_update_transform()
+    drone_camera.reset_physics_interpolation()
+
+    await physics_frame
+    await process_frame
+
     check(manager.can_repair_link(0),"Looking away permits near repair")
     var drone := Node3D.new()
     drone.name = "Drone"

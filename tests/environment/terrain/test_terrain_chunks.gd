@@ -92,7 +92,7 @@ func run_tests() -> void:
 
     var mesh := original.mesh as ArrayMesh
 
-    var chunks := Builder.build(
+    var chunks := await Builder.build(
         mesh,
         1000.0,
         200.0
@@ -140,7 +140,7 @@ func run_tests() -> void:
     )
 
     check(
-        Builder.build(mesh, 1000.0, 0.0).is_empty(),
+        (await Builder.build(mesh, 1000.0, 0.0)).is_empty(),
         "Reject invalid chunk size"
     )
 

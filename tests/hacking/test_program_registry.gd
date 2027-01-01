@@ -57,7 +57,7 @@ func run_tests() -> void:
             program["description"],
             program["version"]
         ),
-        "Register JohnHacked"
+        "Register Vigia"
     )
 
     check(
@@ -84,7 +84,7 @@ func run_tests() -> void:
 
     check(
         registry.get_program("john_hacked")["name"]
-        == "JohnHacked",
+        == "Vigia",
         "Correct program name"
     )
 
@@ -109,7 +109,7 @@ func run_tests() -> void:
 
     check(
         registry.get_program("john_hacked")["name"]
-        == "JohnHacked",
+        == "Vigia",
         "Program information protected"
     )
 
@@ -118,7 +118,7 @@ func run_tests() -> void:
 
     check(
         registry.get_program("john_hacked")["name"]
-        == "JohnHacked",
+        == "Vigia",
         "Program list protected"
     )
 
