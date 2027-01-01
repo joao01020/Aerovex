@@ -32,44 +32,44 @@ func generate(
 
     create_chimney(
         factory,
-        Vector3(-7, roof_height, 5),
-        16.0,
-        1.1
+        Vector3(-5.0, roof_height, -3.0),
+        5.5,
+        0.55
     )
 
     create_chimney(
         factory,
-        Vector3(-3, roof_height, 5),
-        12.0,
-        0.85
+        Vector3(-2.4, roof_height, -3.0),
+        3.5,
+        0.42
     )
 
     create_tank(
         factory,
-        Vector3(5, roof_height, 4)
+        Vector3(2.0, roof_height, -3.0)
     )
 
     create_tank(
         factory,
-        Vector3(8, roof_height, 4)
+        Vector3(5.0, roof_height, -3.0)
     )
+
+    var vent := BoxMesh.new()
+    vent.size = Vector3(1.2, 0.6, 1.2)
 
     for i in range(3):
-        var vent := BoxMesh.new()
-        vent.size = Vector3(1.4, 0.8, 1.4)
-
         add_mesh(
             factory,
             vent,
-            Vector3(-6 + i * 5, roof_height + 0.4, -4),
+            Vector3(-4 + i * 4, roof_height + 0.3, 3),
             metal
         )
 
     create_pipe(
         factory,
-        Vector3(-7, roof_height + 1.5, 5),
-        Vector3(8, roof_height + 1.5, 5),
-        0.18
+        Vector3(-5, roof_height + 1.15, -3),
+        Vector3(5, roof_height + 1.15, -3),
+        0.12
     )
 
     if "--disable-industrial-batching" not in OS.get_cmdline_user_args():
@@ -80,7 +80,7 @@ func generate(
     print(
         "[IndustrialFactory] Initialized at: ",
         origin,
-        " | Chimneys: 2 | Tanks: 2 | Smoke particles: 36"
+        " | Chimneys: 2 | Tanks: 2 | Smoke particles: 24"
     )
 
 
@@ -122,7 +122,7 @@ func create_chimney(
         var ring := CylinderMesh.new()
         ring.top_radius = ring_radius
         ring.bottom_radius = ring_radius
-        ring.height = 0.22
+        ring.height = 0.10
         ring.radial_segments = 16
         ring.rings = 0
 
@@ -258,7 +258,7 @@ func create_smoke_mesh() -> QuadMesh:
     material.roughness = 1.0
 
     var mesh := QuadMesh.new()
-    mesh.size = Vector2(2.2, 2.2)
+    mesh.size = Vector2(1.6, 1.6)
     mesh.material = material
 
     return mesh
@@ -272,7 +272,7 @@ func create_smoke(
 
     smoke.name = "ChimneySmoke"
     smoke.emitting = false
-    smoke.amount = 18
+    smoke.amount = 12
     smoke.lifetime = 10.0
     smoke.preprocess = 10.0
     smoke.fixed_fps = 15
