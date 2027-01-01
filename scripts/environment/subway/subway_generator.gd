@@ -44,6 +44,14 @@ const Layout = preload(
 var hall: Node3D
 var platform: Node3D
 var interiors_visible := true
+
+var exterior_culling_enabled := (
+    "--preview-subway-exterior-culling"
+    in OS.get_cmdline_user_args()
+)
+
+var exterior_hidden := false
+var exterior_visibility: Dictionary = {}
 var culling_enabled := false
 var portal_culling_enabled := false
 
@@ -139,10 +147,14 @@ func _process(_delta: float) -> void:
     var camera := get_viewport().get_camera_3d()
 
     if camera == null:
+        restore_exterior()
         set_interiors_visible(true)
         return
 
     var location := to_local(camera.global_position)
+
+    if exterior_culling_enabled:
+        update_exterior_visibility(camera, location)
 
     if portal_culling_enabled:
         update_portal_visibility(location)
@@ -356,3 +368,82 @@ func _initialize_station_announcements() -> void:
     )
 
     add_child(announcements)
+
+
+# Hide exterior visuals only inside the enclosed platform.
+func update_exterior_visibility(
+    camera: Camera3D,
+    location: Vector3
+) -> void:
+    var startup := get_node_or_null("/root/StartupController")
+
+    if (
+        camera.name == "WarmupCamera"
+        or (startup != null and bool(startup.get("is_loading")))
+    ):
+        restore_exterior()
+        return
+
+    # Hysteresis prevents repeated visibility changes at boundaries.
+    var inside := (
+        absf(location.x) <= (4.2 if exterior_hidden else 3.8)
+        and location.y >= -9.5
+        and location.y <= -5.5
+        and location.z >= (25.0 if exterior_hidden else 28.0)
+        and location.z <= 60.0
+    )
+
+    if inside and not exterior_hidden:
+        hide_exterior()
+    elif not inside and exterior_hidden:
+        restore_exterior()
+
+
+func hide_exterior() -> void:
+    exterior_visibility.clear()
+
+    for node_name in [
+        "City",
+        "Terrain",
+        "Railway",
+        "Streetlights"
+    ]:
+        var visual_root := get_node_or_null(
+            "../" + node_name
+        ) as Node3D
+
+        if not is_instance_valid(visual_root):
+            continue
+
+        exterior_visibility[visual_root.get_instance_id()] = (
+            visual_root.visible
+        )
+
+        visual_root.hide()
+
+    exterior_hidden = true
+
+    print(
+        "[SubwayExterior] Hidden groups: ",
+        exterior_visibility.size()
+    )
+
+
+func restore_exterior() -> void:
+    if not exterior_hidden:
+        return
+
+    for identifier in exterior_visibility:
+        var visual_root := instance_from_id(identifier) as Node3D
+
+        if is_instance_valid(visual_root):
+            visual_root.visible = exterior_visibility[identifier]
+
+    exterior_visibility.clear()
+    exterior_hidden = false
+
+    print("[SubwayExterior] Exterior restored")
+
+
+func _exit_tree() -> void:
+    restore_exterior()
