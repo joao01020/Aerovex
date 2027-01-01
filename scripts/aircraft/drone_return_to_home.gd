@@ -1,5 +1,9 @@
 extends RefCounted
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 enum Phase {
     IDLE,
     CLIMB,
@@ -266,8 +270,7 @@ func update_signal(
         signal_loss_elapsed += delta
 
         if signal_loss_elapsed >= (
-            5.0 if "--preview-drone-radio-range-v2"
-            in OS.get_cmdline_user_args()
+            5.0 if AerovexFeatures.enabled("drone-radio-range-v2")
             else 3.0
         ):
             signal_lost = true

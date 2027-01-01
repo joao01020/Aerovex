@@ -1,5 +1,9 @@
 extends RefCounted
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 const WORLD_SIZE := 4000.0
 const ORIGINAL_SIZE := 1000.0
 const CHUNK_SIZE := 200.0
@@ -30,11 +34,11 @@ const WORLD_SEED := 73127
 
 
 static func world_enabled() -> bool:
-    return "--preview-world-expansion" in OS.get_cmdline_user_args()
+    return AerovexFeatures.enabled("world-expansion")
 
 
 static func city_enabled() -> bool:
-    return "--preview-southwest-city" in OS.get_cmdline_user_args()
+    return AerovexFeatures.enabled("southwest-city")
 
 
 static func vegetation_enabled() -> bool:
@@ -42,7 +46,7 @@ static func vegetation_enabled() -> bool:
 
 
 static func cerrado_enabled() -> bool:
-    return "--preview-cerrado-biome" in OS.get_cmdline_user_args()
+    return AerovexFeatures.enabled("cerrado-biome")
 
 
 static func profiling_enabled() -> bool:

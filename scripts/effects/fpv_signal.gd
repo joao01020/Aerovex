@@ -1,5 +1,9 @@
 extends CanvasLayer
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 const InterferenceShader = preload(
     "res://assets/shaders/fpv_interference.gdshader"
 )
@@ -11,10 +15,8 @@ var aircraft: Node3D
 var telemetry: Node
 
 var radio_interference_enabled := (
-    "--preview-drone-radio-simulation"
-    in OS.get_cmdline_user_args()
-    and "--preview-drone-fpv-interference"
-    in OS.get_cmdline_user_args()
+    AerovexFeatures.enabled("drone-radio-simulation")
+    and AerovexFeatures.enabled("drone-fpv-interference")
 )
 
 

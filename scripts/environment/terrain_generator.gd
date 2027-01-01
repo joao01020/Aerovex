@@ -1,5 +1,9 @@
 extends Node3D
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 const TerrainChunkBuilder = preload(
     "res://scripts/environment/terrain/terrain_chunk_builder.gd"
 )
@@ -111,7 +115,7 @@ func _ready() -> void:
 
     await generate_terrain()
 
-    if "--preview-world-expansion" in OS.get_cmdline_user_args():
+    if AerovexFeatures.enabled("world-expansion"):
         var expansion := preload(
             "res://scripts/environment/expansion/expansion_manager.gd"
         ).new()

@@ -1,5 +1,9 @@
 extends Node3D
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 const WALL := Color("#b9bcb8")
 const FLOOR := Color("#777b80")
 const ROOF := Color("#343b42")
@@ -230,10 +234,8 @@ func create_furniture() -> void:
     create_table(workbench, 2.6, 1.1)
 
     if (
-        "--preview-drone-charging-station"
-        in OS.get_cmdline_user_args()
-        and "--preview-drone-telemetry"
-        in OS.get_cmdline_user_args()
+        AerovexFeatures.enabled("drone-charging-station")
+        and AerovexFeatures.enabled("drone-telemetry")
     ):
         var charger := preload(
             "res://scripts/buildings/props/drone_charging_station.gd"

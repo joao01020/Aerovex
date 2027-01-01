@@ -1,5 +1,9 @@
 extends Node
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 @export var drone: RigidBody3D
 
 var speed_kmh: float = 0.0
@@ -42,8 +46,7 @@ var signal_elapsed := 0.0
 
 func _ready() -> void:
     drone_status_enabled = (
-        "--preview-drone-telemetry"
-        in OS.get_cmdline_user_args()
+        AerovexFeatures.enabled("drone-telemetry")
     )
 
     if not drone_status_enabled:

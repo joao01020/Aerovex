@@ -1,5 +1,9 @@
 extends StaticBody3D
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 const SAVE_PATH := "user://drone_maintenance.cfg"
 
 const FULL_DURATION := 30.0
@@ -19,8 +23,7 @@ var target_integrity := 100.0
 var completed := false
 
 var economy_enabled := (
-    "--preview-drone-repair-economy"
-    in OS.get_cmdline_user_args()
+    AerovexFeatures.enabled("drone-repair-economy")
 )
 
 var pending_quote: Dictionary = {}
@@ -31,15 +34,13 @@ var starting := false
 var maintenance_hud: CanvasLayer
 
 var maintenance_notifications_enabled := (
-    "--preview-drone-maintenance-notifications"
-    in OS.get_cmdline_user_args()
+    AerovexFeatures.enabled("drone-maintenance-notifications")
 )
 
 var maintenance_panel: CanvasLayer
 
 var maintenance_ui_enabled := (
-    "--preview-drone-maintenance-ui"
-    in OS.get_cmdline_user_args()
+    AerovexFeatures.enabled("drone-maintenance-ui")
 )
 
 

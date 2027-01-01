@@ -1,15 +1,17 @@
 extends RigidBody3D
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 var repair_in_progress := false
 
 var repair_station_enabled := (
-    "--preview-drone-repair-station"
-    in OS.get_cmdline_user_args()
+    AerovexFeatures.enabled("drone-repair-station")
 )
 
 var damaged_recovery_enabled := (
-    "--preview-drone-damaged-recovery"
-    in OS.get_cmdline_user_args()
+    AerovexFeatures.enabled("drone-damaged-recovery")
 )
 
 var wreck_supported := false
@@ -179,10 +181,8 @@ var audio_horizontal_load: float = 0.0
 
 func _ready() -> void:
     battery_failsafe.enabled = (
-        "--preview-drone-battery-failsafe"
-        in OS.get_cmdline_user_args()
-        and "--preview-drone-telemetry"
-        in OS.get_cmdline_user_args()
+        AerovexFeatures.enabled("drone-battery-failsafe")
+        and AerovexFeatures.enabled("drone-telemetry")
     )
 
     print(
@@ -191,8 +191,7 @@ func _ready() -> void:
     )
 
     altitude_limit_enabled = (
-        "--preview-drone-altitude-limit"
-        in OS.get_cmdline_user_args()
+        AerovexFeatures.enabled("drone-altitude-limit")
     )
 
     print(
@@ -203,8 +202,7 @@ func _ready() -> void:
 
     return_to_home.enabled = (
         battery_failsafe.enabled
-        and "--preview-drone-return-to-home"
-        in OS.get_cmdline_user_args()
+        and AerovexFeatures.enabled("drone-return-to-home")
     )
 
     print("[RTH] Enabled: ", return_to_home.enabled)
@@ -212,7 +210,7 @@ func _ready() -> void:
     var rth_args := OS.get_cmdline_user_args()
 
     rth_navigation.enabled = (
-        "--preview-drone-rth-obstacles" in rth_args
+        AerovexFeatures.enabled("drone-rth-obstacles")
     )
 
     rth_navigation.profiling = (
@@ -220,15 +218,15 @@ func _ready() -> void:
     )
 
     rth_yaw_enabled = (
-        "--preview-drone-rth-yaw" in rth_args
+        AerovexFeatures.enabled("drone-rth-yaw")
     )
 
     rth_manual_enabled = (
-        "--preview-drone-rth-manual" in rth_args
+        AerovexFeatures.enabled("drone-rth-manual")
     )
 
     rth_signal_enabled = (
-        "--preview-drone-rth-signal-loss" in rth_args
+        AerovexFeatures.enabled("drone-rth-signal-loss")
     )
 
     world_geofence.initialize()

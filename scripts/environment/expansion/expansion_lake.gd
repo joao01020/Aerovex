@@ -1,5 +1,9 @@
 extends Node3D
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 var water_visual: MeshInstance3D
 var water_material: ShaderMaterial
 
@@ -27,17 +31,13 @@ func _ready() -> void:
     surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
     lod_enabled = (
-        "--preview-lake-lod"
-        in OS.get_cmdline_user_args()
-        and "--preview-lake-water-v3"
-        in OS.get_cmdline_user_args()
+        AerovexFeatures.enabled("lake-lod")
+        and AerovexFeatures.enabled("lake-water-v3")
     )
 
     optimization_enabled = (
-        "--preview-lake-shader-optimization"
-        in OS.get_cmdline_user_args()
-        and "--preview-lake-water-v3"
-        in OS.get_cmdline_user_args()
+        AerovexFeatures.enabled("lake-shader-optimization")
+        and AerovexFeatures.enabled("lake-water-v3")
     )
 
     var segments := 64
@@ -92,7 +92,7 @@ func _ready() -> void:
 
         print("[ExpansionLake] Water V2 enabled")
 
-    if "--preview-lake-water-v3" in OS.get_cmdline_user_args():
+    if AerovexFeatures.enabled("lake-water-v3"):
         material.shader = preload(
             "res://shaders/environment/expansion_water_v3.gdshader"
         )
@@ -104,10 +104,9 @@ func _ready() -> void:
 
         print("[ExpansionLake] Water V3 enabled")
 
-    if "--preview-lake-water-v3" in OS.get_cmdline_user_args():
+    if AerovexFeatures.enabled("lake-water-v3"):
         var glints_enabled := (
-            "--preview-lake-glints"
-            in OS.get_cmdline_user_args()
+            AerovexFeatures.enabled("lake-glints")
         )
 
         material.set_shader_parameter(
@@ -120,7 +119,7 @@ func _ready() -> void:
             glints_enabled
         )
 
-    if "--preview-lake-water-v3" in OS.get_cmdline_user_args():
+    if AerovexFeatures.enabled("lake-water-v3"):
         material.set_shader_parameter(
             "shader_optimization",
             optimization_enabled

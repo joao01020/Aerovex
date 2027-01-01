@@ -1,5 +1,9 @@
 extends RefCounted
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 const CENTER := Vector2(-100.0, 650.0)
 const RADIUS := Vector2(175.0, 110.0)
 
@@ -10,10 +14,8 @@ const SHORE_BLEND := 40.0
 
 static func enabled() -> bool:
     return (
-        "--preview-world-expansion"
-        in OS.get_cmdline_user_args()
-        and "--preview-expansion-lake"
-        in OS.get_cmdline_user_args()
+        AerovexFeatures.enabled("world-expansion")
+        and AerovexFeatures.enabled("expansion-lake")
     )
 
 

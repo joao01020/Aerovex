@@ -1,5 +1,9 @@
 extends RefCounted
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 const Config = preload(
     "res://scripts/environment/expansion/expansion_config.gd"
 )
@@ -18,8 +22,7 @@ var previous_zone := 0
 func initialize() -> void:
     enabled = (
         Config.world_enabled()
-        and "--preview-drone-world-geofence"
-        in OS.get_cmdline_user_args()
+        and AerovexFeatures.enabled("drone-world-geofence")
     )
 
     bounds = Config.world_bounds()

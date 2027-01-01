@@ -1,5 +1,9 @@
 extends RefCounted
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 var quality: float = 100.0
 var bars: int = 4
 var distance: float = 0.0
@@ -10,21 +14,18 @@ const MAX_RANGE := 3000.0
 const BALANCED_RANGE := 2000.0
 
 var balanced_range_enabled := (
-    "--preview-drone-radio-range-v2"
-    in OS.get_cmdline_user_args()
+    AerovexFeatures.enabled("drone-radio-range-v2")
 )
 const FULL_SIGNAL_RANGE := 300.0
 const SCAN_INTERVAL := 0.5
 const OBSTACLE_TOLERANCE := 2.0
 
 var radio_simulation := (
-    "--preview-drone-radio-simulation"
-    in OS.get_cmdline_user_args()
+    AerovexFeatures.enabled("drone-radio-simulation")
 )
 
 var obstacle_enabled := (
-    "--preview-drone-signal-obstacles"
-    in OS.get_cmdline_user_args()
+    AerovexFeatures.enabled("drone-signal-obstacles")
 )
 
 var profile_enabled := (

@@ -1,5 +1,9 @@
 extends Node3D
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 const Config = preload(
     "res://scripts/environment/expansion/expansion_config.gd"
 )
@@ -69,13 +73,12 @@ func initialize(terrain: Node3D) -> void:
     drone = world.get_node_or_null("Drone") as Node3D
 
     regional_physics_enabled = (
-        "--preview-expansion-physics-lod"
-        in OS.get_cmdline_user_args()
+        AerovexFeatures.enabled("expansion-physics-lod")
     )
 
     build_catalog()
 
-    if "--preview-expansion-lake" in OS.get_cmdline_user_args():
+    if AerovexFeatures.enabled("expansion-lake"):
         var lake := preload(
             "res://scripts/environment/expansion/expansion_lake.gd"
         ).new()
@@ -327,7 +330,7 @@ func create_region(
     else:
         chunk.create_trimesh_collision()
 
-    if "--preview-expansion-lod" in OS.get_cmdline_user_args():
+    if AerovexFeatures.enabled("expansion-lod"):
         apply_visual_lod(chunk)
 
     loaded[key] = chunk
@@ -378,8 +381,7 @@ func configure_biome_material() -> void:
 
     var shoreline_enabled: bool = (
         lake_layout.enabled()
-        and "--preview-lake-shoreline"
-        in OS.get_cmdline_user_args()
+        and AerovexFeatures.enabled("lake-shoreline")
     )
 
     regional.set_shader_parameter(
@@ -403,8 +405,7 @@ func configure_biome_material() -> void:
     )
 
     if shoreline_enabled and (
-        "--preview-lake-shoreline-culling"
-        in OS.get_cmdline_user_args()
+        AerovexFeatures.enabled("lake-shoreline-culling")
     ):
         shoreline_material = regional.duplicate() as ShaderMaterial
 

@@ -1,5 +1,9 @@
 extends RefCounted
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 const ESP32Pickup = preload(
     "res://scripts/environment/equipment/esp32_pickup.gd"
 )
@@ -119,10 +123,8 @@ func create_soldering_station(origin: Vector3) -> void:
     var group := create_group("SolderingStation", origin)
 
     if (
-        "--preview-drone-repair-station"
-        in OS.get_cmdline_user_args()
-        and "--preview-drone-damaged-recovery"
-        in OS.get_cmdline_user_args()
+        AerovexFeatures.enabled("drone-repair-station")
+        and AerovexFeatures.enabled("drone-damaged-recovery")
     ):
         var repair_station := preload(
             "res://scripts/buildings/props/drone_repair_station.gd"

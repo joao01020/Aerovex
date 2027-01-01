@@ -1,5 +1,9 @@
 extends Camera3D
 
+const AerovexFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 @export var target: Node3D
 @export var distance: float = 2.2
 @export var height: float = 0.8
@@ -9,7 +13,7 @@ var smoothed_offset := Vector3.ZERO
 var offset_initialized := false
 
 func _ready() -> void:
-    if "--preview-camera-distance-culling" in OS.get_cmdline_user_args():
+    if AerovexFeatures.enabled("camera-distance-culling"):
         far = 600.0
 
     print("[CameraCulling] Third-person far: ", far)
