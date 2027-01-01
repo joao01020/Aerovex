@@ -134,10 +134,10 @@ func create_material(
 	material.metallic = 0.35
 
 	if emissive:
-		material.emission_enabled = true
+		material.emission_enabled = false
 		material.emission = color
 		material.emission_energy_multiplier = 1.8
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 
 	return material
 

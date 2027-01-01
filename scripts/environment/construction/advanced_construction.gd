@@ -44,7 +44,6 @@ func _ready() -> void:
     create_finished_facades()
     await _startup_checkpoint()
     await create_scoped_construction_details()
-    create_facade_details()
     await _startup_checkpoint()
 
     create_fences()
@@ -79,14 +78,9 @@ func _ready() -> void:
 
     call_deferred("bind_site_lights")
 
-    if (
-        "--disable-advanced-construction-occluders" not in OS.get_cmdline_user_args()
-        and "--disable-occlusion-culling" not in OS.get_cmdline_user_args()
-    ):
-        create_advanced_occluders()
 
     print("[AdvancedConstruction] Floors: ", ADVANCED_FLOORS)
-    print("[AdvancedConstruction] Finished facade levels: ", FINISHED_FLOORS)
+    print("[AdvancedConstruction] Open facade levels: ", ADVANCED_FLOORS)
 
     startup_geometry_complete = true
     startup_geometry_finished.emit()
@@ -196,116 +190,42 @@ func create_large_stairs() -> void:
 
 
 func create_finished_facades() -> void:
-    var bay_width: float = BUILD_WIDTH / 5.0
+    # EARLY_MASONRY_V1
+    # Ground floor masonry only.
+    # Upper floors remain completely exposed.
 
-    for level in range(FINISHED_FLOORS):
-        var base := float(level) * FLOOR_HEIGHT + 0.24
-
-        for side in [-1.0, 1.0]:
-            var z := BUILD_Z + float(side) * BUILD_DEPTH * 0.5
-
-            for bay in range(5):
-                # Main entrance remains open.
-                if level == 0 and side == 1.0 and bay == 2:
-                    continue
-
-                var x := (
-                    -BUILD_WIDTH * 0.5
-                    + (float(bay) + 0.5) * bay_width
-                )
-
-                add_box(
-                    "finished_wall",
-                    Vector3(x, base + 0.40, z),
-                    Vector3(bay_width, 0.80, 0.18)
-                )
-
-                add_box(
-                    "finished_wall",
-                    Vector3(x, base + 2.79, z),
-                    Vector3(bay_width, 0.58, 0.18)
-                )
-
-                add_box(
-                    "finished_wall",
-                    Vector3(
-                        x - bay_width * 0.5 + 0.12,
-                        base + 1.65,
-                        z
-                    ),
-                    Vector3(0.24, 1.90, 0.18)
-                )
-
-                add_box(
-                    "facade_glass",
-                    Vector3(
-                        x + 0.06,
-                        base + 1.70,
-                        z + float(side) * 0.015
-                    ),
-                    Vector3(bay_width - 0.24, 1.80, 0.08)
-                )
-
-    # Side facade panels.
-    var facade_height := FINISHED_FLOORS * FLOOR_HEIGHT
-
-    for side in [-1.0, 1.0]:
-        add_box(
-            "finished_wall",
-            Vector3(
-                float(side) * BUILD_WIDTH * 0.5,
-                (facade_height - 0.02) * 0.5 + 0.24,
-                BUILD_Z
-            ),
-            Vector3(
-                0.20,
-                facade_height - 0.02,
-                BUILD_DEPTH - 0.18
-            ),
-            true
-        )
-
-    # Rear facade collision.
-    add_collision(
-        Vector3(
-            0,
-            facade_height * 0.5 + 0.24,
-            BUILD_Z - BUILD_DEPTH * 0.5
-        ),
-        Vector3(BUILD_WIDTH, facade_height, 0.18)
+    materials["masonry_wall"] = preload(
+        "res://assets/materials/environment/residential_bricks.tres"
     )
 
-    # Front entrance collision sections.
-    for side in [-1.0, 1.0]:
-        add_collision(
-            Vector3(
-                float(side) * 4.2,
-                FLOOR_HEIGHT * 0.5 + 0.24,
-                BUILD_Z + BUILD_DEPTH * 0.5
-            ),
-            Vector3(5.6, FLOOR_HEIGHT, 0.18)
-        )
-
-    add_collision(
-        Vector3(
-            0,
-            FLOOR_HEIGHT * 2.5 + 0.24,
-            BUILD_Z + BUILD_DEPTH * 0.5
-        ),
-        Vector3(BUILD_WIDTH, FLOOR_HEIGHT * 3.0, 0.18)
+    # Rear wall.
+    add_box(
+        "masonry_wall",
+        Vector3(-4.5, 1.24, BUILD_Z - 4.6),
+        Vector3(3.4, 2.0, 0.18),
+        true
     )
 
-    # Masonry on unfinished upper floors.
-    for level in range(FINISHED_FLOORS, ADVANCED_FLOORS):
-        create_brick_wall(
-            Vector3(
-                -4.5,
-                float(level) * FLOOR_HEIGHT + 0.24,
-                BUILD_Z - 4.6
-            ),
-            3.4,
-            5
-        )
+    # Partial front wall.
+    # Preserve central mission access.
+    add_box(
+        "masonry_wall",
+        Vector3(-4.5, 0.84, BUILD_Z + 4.6),
+        Vector3(3.4, 1.2, 0.18),
+        true
+    )
+
+    # Partial side wall.
+    add_box(
+        "masonry_wall",
+        Vector3(-6.7, 0.99, BUILD_Z + 2.5),
+        Vector3(0.18, 1.5, 3.0),
+        true
+    )
+
+    print("[AdvancedConstruction] Early masonry stage.")
+    print("[AdvancedConstruction] Masonry walls: 3")
+    print("[AdvancedConstruction] Upper floors exposed.")
 
 
 func create_upper_scaffolding() -> void:

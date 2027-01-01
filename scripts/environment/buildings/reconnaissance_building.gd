@@ -26,6 +26,8 @@ const FLOOR_COLOR := Color("#777d82")
 
 var materials: Dictionary = {}
 
+var corp_animation_tweens: Array[Tween] = []
+
 var facade_frame_parts: Array[MeshInstance3D] = []
 var rooftop_detail_parts: Array[MeshInstance3D] = []
 var solid_building_parts: Array[Dictionary] = []
@@ -62,10 +64,16 @@ const ROOFTOP_DETAIL_NAMES = [
 
 
 func _ready() -> void:
-    create_structure()
-    create_facade()
-    create_entrances()
-    CorporateFacade.new().generate(self, Vector3.ZERO, WIDTH, DEPTH)
+    if "--preview-corp-brutalist" in OS.get_cmdline_user_args():
+        preload(
+            "res://scripts/environment/buildings/corporate/brutalist_architecture.gd"
+        ).new().generate(self)
+    else:
+        create_structure()
+        create_facade()
+        create_entrances()
+        CorporateFacade.new().generate(self, Vector3.ZERO, WIDTH, DEPTH)
+
     create_rooftop()
 
     if "--disable-reconnaissance-batching" not in OS.get_cmdline_user_args():
@@ -80,6 +88,11 @@ func _ready() -> void:
     solid_building_parts.clear()
     rooftop_detail_parts.clear()
     facade_frame_parts.clear()
+
+    if "--preview-corp-raw" in OS.get_cmdline_user_args():
+        apply_raw_materials()
+
+    apply_corp_diagnostics()
 
     print("[Reconnaissance] Commercial building initialized")
 
@@ -356,8 +369,8 @@ func create_indicator(
 
     var material := StandardMaterial3D.new()
     material.albedo_color = color
-    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    material.emission_enabled = true
+    material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+    material.emission_enabled = false
     material.emission = color
     material.emission_energy_multiplier = 1.5
 
@@ -512,6 +525,7 @@ func enhance_rooftop_antenna() -> void:
     )
 
     var tween := create_tween().set_loops()
+    corp_animation_tweens.append(tween)
     tween.tween_callback(beacon.show)
     tween.tween_interval(0.35)
     tween.tween_callback(beacon.hide)
@@ -596,6 +610,7 @@ func create_rooftop_exhaust(
     rotor.add_child(hub)
 
     var tween := rotor.create_tween().set_loops()
+    corp_animation_tweens.append(tween)
     tween.tween_property(
         rotor,
         "rotation:y",
@@ -990,3 +1005,144 @@ func batch_solid_building_parts() -> void:
         " | Saved: ", original - batches,
         " | Collisions preserved: ", preserved_collisions
     )
+
+
+# Lightweight visual diagnostic.
+# Preserve geometry, collisions and mission dependencies.
+func apply_raw_materials() -> void:
+    var cache: Dictionary = {}
+    var surfaces := 0
+
+    for node in find_children(
+        "*", "MeshInstance3D", true, false
+    ):
+        var visual := node as MeshInstance3D
+
+        if visual.mesh == null:
+            continue
+
+        if not visual.is_visible_in_tree():
+            continue
+
+        var override := visual.material_override
+        visual.material_override = null
+
+        for index in range(visual.mesh.get_surface_count()):
+            var original: Material = override
+
+            if original == null:
+                original = visual.get_active_material(index)
+
+            var color := Color("#858585")
+
+            if original is StandardMaterial3D:
+                color = original.albedo_color
+
+            color.a = 1.0
+
+            if not cache.has(color):
+                var material := StandardMaterial3D.new()
+
+                material.albedo_color = color
+                material.shading_mode = (
+                    BaseMaterial3D.SHADING_MODE_UNSHADED
+                )
+                material.transparency = (
+                    BaseMaterial3D.TRANSPARENCY_DISABLED
+                )
+                material.metallic = 0.0
+                material.roughness = 1.0
+                material.normal_enabled = false
+                material.emission_enabled = false
+
+                cache[color] = material
+
+            visual.set_surface_override_material(
+                index,
+                cache[color] as Material
+            )
+
+            surfaces += 1
+
+    print("[CorpRaw] Raw materials enabled.")
+    print("[CorpRaw] Surfaces replaced: ", surfaces)
+    print("[CorpRaw] Shared materials: ", cache.size())
+    print("[CorpRaw] Geometry and physics preserved.")
+
+
+# Temporary performance diagnostics.
+func apply_corp_diagnostics() -> void:
+    var args := OS.get_cmdline_user_args()
+
+    var visuals := find_children(
+        "*", "GeometryInstance3D", true, false
+    )
+
+    var bodies := find_children(
+        "*", "StaticBody3D", true, false
+    )
+
+    var shapes := find_children(
+        "*", "CollisionShape3D", true, false
+    )
+
+    var visible_count := 0
+    var hidden_count := 0
+    var triangles := 0
+
+    for node in visuals:
+        var visual := node as GeometryInstance3D
+
+        if visual.is_visible_in_tree():
+            visible_count += 1
+
+            if visual is MeshInstance3D:
+                var mesh: Mesh = visual.mesh
+
+                if mesh != null:
+                    for i in range(mesh.get_surface_count()):
+                        var arrays := mesh.surface_get_arrays(i)
+
+                        if arrays.is_empty():
+                            continue
+
+                        var indices = arrays[Mesh.ARRAY_INDEX]
+                        var vertices = arrays[Mesh.ARRAY_VERTEX]
+
+                        if indices != null and not indices.is_empty():
+                            triangles += int(indices.size() / 3.0)
+                        elif vertices != null:
+                            triangles += int(vertices.size() / 3.0)
+        else:
+            hidden_count += 1
+
+    print("[CorpAudit] Visible geometry: ", visible_count)
+    print("[CorpAudit] Hidden geometry: ", hidden_count)
+    print("[CorpAudit] Mesh triangles: ", triangles)
+    print("[CorpAudit] Static bodies: ", bodies.size())
+    print("[CorpAudit] Collision shapes: ", shapes.size())
+
+    if "--benchmark-corp-no-visuals" in args:
+        for node in visuals:
+            node.hide()
+
+        print("[CorpAudit] Visual geometry disabled.")
+
+    if "--benchmark-corp-no-physics" in args:
+        for node in shapes:
+            var shape := node as CollisionShape3D
+            shape.set_deferred("disabled", true)
+
+        print("[CorpAudit] Physics disabled for testing.")
+
+    if "--benchmark-corp-no-animation" in args:
+        var paused := 0
+
+        for tween in get_tree().get_processed_tweens():
+            # Only pause tweens created by this building
+            # through the dedicated diagnostic hooks below.
+            if corp_animation_tweens.has(tween):
+                tween.pause()
+                paused += 1
+
+        print("[CorpAudit] Paused animations: ", paused)
