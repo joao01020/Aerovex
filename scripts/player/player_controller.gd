@@ -1,5 +1,38 @@
 extends CharacterBody3D
 
+const PlayerFatigue = preload(
+    "res://scripts/player/player_fatigue.gd"
+)
+
+const FatigueFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
+signal fatigue_stage_changed(stage: int)
+
+var fatigue := PlayerFatigue.new()
+
+var fatigue_enabled := FatigueFeatures.enabled(
+    "player-fatigue"
+)
+
+var fatigue_atmosphere: Node
+var fatigue_timer: Timer
+
+var fatigue_warnings_enabled := FatigueFeatures.enabled(
+    "player-fatigue-warnings"
+)
+
+var rest_quality_enabled := FatigueFeatures.enabled(
+    "player-rest-quality"
+)
+
+var last_warned_stage := 0
+var fatigue_warning_layer: CanvasLayer
+var fatigue_warning_label: Label
+var fatigue_warning_timer: Timer
+
+
 @export var walk_speed: float = 4.5
 @export var sprint_speed: float = 7.0
 @export var jump_velocity: float = 4.5
@@ -108,6 +141,12 @@ func _physics_process(delta: float) -> void:
     if controls_enabled and Input.is_physical_key_pressed(KEY_SHIFT):
         speed = sprint_speed
 
+        if fatigue_enabled:
+            speed *= fatigue.sprint_multiplier
+
+    elif fatigue_enabled:
+        speed *= fatigue.walk_multiplier
+
     velocity.x = move_toward(
         velocity.x,
         direction.x * speed,
@@ -160,6 +199,9 @@ func update_hardware_camera(delta: float) -> void:
 
 
 func _ready() -> void:
+    if fatigue_enabled:
+        call_deferred("_setup_fatigue")
+
     _initialize_jump_audio()
     call_deferred("_setup_footsteps")
 
@@ -206,4 +248,207 @@ func _move_with_jump_audio() -> void:
             jump_audio_player.call(
                 "play_landing",
                 absf(vertical_speed)
+            )
+
+
+func _setup_fatigue() -> void:
+    fatigue_atmosphere = get_node_or_null(
+        "../Atmosphere"
+    )
+
+    if not is_instance_valid(fatigue_atmosphere):
+        return
+
+    fatigue_timer = Timer.new()
+    fatigue_timer.name = "FatigueTimer"
+    fatigue_timer.wait_time = 0.5
+    fatigue_timer.timeout.connect(_update_fatigue)
+
+    add_child(fatigue_timer)
+
+    if fatigue_warnings_enabled:
+        _create_fatigue_warning()
+
+    _update_fatigue()
+    fatigue_timer.start()
+
+    print("[PlayerFatigue] Enabled")
+
+
+func _update_fatigue() -> void:
+    if not is_instance_valid(fatigue_atmosphere):
+        return
+
+    var hour := float(
+        fatigue_atmosphere.get("current_hour")
+    )
+
+    var previous_stage := fatigue.stage
+
+    fatigue.update(hour)
+
+    if fatigue_warnings_enabled:
+        _update_fatigue_warning()
+
+    if previous_stage != fatigue.stage:
+        fatigue_stage_changed.emit(
+            int(fatigue.stage)
+        )
+
+        print(
+            "[PlayerFatigue] Status: ",
+            fatigue.get_status(),
+            " | Energy: ",
+            snappedf(fatigue.energy, 0.1),
+            " | Walk: ",
+            fatigue.walk_multiplier,
+            " | Sprint: ",
+            fatigue.sprint_multiplier
+        )
+
+
+func get_fatigue_information() -> Dictionary:
+    return fatigue.get_information()
+
+
+func restore_player_rest(quality: float = 1.0) -> void:
+    var previous_stage := fatigue.stage
+
+    fatigue.restore_rest(
+        quality if rest_quality_enabled else 1.0
+    )
+
+    last_warned_stage = 0
+
+    if fatigue_warnings_enabled:
+        if fatigue.rest_quality < 0.90:
+            _show_fatigue_warning(
+                "Dormir na rua foi uma péssima ideia. Ainda estou cansado."
+            )
+        else:
+            _show_fatigue_warning(
+                "Descansei bem. Estou pronto para mais uma noite."
+            )
+
+    if previous_stage != fatigue.stage:
+        fatigue_stage_changed.emit(
+            int(fatigue.stage)
+        )
+
+
+func _create_fatigue_warning() -> void:
+    fatigue_warning_layer = CanvasLayer.new()
+    fatigue_warning_layer.name = "FatigueWarnings"
+    fatigue_warning_layer.layer = 20
+
+    add_child(fatigue_warning_layer)
+
+    var root := Control.new()
+    root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    fatigue_warning_layer.add_child(root)
+
+    root.set_anchors_and_offsets_preset(
+        Control.PRESET_FULL_RECT
+    )
+
+    fatigue_warning_label = Label.new()
+
+    root.add_child(fatigue_warning_label)
+
+    fatigue_warning_label.set_anchors_and_offsets_preset(
+        Control.PRESET_CENTER_BOTTOM
+    )
+
+    fatigue_warning_label.offset_left = -320.0
+    fatigue_warning_label.offset_right = 320.0
+    fatigue_warning_label.offset_top = -145.0
+    fatigue_warning_label.offset_bottom = -90.0
+
+    fatigue_warning_label.horizontal_alignment = (
+        HORIZONTAL_ALIGNMENT_CENTER
+    )
+
+    fatigue_warning_label.vertical_alignment = (
+        VERTICAL_ALIGNMENT_CENTER
+    )
+
+    fatigue_warning_label.autowrap_mode = (
+        TextServer.AUTOWRAP_WORD_SMART
+    )
+
+    fatigue_warning_label.mouse_filter = (
+        Control.MOUSE_FILTER_IGNORE
+    )
+
+    fatigue_warning_label.add_theme_font_size_override(
+        "font_size", 19
+    )
+
+    fatigue_warning_label.add_theme_color_override(
+        "font_color", Color("#e2e8f0")
+    )
+
+    fatigue_warning_label.add_theme_color_override(
+        "font_outline_color", Color.BLACK
+    )
+
+    fatigue_warning_label.add_theme_constant_override(
+        "outline_size", 5
+    )
+
+    fatigue_warning_label.hide()
+
+    fatigue_warning_timer = Timer.new()
+    fatigue_warning_timer.one_shot = true
+    fatigue_warning_timer.wait_time = 5.0
+
+    fatigue_warning_timer.timeout.connect(
+        fatigue_warning_label.hide
+    )
+
+    add_child(fatigue_warning_timer)
+
+
+func _show_fatigue_warning(message: String) -> void:
+    if not is_instance_valid(fatigue_warning_label):
+        return
+
+    fatigue_warning_label.text = message
+    fatigue_warning_label.show()
+    fatigue_warning_timer.start()
+
+
+func _update_fatigue_warning() -> void:
+    var current_stage := int(fatigue.stage)
+
+    if current_stage <= last_warned_stage:
+        return
+
+    last_warned_stage = current_stage
+
+    match fatigue.stage:
+        PlayerFatigue.Stage.DROWSY:
+            _show_fatigue_warning(
+                "Estou começando a sentir sono."
+            )
+
+        PlayerFatigue.Stage.TIRED:
+            _show_fatigue_warning(
+                "Estou ficando cansado. Melhor terminar o que estou fazendo."
+            )
+
+        PlayerFatigue.Stage.VERY_TIRED:
+            _show_fatigue_warning(
+                "Preciso voltar para casa e descansar."
+            )
+
+        PlayerFatigue.Stage.EXHAUSTED:
+            _show_fatigue_warning(
+                "Já está amanhecendo. Não posso ficar muito mais tempo acordado."
+            )
+
+        PlayerFatigue.Stage.CRITICAL:
+            _show_fatigue_warning(
+                "Mal consigo manter os olhos abertos."
             )

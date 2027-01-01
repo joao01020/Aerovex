@@ -2012,6 +2012,13 @@ func get_battery_warning() -> String:
 
 
 func toggle_manual_return() -> void:
+    if (
+        return_to_home.active()
+        and return_to_home.reason == "PLAYER_FATIGUE"
+    ):
+        print("[RTH] Fatigue return cancellation blocked")
+        return
+
     if not return_to_home.enabled:
         return
 
@@ -2191,3 +2198,48 @@ func finish_maintenance(
     )
 
     return true
+
+
+func request_fatigue_return() -> bool:
+    if stored or damage_system.destroyed:
+        return false
+
+    if not aircraft_state.is_flying():
+        return false
+
+    if battery_failsafe.emergency_landing():
+        return false
+
+    if not return_to_home.enabled:
+        return false
+
+    if return_to_home.active():
+        return true
+
+    update_altitude_ceiling(0.1)
+
+    var accepted := return_to_home.request_return(
+        global_position,
+        get_effective_max_altitude(),
+        "PLAYER_FATIGUE"
+    )
+
+    if accepted:
+        rth_navigation.reset()
+
+        print("[PlayerFatigue] Preventive RTH requested")
+
+    return accepted
+
+
+func fatigue_flight_resolved() -> bool:
+    if stored:
+        return true
+
+    if damage_system.destroyed:
+        return true
+
+    return (
+        grounded
+        and not aircraft_state.is_flying()
+    )

@@ -1,5 +1,9 @@
 extends CanvasLayer
 
+const ClockFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
 @export var atmosphere: Node
 
 var display: Label
@@ -8,6 +12,11 @@ var update_timer := 0.0
 
 
 func _ready() -> void:
+    if ClockFeatures.enabled("hide-world-clock"):
+        hide()
+        set_process(false)
+        return
+
     layer = 5
 
     var panel := PanelContainer.new()

@@ -1,5 +1,12 @@
 extends CanvasLayer
 
+const NocturnalFeatures = preload(
+    "res://scripts/core/config/feature_flags.gd"
+)
+
+const NIGHT_REAL_SECONDS := 2400.0
+const PLAYABLE_NIGHT_HOURS := 7.0
+
 const NightCycle = preload(
     "res://scripts/world/night_cycle.gd"
 )
@@ -16,6 +23,24 @@ signal sleep_finished(current_night: int)
 var night_cycle := NightCycle.new()
 var sleeping: bool = false
 
+const FATIGUE_RETURN_HOUR := 5.5
+const FORCED_SLEEP_HOUR := 6.0
+const STREET_REST_QUALITY := 0.65
+
+var forced_sleep_enabled := (
+    NocturnalFeatures.enabled("player-fatigue")
+    and NocturnalFeatures.enabled("player-forced-sleep")
+)
+
+var forced_rest := false
+var dawn_pending := false
+var fatigue_return_requested := false
+
+var nocturnal_timer: Timer
+
+@onready var drone = $"../Drone"
+
+
 var overlay: ColorRect
 var subtitle: Label
 
@@ -29,11 +54,30 @@ func _ready() -> void:
 
     atmosphere.cycle_duration = 86400.0
 
+    if NocturnalFeatures.enabled("nocturnal-time-scale"):
+        atmosphere.cycle_duration = (
+            NIGHT_REAL_SECONDS * 24.0
+            / PLAYABLE_NIGHT_HOURS
+        )
+
     atmosphere.current_hour = night_cycle.get_wake_hour()
     atmosphere.time_paused = false
     atmosphere.update_atmosphere()
 
     atmosphere.set_process_unhandled_key_input(false)
+
+    if forced_sleep_enabled:
+        nocturnal_timer = Timer.new()
+        nocturnal_timer.name = "NocturnalTimer"
+        nocturnal_timer.wait_time = 0.25
+        nocturnal_timer.timeout.connect(
+            update_nocturnal_cycle
+        )
+
+        add_child(nocturnal_timer)
+        nocturnal_timer.start()
+
+        print("[NocturnalCycle] Enabled")
 
     print("[Sleep] Service initialized.")
 
@@ -52,6 +96,7 @@ func request_sleep() -> bool:
     if not can_sleep():
         return false
 
+    forced_rest = false
     sleeping = true
 
     call_deferred("perform_sleep")
@@ -130,6 +175,23 @@ func perform_sleep() -> void:
 
     var current_night := night_cycle.advance_night()
 
+    if NocturnalFeatures.enabled("player-fatigue"):
+        if player.has_method("restore_player_rest"):
+            var quality := (
+                STREET_REST_QUALITY if forced_rest
+                else 1.0
+            )
+
+            player.call("restore_player_rest", quality)
+
+            print("[Sleep] Rest quality: ", quality)
+
+    subtitle.text = (
+        "Você adormeceu de exaustão."
+        if forced_rest
+        else "Uma noite depois."
+    )
+
     subtitle.show()
 
     await get_tree().create_timer(1.5).timeout
@@ -156,6 +218,9 @@ func perform_sleep() -> void:
     )
 
     sleeping = false
+    forced_rest = false
+    dawn_pending = false
+    fatigue_return_requested = false
 
     sleep_finished.emit(current_night)
 
@@ -225,3 +290,61 @@ func create_label(
     parent.add_child(label)
 
     return label
+
+
+func update_nocturnal_cycle() -> void:
+    if sleeping:
+        return
+
+    var hour := float(atmosphere.current_hour)
+
+    var elapsed := fposmod(
+        hour - night_cycle.get_wake_hour(),
+        24.0
+    )
+
+    # Preventive return before the sleep deadline.
+    if elapsed >= 6.5:
+        if drone.is_flying():
+            if not fatigue_return_requested:
+                fatigue_return_requested = bool(
+                    drone.request_fatigue_return()
+                )
+
+    # Freeze the world clock at dawn.
+    if elapsed >= 7.0 and not dawn_pending:
+        dawn_pending = true
+
+        atmosphere.current_hour = FORCED_SLEEP_HOUR
+        atmosphere.time_paused = true
+        atmosphere.update_atmosphere()
+
+        print("[NocturnalCycle] Dawn limit reached")
+
+    if not dawn_pending:
+        return
+
+    # Never advance the night while the drone
+    # is still performing an unresolved flight.
+    if not drone.fatigue_flight_resolved():
+        return
+
+    # Wait for existing interfaces to close normally.
+    if desktop.desktop_open or inventory.inventory_open:
+        return
+
+    if controls.current_mode != controls.ControlMode.PLAYER:
+        controls.activate_player()
+
+    if not player.controls_enabled:
+        return
+
+    if not can_sleep():
+        return
+
+    forced_rest = true
+    sleeping = true
+
+    print("[Sleep] Involuntary rest requested")
+
+    call_deferred("perform_sleep")
