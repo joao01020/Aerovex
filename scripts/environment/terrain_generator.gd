@@ -148,6 +148,11 @@ func get_base_height(x: float, z: float) -> float:
     return RiverLayout.shape_height(x, z, original_height)
 
 
+var urban_terrain_layout = preload(
+    "res://scripts/environment/layout/urban_terrain_layout.gd"
+).new()
+
+
 func get_height(x: float, z: float) -> float:
     var height := SubstationLayout.shape_height(
         x,
@@ -174,7 +179,39 @@ func get_height(x: float, z: float) -> float:
 
     height = AvenueLayout.shape_height(x, z, height)
     height = shape_overpass_terrain(x, z, height)
-    return RailwayLayout.shape_height(x, height)
+    height = RailwayLayout.shape_height(x, height)
+
+    # Final western urban grading.
+    if (
+        "--preview-western-expansion" in OS.get_cmdline_user_args()
+        and x >= -130.0 and x <= -86.0
+        and z >= -66.0 and z <= 30.0
+    ):
+        var protection := 1.0
+
+        for route_index in road_profiles:
+            var profile: RoadProfile = road_profiles[route_index]
+            var sample := profile.get_nearest_sample(position)
+
+            protection = minf(
+                protection,
+                smoothstep(5.0, 12.0, sample.x)
+            )
+
+        var graded := grade_western_urban_terrain(x, z, height)
+        height = lerpf(height, graded, protection)
+
+
+    # Greater Sao Paulo urban terrain layout.
+    if "--preview-north-plateau" in OS.get_cmdline_user_args():
+        height = urban_terrain_layout.shape_height(
+            x,
+            z,
+            height,
+            road_profiles
+        )
+
+    return height
 
 
 func hill(
@@ -275,6 +312,13 @@ func generate_terrain() -> void:
         "distribution_world_size",
         terrain_size
     )
+
+    if "--preview-residential-ground" in OS.get_cmdline_user_args():
+        material.set_shader_parameter(
+            "residential_lawn_strength",
+            0.60
+        )
+
 
     var visual := MeshInstance3D.new()
     visual.name = "TerrainMesh"
@@ -413,6 +457,7 @@ func _build_urban_render_mesh(
 ) -> ArrayMesh:
 
     const CLEARANCE := 0.25
+    const RESIDENTIAL_CLEARANCE := 0.01
 
     var layout = preload(
         "res://scripts/environment/layout/organic_residential_layout.gd"
@@ -482,6 +527,30 @@ func _build_urban_render_mesh(
         arrays[Mesh.ARRAY_VERTEX]
     )
 
+    # Western expansion visual clearance.
+    var western_segments: Array[Vector4] = []
+
+    if "--preview-western-expansion" in OS.get_cmdline_user_args():
+        var expansion = preload(
+            "res://scripts/environment/layout/western_expansion_layout.gd"
+        )
+
+        var generator = preload(
+            "res://scripts/environment/layout/urban_road_generator.gd"
+        ).new()
+
+        for route in expansion.get_expansion_routes():
+            var curve: Curve3D = generator.create_curve(route)
+            var samples := curve.get_baked_points()
+
+            for i in range(samples.size() - 1):
+                var a := samples[i]
+                var b := samples[i + 1]
+
+                western_segments.append(
+                    Vector4(a.x, a.z, b.x, b.z)
+                )
+
     var modified := 0
 
     for i in range(vertices.size()):
@@ -544,6 +613,42 @@ func _build_urban_render_mesh(
                     )
                 )
 
+        # Lower the visual terrain relative to its original height.
+        if (
+            not western_segments.is_empty()
+            and point.x >= -125.0
+            and point.x <= -86.0
+            and point.y >= -70.0
+            and point.y <= 34.0
+        ):
+            var western_distance := INF
+
+            for segment in western_segments:
+                var a := Vector2(segment.x, segment.y)
+                var b := Vector2(segment.z, segment.w)
+
+                var closest := Geometry2D.get_closest_point_to_segment(
+                    point, a, b
+                )
+
+                western_distance = minf(
+                    western_distance,
+                    point.distance_to(closest)
+                )
+
+            var western_radius := 6.5 * 0.5 + 1.8
+
+            var western_weight := 1.0 - smoothstep(
+                western_radius + padding,
+                western_radius + padding + feather,
+                western_distance
+            )
+
+            if western_weight > 0.0:
+                vertex.y -= 0.30 * western_weight
+                vertices[i] = vertex
+                modified += 1
+
         if distance >= padding + feather:
             continue
 
@@ -553,9 +658,23 @@ func _build_urban_render_mesh(
             distance
         )
 
+        # Keep flat residential terrain aligned with
+        # houses, NPCs and the original collision mesh.
+        var clearance := CLEARANCE
+
+        var residential_area := (
+            point.x >= 22.0 - grid_step
+            and point.x <= 86.0 + grid_step
+            and point.y >= -50.0 - grid_step
+            and point.y <= 50.0 + grid_step
+        )
+
+        if residential_area and absf(vertex.y) <= 0.001:
+            clearance = RESIDENTIAL_CLEARANCE
+
         var target := minf(
             vertex.y,
-            -CLEARANCE
+            -clearance
         )
 
         var corrected := lerpf(
@@ -580,6 +699,47 @@ func _build_urban_render_mesh(
 
     print("[UrbanTerrain] Corrected vertices: ", modified)
     print("[UrbanTerrain] Asphalt clearance: ", CLEARANCE)
+    print("[UrbanTerrain] Residential clearance: ", RESIDENTIAL_CLEARANCE)
     print("[UrbanTerrain] Original collision preserved.")
 
     return result
+
+
+func grade_western_urban_terrain(
+    x: float,
+    z: float,
+    original_height: float
+) -> float:
+    var blend_distance := 12.0
+
+    var distance_x := maxf(
+        maxf(-118.0 - x, x + 86.0),
+        0.0
+    )
+
+    var distance_z := maxf(
+        maxf(-54.0 - z, z - 18.0),
+        0.0
+    )
+
+    var distance := Vector2(
+        distance_x,
+        distance_z
+    ).length()
+
+    if distance >= blend_distance:
+        return original_height
+
+    var weight := 1.0 - smoothstep(
+        0.0,
+        blend_distance,
+        distance
+    )
+
+    var target_height := -0.15
+
+    return lerpf(
+        original_height,
+        target_height,
+        weight
+    )

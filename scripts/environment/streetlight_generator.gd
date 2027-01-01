@@ -124,6 +124,13 @@ func create_pole(
 	base: Vector3,
 	direction: Vector3
 ) -> void:
+	var city := get_node_or_null("../City")
+
+	if city != null and city.has_method("is_urban_cleanup_point"):
+		if city.call("is_urban_cleanup_point", base):
+			print("[UrbanCleanup] Streetlight removed: ", base)
+			return
+
 	pole_bases.append(base)
 
 	add_geometry(

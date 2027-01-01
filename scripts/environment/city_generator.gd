@@ -173,6 +173,11 @@ func _ready() -> void:
     create_residential_windows_batch()
     await startup_render_checkpoint()
     await create_roads()
+
+    if "--preview-urban-roundabout" in OS.get_cmdline_user_args():
+        preload(
+            "res://scripts/environment/layout/urban_roundabout_generator.gd"
+        ).new().generate(self)
     await startup_render_checkpoint()
 
     if (
@@ -231,6 +236,9 @@ func _ready() -> void:
     create_industrial_gate_batch()
     await startup_render_checkpoint()
     residential_doors.create_batches()
+
+    if "--preview-residential-walkways" in OS.get_cmdline_user_args():
+        residential_walkways.build(self)
     await startup_render_checkpoint()
     residential_details.create_meter_batches()
     await startup_render_checkpoint()
@@ -571,6 +579,10 @@ const ResidentialRoof = preload(
 )
 
 var residential_generator := ResidentialGenerator.new()
+
+var residential_walkways = preload(
+    "res://scripts/environment/layout/residential_walkway_generator.gd"
+).new()
 var residential_roof := ResidentialRoof.new()
 
 
@@ -709,6 +721,20 @@ func create_house(origin: Vector3) -> void:
                 origin, base, size_value
             )
 
+            if "--preview-residential-walkways" in OS.get_cmdline_user_args():
+                var has_fence := (
+                    origin.distance_to(
+                        Vector3(42.5, 0, 6.5)
+                    ) < 0.1
+                )
+
+                residential_walkways.register_entrance(
+                    origin,
+                    base,
+                    size_value,
+                    has_fence
+                )
+
             residential_details.generate_power_meter(
                 origin,
                 base,
@@ -738,17 +764,29 @@ func create_residential_volume(
     color: Color
 ) -> void:
 
+    const RESIDENTIAL_FOUNDATION_EXTENSION := 0.23
+
+    var wall_size := size_value
+
+    var wall_center := base + Vector3(
+        0, size_value.y * 0.5 + 0.2, 0
+    )
+
+    # Extend ground-floor walls into the terrain.
+    # Preserve roof, windows, doors and upper floors.
+    if is_equal_approx(base.y, house_origin.y):
+        wall_size.y += RESIDENTIAL_FOUNDATION_EXTENSION
+        wall_center.y -= RESIDENTIAL_FOUNDATION_EXTENSION * 0.5
+
     foundation_ao.register_volume(
-        base + Vector3(
-            0, size_value.y * 0.5 + 0.2, 0
-        ),
-        size_value,
+        wall_center,
+        wall_size,
         true
     )
 
     create_box(
-        base + Vector3(0, size_value.y * 0.5 + 0.2, 0),
-        size_value,
+        wall_center,
+        wall_size,
         color,
         true
     )
@@ -893,6 +931,11 @@ const IndustrialFactory = preload(
 func create_industrial_block(origin: Vector3) -> void:
     var height := rng.randf_range(5.0, 8.0)
 
+    if is_cleared_northern_plot(origin):
+        print("[UrbanCleanup] Industrial lot cleared: ", origin)
+        return
+
+
     if (
         "--enable-laboratory" in OS.get_cmdline_user_args()
         and origin.distance_to(LaboratoryLayout.POSITION) < 0.1
@@ -909,7 +952,11 @@ func create_industrial_block(origin: Vector3) -> void:
         return
 
     if origin.distance_to(DataCenter.POSITION) < 0.1:
-        DataCenter.new().generate(self, origin)
+        if "--restore-data-center" in OS.get_cmdline_user_args():
+            DataCenter.new().generate(self, origin)
+        else:
+            print("[UrbanCleanup] Data center removed: ", origin)
+
         return
 
     if origin.distance_to(IndustrialStorage.STORAGE_POSITION) < 0.1:
@@ -960,6 +1007,17 @@ const FootballCourt = preload(
 
 
 func create_park_block(origin: Vector3, park_index: int) -> void:
+    if (
+        is_cleared_southern_plot(origin)
+        and park_index != FootballCourt.PARK_INDEX
+    ):
+        # Preserve the original city RNG sequence.
+        for i in range(4):
+            rng.randf_range(2.5, 3.5)
+
+        print("[UrbanCleanup] Southern park removed: ", origin)
+        return
+
     create_park_ground(origin)
     if park_index == FootballCourt.PARK_INDEX:
         FootballCourt.new().generate(self, origin)
@@ -1210,7 +1268,7 @@ func create_roads() -> void:
 
                 if not worn_vertical and not (
                     road > 22.0 and absf(p) < 50.0
-                ) and not is_pedestrian_street(road, p):
+                ) and not is_pedestrian_street(road, p) and not is_urban_cleanup_point(Vector3(road, 0, p)):
                     create_box(
                         Vector3(road, 0.015, p),
                         Vector3(marking_width, marking_height, marking_length),
@@ -1220,7 +1278,7 @@ func create_roads() -> void:
 
                 if not worn_horizontal and not (
                     p > 22.0 and absf(road) < 50.0
-                ):
+                ) and not is_urban_cleanup_point(Vector3(p, 0, road)):
                     create_box(
                         Vector3(p, 0.015, road),
                         Vector3(marking_length, marking_height, marking_width),
@@ -1237,6 +1295,20 @@ func create_roads() -> void:
     create_worn_road_segment(
         vertical_start, extent, vertical_road, false
     )
+
+    if "--preview-western-expansion" in OS.get_cmdline_user_args():
+        var expansion = preload(
+            "res://scripts/environment/layout/western_expansion_layout.gd"
+        )
+
+        var generator = preload(
+            "res://scripts/environment/layout/urban_road_generator.gd"
+        ).new()
+
+        for route in expansion.get_expansion_routes():
+            generator.generate(self, route, 6.5)
+
+        print("[UrbanExpansion] Western connections generated.")
 
     await startup_render_checkpoint()
     create_northern_road(extent)
@@ -1381,6 +1453,9 @@ func create_crosswalks(road_centers: Array[float]) -> void:
                     if worn and paint_rng.randf() < 0.5:
                         angle += PI
 
+                    if is_urban_cleanup_point(position_value):
+                        continue
+
                     var transform_value := Transform3D(
                         Basis(Vector3.UP, angle),
                         position_value
@@ -1463,37 +1538,10 @@ func create_worn_road_segment(
     road: float,
     horizontal: bool
 ) -> void:
-    var length := end - start
+    # Legacy worn-road visual removed.
+    # Base road surface remains unchanged.
+    pass
 
-    if length <= 0.0:
-        return
-
-    var mesh := PlaneMesh.new()
-    mesh.size = Vector2(road_width, length)
-
-    var material := preload(
-        "res://assets/materials/environment/asphalt_worn.tres"
-    ).duplicate() as StandardMaterial3D
-
-    material.uv1_scale = Vector3(
-        1.0, length / road_width, 1.0
-    )
-
-    var visual := MeshInstance3D.new()
-    visual.name = "WornRoadSegment"
-    visual.mesh = mesh
-    visual.material_override = material
-    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-    var midpoint := (start + end) / 2.0
-
-    if horizontal:
-        visual.position = Vector3(midpoint, 0.009, road)
-        visual.rotation.y = PI / 2.0
-    else:
-        visual.position = Vector3(road, 0.009, midpoint)
-
-    add_child(visual)
 
 
 func create_box(
@@ -1695,81 +1743,24 @@ func create_glass_batch() -> void:
 
     var material := ShaderMaterial.new()
 
-    if "--enable-optimized-glass" in OS.get_cmdline_user_args():
-        material.shader = preload(
-            "res://assets/shaders/building_glass_optimized.gdshader"
-        )
-
-        var noise := FastNoiseLite.new()
-        noise.seed = 2026
-        noise.noise_type = FastNoiseLite.TYPE_VALUE
-        noise.frequency = 0.03125
-        noise.fractal_type = FastNoiseLite.FRACTAL_NONE
-
-        var cloud_texture := NoiseTexture2D.new()
-        cloud_texture.width = 512
-        cloud_texture.height = 512
-        cloud_texture.seamless = true
-        cloud_texture.generate_mipmaps = true
-        cloud_texture.noise = noise
-
-        material.set_shader_parameter(
-            "cloud_noise",
-            cloud_texture
-        )
-
-        print("[Glass] Optimized shader enabled")
-    else:
-        material.shader = preload(
-            "res://assets/shaders/building_glass.gdshader"
-        )
+    material.shader = preload(
+        "res://assets/shaders/building_glass_simple.gdshader"
+    )
 
     mesh.material = material
     shared_glass_material = material
 
-    # Apply individual commercial lighting profiles.
-
-    preload(
-        "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
-    ).apply_profiles(
-        preload("res://scripts/environment/buildings/commercial/commercial_complex.gd").profile_transforms(glass_transforms),
-        glass_colors
-    )
-
-    var profiles = preload(
-        "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
-    )
-
-    preload(
-        "res://scripts/environment/buildings/commercial/small_commercial_night_profiles.gd"
-    ).apply(
-        glass_transforms,
-        glass_colors,
-        small_commercial_glass_groups,
-        city_seed,
-        profiles.pair_count(glass_colors)
-    )
+    # Disable commercial window activity.
     small_commercial_glass_groups.clear()
 
+    set_meta("commercial_pair_count", 0)
     set_meta(
         "commercial_window_positions",
-        preload(
-            "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
-        ).pair_positions(
-            glass_transforms,
-            glass_colors
-        )
+        PackedVector3Array()
     )
 
-
-    set_meta(
-        "commercial_pair_count",
-        preload(
-            "res://scripts/environment/buildings/commercial/night_window_profiles.gd"
-        ).pair_count(glass_colors)
-    )
-
-
+    print("[Glass] Lightweight commercial material enabled.")
+    print("[Glass] Commercial window activity disabled.")
 
     if spatial_batching_enabled and streaming_chunk_config != null and streaming_chunk_config.is_valid():
         var count := spatial_batcher.create_world_batches(
@@ -1876,6 +1867,18 @@ func create_asphalt_surface() -> void:
 
     var sections := SubwayLayout.subtract_entrance(commercial_area)
 
+    if (
+        "--preview-northern-cleanup" in OS.get_cmdline_user_args()
+        and "--enable-laboratory" not in OS.get_cmdline_user_args()
+    ):
+        sections = preload(
+            "res://scripts/environment/layout/urban_surface_clip.gd"
+        ).subtract_from_sections(
+            sections,
+            Rect2(-86.0, -86.0, 64.0, 28.0)
+        )
+
+
     if "--enable-laboratory" in OS.get_cmdline_user_args():
         var laboratory_sections: Array[Rect2] = []
 
@@ -1885,6 +1888,15 @@ func create_asphalt_surface() -> void:
             )
 
         sections = laboratory_sections
+
+    # Southern continuous asphalt cleanup.
+    if "--preview-southern-cleanup" in OS.get_cmdline_user_args():
+        sections = preload(
+            "res://scripts/environment/layout/urban_surface_clip.gd"
+        ).subtract_from_sections(
+            sections,
+            Rect2(-86.0, 64.5, 144.0, 21.5)
+        )
 
     for i in range(sections.size()):
         var section := sections[i]
@@ -1902,11 +1914,33 @@ func create_asphalt_surface() -> void:
         Vector3(54.0, 0.005, -68.0)
     )
 
-    create_asphalt_section(
-        "ParkAsphalt",
-        Vector2(64.0, 36.0),
-        Vector3(54.0, 0.005, 68.0)
-    )
+    if "--preview-southern-cleanup" in OS.get_cmdline_user_args():
+        var park_sections: Array[Rect2] = [
+            Rect2(22.0, 50.0, 64.0, 36.0)
+        ]
+
+        park_sections = preload(
+            "res://scripts/environment/layout/urban_surface_clip.gd"
+        ).subtract_from_sections(
+            park_sections,
+            Rect2(-86.0, 64.5, 144.0, 21.5)
+        )
+
+        for i in range(park_sections.size()):
+            var section := park_sections[i]
+            var center := section.get_center()
+
+            create_asphalt_section(
+                "ParkAsphalt%d" % i,
+                section.size,
+                Vector3(center.x, 0.005, center.y)
+            )
+    else:
+        create_asphalt_section(
+            "ParkAsphalt",
+            Vector2(64.0, 36.0),
+            Vector3(54.0, 0.005, 68.0)
+        )
 
     preload(
         "res://scripts/environment/layout/organic_road_generator.gd"
@@ -1942,6 +1976,38 @@ var parking_original_pavement: Transform3D = Transform3D.IDENTITY
 
 
 func create_pavement(origin: Vector3, is_plaza: bool = false) -> void:
+    if not is_plaza and is_cleared_southern_plot(origin):
+        print("[UrbanCleanup] Southern pavement removed: ", origin)
+        return
+
+
+    if is_cleared_northern_plot(origin):
+        print("[UrbanCleanup] Pavement removed: ", origin)
+        return
+
+
+    if (
+        "--preview-urban-plots" in OS.get_cmdline_user_args()
+        and not is_plaza
+        and origin.is_equal_approx(Vector3(-72.0, 0.0, -36.0))
+    ):
+        preload(
+            "res://scripts/environment/layout/urban_plot_generator.gd"
+        ).new().generate(self, origin)
+        return
+
+
+    if "--preview-urban-roundabout" in OS.get_cmdline_user_args():
+        var corner_geometry = preload(
+            "res://scripts/environment/layout/urban_corner_geometry.gd"
+        )
+
+        if corner_geometry.affects_block(origin):
+            preload(
+                "res://scripts/environment/layout/urban_sidewalk_generator.gd"
+            ).new().generate(self, origin)
+            return
+
 
     if (
         "--disable-advanced-construction" not in OS.get_cmdline_user_args()
@@ -3125,8 +3191,13 @@ func create_residential_window_batch(
 func create_northern_road(extent: float) -> void:
     var road_center := -extent - road_width * 0.5
 
+    var start_x := -extent
+
+    if "--preview-northern-cleanup" in OS.get_cmdline_user_args():
+        start_x = -22.0
+
     create_worn_road_segment(
-        -extent,
+        start_x,
         extent,
         road_center,
         true
@@ -3154,47 +3225,13 @@ func create_atm(location: Vector3, angle: float) -> void:
     print("[City] Commercial ATM created at: ", location)
 
 
-func is_pedestrian_street(x: float, z: float) -> bool:
-    return (
-        is_equal_approx(x, -54.0)
-        and (
-            (z >= -50.0 and z <= -22.0)
-            or (z >= 22.0 and z <= 50.0)
-        )
-    )
+func is_pedestrian_street(_x: float, _z: float) -> bool:
+    return false
 
 
 func create_pedestrian_streets() -> void:
-    for z in [-36.0, 36.0]:
-        var size_value := Vector3(road_width, 0.2, 28.0)
-        var position_value := Vector3(-54.0, 0.1, z)
-
-        var mesh := BoxMesh.new()
-        mesh.size = size_value
-        mesh.material = preload(
-            "res://assets/materials/environment/pedestrian_tiles.tres"
-        )
-
-        var visual := MeshInstance3D.new()
-        visual.name = "PedestrianTiles_%d" % int(z)
-        visual.mesh = mesh
-        visual.position = position_value
-        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        add_child(visual)
-
-        var body := StaticBody3D.new()
-        body.name = "PedestrianStreet_%d" % int(z)
-        add_child(body)
-        body.position = position_value
-
-        var shape := BoxShape3D.new()
-        shape.size = size_value
-
-        var collider := CollisionShape3D.new()
-        collider.shape = shape
-        body.add_child(collider)
-
-    print("[PedestrianStreets] Segments generated: 2")
+    # Legacy pedestrian pavement retired.
+    pass
 
 
 func get_render_batch_config() -> StreamingChunkConfig:
@@ -3600,4 +3637,64 @@ func _spawn_andre_at_lounge(lounge: Node3D) -> void:
         isabela_dancer_spawner.spawn(lounge)
 
 
+func is_cleared_northern_plot(origin: Vector3) -> bool:
+    if "--preview-northern-cleanup" not in OS.get_cmdline_user_args():
+        return false
 
+    if (
+        "--enable-laboratory" in OS.get_cmdline_user_args()
+        and origin.distance_to(LaboratoryLayout.POSITION) < 0.1
+    ):
+        return false
+
+    return (
+        origin.is_equal_approx(Vector3(-72.0, 0.0, -72.0))
+        or origin.is_equal_approx(Vector3(-36.0, 0.0, -72.0))
+    )
+
+
+func is_northern_cleanup_point(point: Vector3) -> bool:
+    if "--preview-northern-cleanup" not in OS.get_cmdline_user_args():
+        return false
+
+    if "--enable-laboratory" in OS.get_cmdline_user_args():
+        return false
+
+    return Rect2(
+        -86.0, -94.0, 64.0, 36.0
+    ).has_point(Vector2(point.x, point.z))
+
+
+func is_cleared_southern_plot(origin: Vector3) -> bool:
+    if "--preview-southern-cleanup" not in OS.get_cmdline_user_args():
+        return false
+
+    if not is_equal_approx(origin.z, 72.0):
+        return false
+
+    for x in [-72.0, -36.0, 0.0, 36.0]:
+        if is_equal_approx(origin.x, x):
+            return true
+
+    return false
+
+
+func is_southern_cleanup_point(point: Vector3) -> bool:
+    if "--preview-southern-cleanup" not in OS.get_cmdline_user_args():
+        return false
+
+    var position := Vector2(point.x, point.z)
+
+    if position.distance_to(Vector2(-54.0, 54.0)) <= 10.0:
+        return false
+
+    return Rect2(
+        -86.0, 58.0, 144.0, 29.0
+    ).has_point(position)
+
+
+func is_urban_cleanup_point(point: Vector3) -> bool:
+    return (
+        is_northern_cleanup_point(point)
+        or is_southern_cleanup_point(point)
+    )

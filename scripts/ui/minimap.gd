@@ -74,12 +74,57 @@ func initialize(city_map: CityMapData) -> void:
     block_rects = map_data.get_blocks()
     road_rects = map_data.get_road_rects()
 
-    surface_cache.build(map_data.world_surfaces)
-
     if not map_data.world_surfaces.is_empty():
         remove_legacy_residential_grid()
 
+    _build_layered_surface_cache()
+
     _invalidate_map()
+
+
+
+func _build_layered_surface_cache() -> void:
+    var surfaces: Array[Dictionary] = []
+    surfaces.append_array(map_data.world_surfaces)
+
+    var road_color := ROAD_COLOR
+
+    for surface in surfaces:
+        if str(surface.get("name", "")) == "ResidentialRoadSurface":
+            road_color = surface["color"]
+            break
+
+    var triangles := PackedVector2Array()
+
+    for road in road_rects:
+        if not road.has_area():
+            continue
+
+        var a := road.position
+        var b := Vector2(road.end.x, road.position.y)
+        var c := road.end
+        var d := Vector2(road.position.x, road.end.y)
+
+        triangles.append_array(
+            PackedVector2Array([a, b, c, a, c, d])
+        )
+
+    if not triangles.is_empty():
+        surfaces.append({
+            "name": "CentralRoadGrid",
+            "triangles": triangles,
+            "color": road_color,
+            "layer": 20
+        })
+
+    surface_cache.build(surfaces)
+
+    print(
+        "[Minimap] Central road segments: ",
+        road_rects.size(),
+        " | Cached layers: ",
+        surface_cache.meshes.size()
+    )
 
 
 func set_tracking(
@@ -214,12 +259,6 @@ func draw_city() -> void:
         Vector2.ZERO,
         Vector2.ONE * MAP_SIZE
     )
-
-    for road in road_rects:
-        var screen_rect := world_rect_to_screen(road)
-
-        if screen_rect.intersects(visible_area):
-            draw_rect(screen_rect, ROAD_COLOR)
 
     for block in block_rects:
         var screen_rect := world_rect_to_screen(block)

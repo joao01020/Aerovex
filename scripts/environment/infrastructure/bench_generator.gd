@@ -3,10 +3,7 @@ extends RefCounted
 const PLACEMENTS := [
     Vector4(-9.5, 0.2, -5.8, 0.0),
     Vector4(3.5, 0.2, -7.8, 0.0),
-    Vector4(8.0, 0.2, 6.3, PI),
-    Vector4(-42.5, 0.26, 62.0, PI * 0.5),
-    Vector4(-26.0, 0.26, 79.3, PI),
-    Vector4(8.0, 0.26, 64.2, -PI * 0.5)
+    Vector4(8.0, 0.2, 6.3, PI)
 ]
 
 var wood_transforms: Array[Transform3D] = []
@@ -54,7 +51,7 @@ func generate(owner: Node3D) -> void:
     if city.has_method("startup_render_checkpoint"):
         await city.call("startup_render_checkpoint", true)
 
-    print("[Benches] Central plaza: 3 | Parks: 3 | Total: 6")
+    print("[Benches] Central plaza: 3 | Parks: 0 | Total: 3")
 
 
 func create_bench(

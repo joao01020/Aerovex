@@ -35,6 +35,15 @@ func collect(city: Node3D, tree: SceneTree = null) -> void:
     await collect_surfaces("FootballField", MapStyle.FOOTBALL_FIELD, 20)
     await collect_surfaces("PedestrianTiles", MapStyle.SIDEWALK, 20)
     await collect_surfaces("ResidentialRoadSurface", MapStyle.ROAD, 20)
+    await collect_surfaces("UrbanRoadSurface", MapStyle.ROAD, 30)
+    await collect_surfaces("UrbanSidewalkSurface", MapStyle.SIDEWALK, 31)
+
+
+
+    await collect_surfaces("UrbanCurvedSidewalk", MapStyle.SIDEWALK, 25)
+    await collect_surfaces("UrbanRoundaboutRoad", MapStyle.ROAD, 31)
+    await collect_surfaces("UrbanRoundaboutCurb", MapStyle.SIDEWALK, 32)
+    await collect_surfaces("UrbanRoundaboutIsland", MapStyle.VEGETATION, 33)
 
     await collect_surfaces("CurvedRoad_0", MapStyle.ROAD, 30)
     await collect_surfaces("CurvedRoad_1", MapStyle.BRIDGE, 40)

@@ -61,6 +61,13 @@ func create_sign(
     heading: float,
     type: int
 ) -> void:
+    var city := root.get_parent()
+
+    if city != null and city.has_method("is_urban_cleanup_point"):
+        if city.call("is_urban_cleanup_point", location):
+            print("[UrbanCleanup] Traffic sign removed: ", location)
+            return
+
     var sign_node := TrafficSign.new()
 
     sign_node.sign_type = type
