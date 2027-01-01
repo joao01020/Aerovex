@@ -1,9 +1,12 @@
 extends Camera3D
 
 @export var target: Node3D
-@export var distance: float = 5.5
-@export var height: float = 2.0
+@export var distance: float = 2.2
+@export var height: float = 0.8
 @export var smoothness: float = 9.0
+
+var smoothed_offset := Vector3.ZERO
+var offset_initialized := false
 
 func _ready() -> void:
     physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -14,6 +17,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
     if not is_current():
+        offset_initialized = false
         return
 
     if not is_instance_valid(target):
@@ -42,14 +46,18 @@ func _process(delta: float) -> void:
         distance
     )
 
-    var desired_position := pose.origin + offset
+    if not offset_initialized:
+        smoothed_offset = offset
+        offset_initialized = true
+    else:
+        smoothed_offset = smoothed_offset.lerp(
+            offset,
+            1.0 - exp(-smoothness * delta)
+        )
 
-    global_position = global_position.lerp(
-        desired_position,
-        1.0 - exp(-smoothness * delta)
-    )
+    global_position = pose.origin + smoothed_offset
 
-    var look_target := pose.origin + Vector3(0, 0.4, 0)
+    var look_target := pose.origin + Vector3(0, 0.12, 0)
 
     if global_position.distance_squared_to(look_target) > 0.0001:
         look_at(look_target, Vector3.UP)

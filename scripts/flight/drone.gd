@@ -22,11 +22,11 @@ enum FlightMode {
 @export var normal_speed: float = 22.2222
 @export var sport_speed: float = 41.6667
 
-@export var normal_acceleration: float = 5.0
-@export var sport_acceleration: float = 10.0
+@export var normal_acceleration: float = 4.0
+@export var sport_acceleration: float = 8.0
 
-@export var normal_tilt: float = 35.0
-@export var sport_tilt: float = 55.0
+@export var normal_tilt: float = 28.0
+@export var sport_tilt: float = 45.0
 
 @export var climb_speed: float = 10.0
 @export var descent_speed: float = 8.0
@@ -37,6 +37,17 @@ enum FlightMode {
 @export var altitude_gain: float = 2.0
 @export var vertical_gain: float = 5.0
 @export var velocity_gain: float = 1.8
+
+@export_group("Damaged Flight")
+@export var damage_sink_speed: float = 2.5
+@export var damage_drift_acceleration: float = 2.0
+@export var damage_oscillation_torque: float = 1.2
+@export var damage_yaw_torque: float = 0.65
+@export var damage_control_loss: float = 0.45
+
+@export_group("")
+
+var damage_flight_phase: float = 0.0
 
 @export var stabilization: float = 32.0
 @export var angular_damping: float = 8.0
@@ -263,6 +274,7 @@ func _physics_process(delta: float) -> void:
 
 	update_attitude(yaw_input)
 	apply_motor_imbalance()
+	apply_damaged_flight_dynamics(delta)
 
 func update_horizontal(
 	input_direction: Vector3,
@@ -357,7 +369,7 @@ func update_altitude(
 	var sport := flight_mode == FlightMode.SPORT
 
 	var active_climb := (
-		sport_climb_speed if sport else climb_speed
+		(sport_climb_speed if sport else climb_speed) * float(damage_system.get_climb_factor())
 	)
 
 	var active_descent := (
@@ -433,7 +445,35 @@ func update_altitude(
 		sqrt(2.0 * braking * upper_distance)
 	)
 
+	# Damaged motors cannot maintain altitude perfectly.
+	var damage_severity := get_flight_damage_severity()
+
+	if damage_severity > 0.0:
+		var sink := damage_sink_speed * damage_severity
+		var climb_input := maxf(vertical_input, 0.0)
+
+		if not has_input:
+			target_altitude = global_position.y
+			target_speed = -sink
+		else:
+			target_speed -= sink * (1.0 - climb_input)
+
+		target_speed = clampf(
+			target_speed,
+			-active_descent,
+			active_climb
+		)
+
+	# Respect altitude limits after damage correction.
+	target_speed = clampf(
+		target_speed,
+		-sqrt(2.0 * braking * lower_distance),
+		sqrt(2.0 * braking * upper_distance)
+	)
+
 	var rate := acceleration if has_input else braking
+
+	rate *= 1.0 - damage_severity * damage_control_loss
 
 	if target_speed * linear_velocity.y < 0.0:
 		rate = braking
@@ -462,7 +502,20 @@ func update_altitude(
 
 	lift = clampf(lift, 0.0, max_lift)
 
-	var power: float = damage_system.get_power_factor()
+	var power: float = damage_system.get_lift_factor()
+
+	var vertical_alignment := clampf(
+		global_transform.basis.y.normalized().dot(Vector3.UP),
+		0.0, 1.0
+	)
+
+	# Compensate tilt within available motor thrust.
+	lift = minf(
+		lift / maxf(vertical_alignment, 0.35),
+		max_lift
+	)
+
+	var effective_lift := lift * power * vertical_alignment
 
 	audio_lift_load = clampf(
 		lift * power / maxf(max_lift, 0.001),
@@ -471,7 +524,7 @@ func update_altitude(
 	)
 
 	apply_central_force(
-		Vector3.UP * lift * power
+		Vector3.UP * effective_lift
 	)
 
 func update_attitude(yaw_input: float) -> void:
@@ -533,14 +586,14 @@ func update_attitude(yaw_input: float) -> void:
 	) * angular_damping
 
 	apply_torque(
-		correction * stabilization - damping
+		(correction * stabilization - damping) * float(damage_system.get_stability_factor())
 	)
 
 	var target_yaw_rate := yaw_input * yaw_speed
 	var yaw_error := target_yaw_rate - angular_velocity.y
 
 	apply_torque(
-		Vector3.UP * yaw_error * yaw_gain
+		Vector3.UP * yaw_error * yaw_gain * float(damage_system.get_stability_factor())
 	)
 
 func get_max_speed() -> float:
@@ -824,6 +877,12 @@ func get_motor_health() -> Array:
 
 
 func apply_motor_imbalance() -> void:
+	if stored or grounded or damage_system.destroyed:
+		return
+
+	if not aircraft_state.is_flying():
+		return
+
 	var motors: Array = damage_system.motor_health
 
 	var positions: Array[Vector3] = [
@@ -833,18 +892,22 @@ func apply_motor_imbalance() -> void:
 		Vector3(0.73, 0, 0.67)
 	]
 
+	var severity := get_flight_damage_severity()
 	var imbalance := Vector3.ZERO
+
+	var strength := lerpf(2.0, 6.0, severity)
 
 	for i in range(4):
 		var loss := 1.0 - float(motors[i]) / 100.0
 
-		imbalance += positions[i].cross(
-			Vector3.DOWN * loss * 12.0
+		imbalance += (positions[i] * 0.30).cross(
+			Vector3.DOWN * loss * strength
 		)
 
 	apply_torque(
 		global_transform.basis * imbalance
 	)
+
 
 func get_camera_shake() -> float:
 	return crash_effects.get_shake_strength()
@@ -1296,3 +1359,97 @@ func get_audio_motor_power() -> float:
 
 func _exit_tree() -> void:
 	grid_pull_session.release()
+
+
+
+func get_flight_damage_severity() -> float:
+	return damage_system.get_critical_flight_factor()
+
+
+func apply_damaged_flight_dynamics(delta: float) -> void:
+	if stored or grounded or damage_system.destroyed:
+		return
+
+	if not aircraft_state.is_flying():
+		return
+
+	var damage_ratio := clampf(
+		(100.0 - float(damage_system.integrity)) / 100.0,
+		0.0, 1.0
+	)
+
+	if damage_ratio <= 0.001:
+		damage_flight_phase = 0.0
+		return
+
+	var severity := get_flight_damage_severity()
+	var motors: Array = damage_system.motor_health
+
+	var front_left := 1.0 - float(motors[0]) / 100.0
+	var front_right := 1.0 - float(motors[1]) / 100.0
+	var rear_left := 1.0 - float(motors[2]) / 100.0
+	var rear_right := 1.0 - float(motors[3]) / 100.0
+
+	var drift := Vector3(
+		front_right + rear_right - front_left - rear_left,
+		0.0,
+		rear_left + rear_right - front_left - front_right
+	) * 0.5
+
+	var heading := Basis(
+		Vector3.UP,
+		global_rotation.y
+	)
+
+	# Directional drift remains active below 50% damage.
+	var drift_strength := lerpf(
+		0.8, 1.5, severity
+	)
+
+	apply_central_force(
+		heading * drift.limit_length(1.0)
+		* damage_drift_acceleration
+		* drift_strength * mass
+	)
+
+	# No irregular oscillation before critical damage.
+	if severity <= 0.001:
+		damage_flight_phase = 0.0
+		return
+
+	damage_flight_phase += delta
+
+	var wave_x := (
+		sin(damage_flight_phase * 2.1)
+		+ sin(damage_flight_phase * 4.7) * 0.35
+	)
+
+	var wave_z := (
+		sin(damage_flight_phase * 1.7 + 1.2)
+		+ sin(damage_flight_phase * 3.3) * 0.35
+	)
+
+	var disturbance := Vector3(
+		wave_x, 0.0, wave_z
+	) * severity * 0.25
+
+	apply_central_force(
+		heading * disturbance
+		* damage_drift_acceleration * mass
+	)
+
+	var oscillation := Vector3(
+		wave_x, 0.0, wave_z
+	) * damage_oscillation_torque * severity
+
+	var yaw_imbalance := (
+		front_left + rear_right
+		- front_right - rear_left
+	) * 0.5
+
+	oscillation.y = (
+		yaw_imbalance
+		+ sin(damage_flight_phase * 1.3) * 0.2
+	) * damage_yaw_torque * severity
+
+	apply_torque(heading * oscillation)

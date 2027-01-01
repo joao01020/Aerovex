@@ -14,7 +14,7 @@ material = SubResource("BodyMaterial")
 size = Vector3(0.8, 0.2, 0.8)
 
 [sub_resource type="BoxShape3D" id="BodyShape"]
-size = Vector3(2, 0.46, 2)
+size = Vector3(0.6, 0.138, 0.6)
 
 [sub_resource type="BoxMesh" id="ArmMesh"]
 material = SubResource("BodyMaterial")
@@ -27,6 +27,7 @@ height = 0.04
 
 [node name="Drone" type="RigidBody3D"]
 mass = 1.0
+inertia = Vector3(0.3509667, 0.6666667, 0.3509667)
 linear_damp = 1.5
 angular_damp = 4.0
 script = ExtResource("1")
@@ -69,11 +70,12 @@ position = Vector3(0.7, 0.15, 0.7)
 mesh = SubResource("RotorMesh")
 
 [node name="DroneVisual" type="Node3D" parent="."]
+scale = Vector3(0.3, 0.3, 0.3)
 script = ExtResource("2_visual")
 
 [node name="FPVCamera" type="Camera3D" parent="."]
 script = ExtResource("3_gimbal")
-position = Vector3(0, -0.06, -0.65)
+position = Vector3(0, -0.018, -0.195)
 rotation_degrees = Vector3(0, 0, 0)
 fov = 90.0
 near = 0.05

@@ -5,8 +5,8 @@ var damage_severity: float = 0.0
 
 func _ready() -> void:
 	emitting = false
-	amount = 48
-	lifetime = 2.5
+	amount = 24
+	lifetime = 1.8
 	local_coords = false
 
 	direction = Vector3.UP
@@ -39,7 +39,7 @@ func _ready() -> void:
 	scale_amount_curve = growth
 
 	var smoke_mesh := QuadMesh.new()
-	smoke_mesh.size = Vector2(0.45, 0.45)
+	smoke_mesh.size = Vector2(0.135, 0.135)
 
 	var texture_gradient := Gradient.new()
 	texture_gradient.colors = PackedColorArray([
@@ -86,5 +86,5 @@ func update_health(health: float) -> void:
 	)
 
 	initial_velocity_max = lerpf(
-		0.5, 2.0, severity
+		0.25, 0.8, severity
 	)

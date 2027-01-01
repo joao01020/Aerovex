@@ -47,7 +47,7 @@ func _ready() -> void:
 	for pos in positions:
 		var smoke := Smoke.new()
 		add_child(smoke)
-		smoke.position = pos
+		smoke.position = pos * 0.30
 		smoke_emitters.append(smoke)
 
 func _process(delta: float) -> void:
@@ -64,6 +64,7 @@ func register_crash(
 
 	get_tree().current_scene.add_child(sparks)
 	sparks.global_position = world_position
+	sparks.configure_compact_drone()
 	sparks.burst(intensity)
 
 	trauma = clampf(

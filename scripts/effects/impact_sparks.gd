@@ -1,5 +1,7 @@
 extends CPUParticles3D
 
+var compact_drone_profile: bool = false
+
 func _ready() -> void:
 	one_shot = true
 	emitting = false
@@ -28,12 +30,32 @@ func _ready() -> void:
 	spark_mesh.material = material
 	mesh = spark_mesh
 
+func configure_compact_drone() -> void:
+	compact_drone_profile = true
+	lifetime = 0.30
+	initial_velocity_min = 1.0
+
+	var spark_mesh := mesh as BoxMesh
+	if spark_mesh != null:
+		spark_mesh.size *= 0.35
+
+		var material := spark_mesh.material as StandardMaterial3D
+		if material != null:
+			material.emission_energy_multiplier = 2.5
+
+
 func burst(intensity: float) -> void:
 	amount = clampi(int(intensity * 12.0), 12, 180)
 
 	initial_velocity_max = clampf(
 		intensity * 1.5, 4.0, 25.0
 	)
+
+	if compact_drone_profile:
+		amount = clampi(int(intensity * 4.0), 5, 60)
+		initial_velocity_max = clampf(
+			intensity * 0.5, 1.5, 8.0
+		)
 
 	restart()
 	emitting = true

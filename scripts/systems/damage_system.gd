@@ -105,6 +105,49 @@ func get_power_factor() -> float:
 
 	return total / 400.0
 
+
+func get_weakest_motor_factor() -> float:
+	if destroyed:
+		return 0.0
+
+	var weakest := 1.0
+
+	for health in motor_health:
+		weakest = minf(weakest, health / 100.0)
+
+	return clampf(weakest, 0.0, 1.0)
+
+
+func get_lift_factor() -> float:
+	if destroyed:
+		return 0.0
+
+	return lerpf(
+		1.0, 0.75,
+		get_critical_flight_factor()
+	)
+
+
+func get_climb_factor() -> float:
+	if destroyed:
+		return 0.0
+
+	return lerpf(
+		1.0, 0.25,
+		get_critical_flight_factor()
+	)
+
+
+func get_stability_factor() -> float:
+	if destroyed:
+		return 0.0
+
+	return lerpf(
+		1.0, 0.55,
+		get_critical_flight_factor()
+	)
+
+
 func get_status() -> String:
 	if destroyed:
 		return "DESTROYED"
@@ -153,4 +196,19 @@ func calculate_damage(intensity: float) -> float:
 		pow(normalized, damage_exponent) * 100.0,
 		0.0,
 		100.0
+	)
+
+
+func get_critical_flight_factor() -> float:
+	if destroyed:
+		return 1.0
+
+	var damage_ratio := clampf(
+		(100.0 - integrity) / 100.0,
+		0.0, 1.0
+	)
+
+	return pow(
+		clampf((damage_ratio - 0.5) / 0.5, 0.0, 1.0),
+		1.5
 	)
