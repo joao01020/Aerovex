@@ -43,6 +43,17 @@ func generate(
 		)
 	)
 
+	# Remove landmark buildings during urban redevelopment.
+	if "--restore-landmark-buildings" not in OS.get_cmdline_user_args():
+		if (
+			origin == CommercialComplex.POSITION
+			or CommercialTower.TOWERS.has(origin)
+			or origin.is_equal_approx(Vector3(-29.5, 0, -6.5))
+		):
+			consume_replaced_building_rng(style, floors)
+			print("[UrbanRedevelopment] Landmark removed: ", origin)
+			return
+
 	if origin == CommercialComplex.POSITION:
 		consume_replaced_building_rng(style, floors)
 		CommercialComplex.new().generate(city, origin)
@@ -120,6 +131,17 @@ func generate(
 		consume_replaced_building_rng(style, floors)
 		print("[CityLots] Dealership removed: ", origin)
 		return
+
+	# Skip generic buildings during urban redevelopment.
+	if (
+		"--restore-generic-buildings" not in OS.get_cmdline_user_args()
+		and not origin.is_equal_approx(Vector3(6.5, 0, 29.5))
+		and not origin.is_equal_approx(Vector3(-29.5, 0, -6.5))
+	):
+		consume_replaced_building_rng(style, floors)
+		print("[UrbanRedevelopment] Generic building removed: ", origin)
+		return
+
 
 	# CENTERED NIGHTCLUB
 	if origin.is_equal_approx(Vector3(6.5, 0, 29.5)):
