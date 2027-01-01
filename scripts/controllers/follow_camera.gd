@@ -9,6 +9,11 @@ var smoothed_offset := Vector3.ZERO
 var offset_initialized := false
 
 func _ready() -> void:
+    if "--preview-camera-distance-culling" in OS.get_cmdline_user_args():
+        far = 600.0
+
+    print("[CameraCulling] Third-person far: ", far)
+
     physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
     if is_instance_valid(target):
