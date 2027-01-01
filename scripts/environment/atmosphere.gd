@@ -24,7 +24,8 @@ func _ready() -> void:
 	find_glass_material()
 	update_atmosphere()
 
-	create_cloud_system()
+	if "--disable-clouds" not in OS.get_cmdline_user_args():
+		create_cloud_system()
 
 	if "--disable-contact-shadows" not in OS.get_cmdline_user_args():
 		var shadow_manager := preload(
@@ -35,7 +36,7 @@ func _ready() -> void:
 		add_child(shadow_manager)
 
 	var window_activity := preload(
-	    "res://scripts/environment/window_activity.gd"
+		"res://scripts/environment/window_activity.gd"
 	).new()
 
 	window_activity.name = "WindowActivity"
@@ -259,22 +260,22 @@ func update_atmosphere() -> void:
 	)
 
 	environment.fog_light_color = (
-	    Color("#2b394e").lerp(
-	        Color("#9eb7c9"),
-	        daylight
-	    )
+		Color("#2b394e").lerp(
+			Color("#9eb7c9"),
+			daylight
+		)
 	)
 
 	refresh_street_fog()
 
 	# Residential window daylight synchronization
 	preload(
-	    "res://assets/materials/environment/residential_window_lighting.tres"
+		"res://assets/materials/environment/residential_window_lighting.tres"
 	).set_shader_parameter("daylight", daylight)
 
 	# Residential indirect lighting synchronization
 	preload(
-	    "res://assets/materials/environment/residential_window_spill.tres"
+		"res://assets/materials/environment/residential_window_spill.tres"
 	).set_shader_parameter("daylight", daylight)
 
 
@@ -407,6 +408,9 @@ func update_street_fog(delta: float) -> void:
 
 
 func refresh_street_fog() -> void:
+
+	if "--disable-street-fog" in OS.get_cmdline_user_args():
+		return
 
 	if environment == null:
 		return

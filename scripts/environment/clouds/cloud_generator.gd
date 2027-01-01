@@ -216,7 +216,9 @@ func update_lighting(daylight: float) -> void:
 
 func _process(delta: float) -> void:
     move_clouds(delta)
-    update_cloud_fog(delta)
+
+    if "--disable-cloud-fog" not in OS.get_cmdline_user_args():
+        update_cloud_fog(delta)
 
 
 func move_clouds(delta: float) -> void:
