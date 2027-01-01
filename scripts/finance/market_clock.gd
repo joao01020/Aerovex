@@ -9,6 +9,7 @@ const UPDATE_INTERVAL: float = 600.0
 var _market: MarketService
 var _accumulated_seconds: float = 0.0
 var _total_updates: int = 0
+var _save_advance_busy := false
 
 
 func _init(market: MarketService) -> void:
@@ -16,12 +17,13 @@ func _init(market: MarketService) -> void:
 
 
 func advance_time(seconds: float) -> int:
-    if _market == null:
+    if _market == null or _save_advance_busy:
         return 0
 
     if not is_finite(seconds) or seconds <= 0.0:
         return 0
 
+    _save_advance_busy = true
     _accumulated_seconds += seconds
 
     var updates: int = int(
@@ -29,6 +31,7 @@ func advance_time(seconds: float) -> int:
     )
 
     if updates == 0:
+        _save_advance_busy = false
         return 0
 
     _accumulated_seconds -= (
@@ -39,6 +42,7 @@ func advance_time(seconds: float) -> int:
         _market.advance_market()
 
     _total_updates += updates
+    _save_advance_busy = false
 
     return updates
 
