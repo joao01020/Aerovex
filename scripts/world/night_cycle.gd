@@ -39,3 +39,11 @@ func get_information() -> Dictionary:
         "wake_hour": WAKE_HOUR,
         "elapsed_nights": _current_night - INITIAL_NIGHT
     }
+
+
+func restore_night(value: int) -> bool:
+    if value < INITIAL_NIGHT or value > 2147483647:
+        return false
+
+    _current_night = value
+    return true
