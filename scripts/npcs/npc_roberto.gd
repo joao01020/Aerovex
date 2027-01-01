@@ -59,8 +59,17 @@ func _ready() -> void:
         var track := clip.add_track(Animation.TYPE_AUDIO)
         clip.track_set_path(track, animation_root.get_path_to(voice))
         clip.audio_track_insert_key(track, VOICE_START, audio)
+        clip.track_set_enabled(track, false)
         _animation_player.clear_caches()
+
+        call_deferred(
+            "_enable_voice_after_startup",
+            clip,
+            track
+        )
+
         print("[ROBERTO] Audio track:", VOICE_START, "s")
+        print("[RobertoAudio] Waiting for gameplay startup.")
     else:
         push_warning("[ROBERTO] Missing or unexpected voice WAV.")
     if head >= 0:
@@ -133,3 +142,49 @@ func _disable_tracking() -> void:
     print("[ROBERTO] Returned to surveillance.")
     _head_tracker.target = null
     _target = null
+
+
+func _enable_voice_after_startup(
+    clip: Animation,
+    track: int
+) -> void:
+    var controller := get_node_or_null(
+        "/root/StartupController"
+    )
+
+    while is_inside_tree():
+        var loading := (
+            is_instance_valid(controller)
+            and bool(controller.get("is_loading"))
+        )
+
+        if not loading and not get_tree().paused:
+            break
+
+        await get_tree().create_timer(0.25, true).timeout
+
+    if not is_inside_tree():
+        return
+
+    if not is_instance_valid(_animation_player):
+        return
+
+    # Avoid enabling the voice midway through its current gesture.
+    while is_inside_tree():
+        if not is_instance_valid(_animation_player):
+            return
+
+        var phase := _animation_player.current_animation_position
+
+        if phase < VOICE_START or phase >= VOICE_START + 4.0:
+            break
+
+        await get_tree().create_timer(0.25, true).timeout
+
+    if not is_inside_tree():
+        return
+
+    clip.track_set_enabled(track, true)
+    _animation_player.clear_caches()
+
+    print("[RobertoAudio] Voice enabled after startup.")
