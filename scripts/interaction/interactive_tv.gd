@@ -33,10 +33,17 @@ func can_interact() -> bool:
 
 
 func interact() -> void:
+    set_power(not is_on)
+
+
+func set_power(enabled: bool) -> void:
     if not _initialize_screen():
         return
 
-    is_on = not is_on
+    if is_on == enabled:
+        return
+
+    is_on = enabled
 
     if is_on:
         tv_screen.material_override = static_material

@@ -9,6 +9,11 @@ const METAL := Color("#414950")
 
 var materials: Dictionary = {}
 
+var interior_visual_ids: Array[int] = []
+
+const INTERIOR_RENDER_DISTANCE := 20.0
+const INTERIOR_RENDER_MARGIN := 3.0
+
 signal startup_residence_finished
 var startup_residence_complete := false
 var startup_incremental := false
@@ -23,10 +28,20 @@ func _ready() -> void:
     startup_incremental = startup != null and bool(startup.call("use_incremental_startup"))
     create_structure()
     await _startup_yield()
+    var previous_visuals: Dictionary = {}
+
+    for visual in find_children("*", "GeometryInstance3D", true, false):
+        previous_visuals[visual.get_instance_id()] = true
+
     create_furniture()
     await _startup_yield()
-    create_drone_station()
     await _startup_yield()
+
+    for visual in find_children("*", "GeometryInstance3D", true, false):
+        var identifier := visual.get_instance_id()
+
+        if not previous_visuals.has(identifier):
+            interior_visual_ids.append(identifier)
     create_entrance_door()
     await _startup_yield()
     create_electrical_system()
@@ -44,6 +59,10 @@ func _ready() -> void:
 
     if "--disable-residence-furniture-batching" not in OS.get_cmdline_user_args():
         batch_static_furniture()
+
+    apply_interior_render_ranges()
+
+    call_deferred("setup_residence_presence")
 
     print("[Residence] Initialized")
     startup_residence_complete = true
@@ -116,7 +135,7 @@ func create_structure() -> void:
 
 func create_bedroom_tv(x: float) -> void:
     # Interior faces negative Z. The original wall's inside plane is Z = 3.8.
-    # Approximately 65-inch, 16:9 panel, off by default.
+    # Approximately 65-inch, 16:9 panel, powered on at startup.
     var tv := StaticBody3D.new()
     tv.set_script(preload("res://scripts/interaction/interactive_tv.gd"))
     tv.name = "BedroomTV"
@@ -146,6 +165,19 @@ func create_bedroom_tv(x: float) -> void:
     var collision := CollisionShape3D.new()
     collision.shape = shape
     tv.add_child(collision)
+
+    var tv_batcher = preload(
+        "res://scripts/environment/optimization/static_mesh_batcher.gd"
+    )
+
+    if "--disable-static-mesh-batching" not in OS.get_cmdline_user_args():
+        # Keep the interactive screen independent.
+        var screen := tv.get_node("Screen") as MeshInstance3D
+        screen.hide()
+        tv_batcher.merge_children(tv)
+        screen.show()
+
+    tv.call("set_power", true)
 
     print("[Residence] Bedroom television mounted.")
 
@@ -528,20 +560,6 @@ func box(
     return visual
 
 
-func create_drone_station() -> void:
-    var origin := Vector3(0, 0, -1.7)
-
-    create_table(origin, 2.6, 2.6)
-
-    box(
-        "DroneStationMat",
-        origin + Vector3(0, 0.92, 0),
-        Vector3(2.4, 0.02, 2.4),
-        Color("#303c40"),
-        false
-    )
-
-
 func create_entrance_door() -> void:
     var door := AnimatableBody3D.new()
 
@@ -816,6 +834,17 @@ func batch_static_furniture() -> void:
 
         add_child(merged, true)
 
+        var all_interior := true
+
+        for part in parts:
+            if not interior_visual_ids.has(part.get_instance_id()):
+                all_interior = false
+                break
+
+        if all_interior:
+            interior_visual_ids.append(merged.get_instance_id())
+
+
         for part in parts:
             var visual := part as MeshInstance3D
             visual.visible = false
@@ -826,3 +855,108 @@ func batch_static_furniture() -> void:
         "[ResidenceFurnitureBatch] Visuals saved: ",
         saved
     )
+
+
+# Limit rendering distance without changing physics or interaction.
+func apply_interior_render_ranges() -> void:
+    var optimized := 0
+    var surfaces := 0
+
+    for identifier in interior_visual_ids:
+        if not is_instance_id_valid(identifier):
+            continue
+
+        var visual := instance_from_id(identifier) as GeometryInstance3D
+
+        if not is_instance_valid(visual):
+            continue
+
+        if not is_ancestor_of(visual):
+            continue
+
+        if not visual.is_visible_in_tree():
+            continue
+
+        if visual.visibility_range_end > 0.0:
+            continue
+
+        visual.visibility_range_end = INTERIOR_RENDER_DISTANCE
+        visual.visibility_range_end_margin = INTERIOR_RENDER_MARGIN
+        visual.visibility_range_fade_mode = (
+            GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+        )
+
+        optimized += 1
+
+        if visual is MeshInstance3D and visual.mesh != null:
+            surfaces += visual.mesh.get_surface_count()
+
+    interior_visual_ids.clear()
+
+    print(
+        "[ResidenceInteriorCulling] Visuals: ", optimized,
+        " | Surfaces: ", surfaces,
+        " | Distance: ", INTERIOR_RENDER_DISTANCE
+    )
+
+
+func setup_residence_presence() -> void:
+    if has_node("ResidencePresence"):
+        return
+
+    var world := get_parent()
+
+    if not is_instance_valid(world):
+        return
+
+    var player := world.get_node_or_null("Player") as CollisionObject3D
+
+    if not is_instance_valid(player):
+        push_warning("[ResidencePresence] Player not found.")
+        return
+
+    var area := Area3D.new()
+    area.name = "ResidencePresence"
+    area.position = Vector3(0, 1.55, 0)
+    area.collision_layer = 0
+    area.collision_mask = player.collision_layer
+    area.monitorable = false
+    area.monitoring = true
+
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(9.6, 2.9, 7.6)
+
+    var collision := CollisionShape3D.new()
+    collision.shape = shape
+    area.add_child(collision)
+
+    area.body_exited.connect(
+        _on_residence_body_exited.bind(player)
+    )
+
+    add_child(area)
+
+    print("[ResidencePresence] Appliance shutdown enabled.")
+
+
+func _on_residence_body_exited(
+    body: Node3D,
+    player: CollisionObject3D
+) -> void:
+    if body != player:
+        return
+
+    var television := find_child("BedroomTV", true, false)
+
+    if is_instance_valid(television):
+        television.call("set_power", false)
+
+    var radio := find_child("BedroomRadio", true, false)
+
+    if is_instance_valid(radio):
+        var broadcast := radio.get_node_or_null("CityNewsBroadcast")
+
+        if is_instance_valid(broadcast):
+            broadcast.call("set_radio_enabled", false)
+
+    print("[ResidencePresence] Player exited. Appliances OFF.")

@@ -22,36 +22,30 @@ func generate(owner: Node3D, origin: Vector3) -> void:
     )
 
     # Lower shelf.
+    # Bottom shelf: two different boxes.
     create_box(origin + Vector3(0, 0.34, -0.55),
         Vector3(0.52, 0.38, 0.68), 0.03, 0.90)
 
     create_box(origin + Vector3(0, 0.34, 0.48),
         Vector3(0.46, 0.29, 0.48), -0.06, 0.78)
 
-    # Middle shelf.
+    # Middle shelf: one box.
     create_box(origin + Vector3(0, 0.94, -0.72),
         Vector3(0.48, 0.32, 0.48), 0.04, 0.95)
 
-    create_box(origin + Vector3(0, 0.94, -0.05),
-        Vector3(0.42, 0.24, 0.55), -0.04, 0.84)
-
-    create_box(origin + Vector3(0, 0.94, 0.65),
-        Vector3(0.50, 0.35, 0.48), 0.02, 1.0)
-
-    # Upper shelf.
-    create_box(origin + Vector3(0, 1.54, -0.68),
-        Vector3(0.36, 0.22, 0.42), -0.08, 0.88)
-
-    create_box(origin + Vector3(0, 1.54, -0.12),
+    # Upper shelf: one box.
+    create_box(origin + Vector3(0, 1.54, 0.42),
         Vector3(0.40, 0.28, 0.40), 0.05, 0.76)
 
-    # Top shelf.
-    create_box(origin + Vector3(0, 2.14, 0.48),
-        Vector3(0.45, 0.30, 0.58), -0.03, 0.93)
+    # Top shelf intentionally empty.
 
     create_batch()
+    create_detail_batches()
 
     print("[StorageBoxes] Generated: ", transforms.size())
+
+
+var detail_batches: Dictionary = {}
 
 
 func create_box(
@@ -75,7 +69,7 @@ func create_box(
     group.name = "CardboardDetails"
     group.position = origin
     group.rotation.y = angle
-    residence.add_child(group, true)
+
 
     var tape := Color("#bda47b")
 
@@ -109,22 +103,57 @@ func create_box(
             Color("#353535"))
 
 
+    group.free()
+
+
 func detail(
     parent: Node3D,
     location: Vector3,
     size: Vector3,
     color: Color
 ) -> void:
-    var mesh := BoxMesh.new()
-    mesh.size = size
+    if not detail_batches.has(color):
+        detail_batches[color] = []
 
-    var visual := MeshInstance3D.new()
-    visual.mesh = mesh
-    visual.position = location
-    visual.material_override = residence.get_material(color)
-    visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var local_pose := Transform3D(
+        Basis.IDENTITY.scaled_local(size),
+        location
+    )
 
-    parent.add_child(visual)
+    detail_batches[color].append(
+        parent.transform * local_pose
+    )
+
+
+func create_detail_batches() -> void:
+    var index := 0
+
+    for color in detail_batches:
+        var poses: Array = detail_batches[color]
+
+        var mesh := BoxMesh.new()
+        mesh.size = Vector3.ONE
+
+        var batch := MultiMesh.new()
+        batch.transform_format = MultiMesh.TRANSFORM_3D
+        batch.mesh = mesh
+        batch.instance_count = poses.size()
+
+        for i in range(poses.size()):
+            batch.set_instance_transform(i, poses[i])
+
+        var visual := MultiMeshInstance3D.new()
+        visual.name = "CardboardDetailBatch_%d" % index
+        visual.multimesh = batch
+        visual.material_override = residence.get_material(color)
+        visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+        residence.add_child(visual)
+
+        index += 1
+
+    print("[StorageBoxes] Detail batches: ", index)
+    detail_batches.clear()
 
 
 func create_batch() -> void:
