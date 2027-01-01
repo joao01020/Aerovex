@@ -83,6 +83,15 @@ func prepare(world: Node3D, original_camera_mask: int = -1) -> void:
     var completed := 0
     var total := VIEW_COUNT * 2
 
+    var prepare_subway := (
+        "--enable-subway-warmup"
+        in OS.get_cmdline_user_args()
+        and is_instance_valid(subway)
+    )
+
+    if prepare_subway:
+        total += 12
+
     var prepare_commercial := (
         "--disable-commercial-warmup"
         not in OS.get_cmdline_user_args()
@@ -144,6 +153,17 @@ func prepare(world: Node3D, original_camera_mask: int = -1) -> void:
             camera,
             completed,
             total
+        )
+
+    if prepare_residence_exit:
+        completed += (
+            RESIDENCE_EXIT_POINTS.size()
+            * RESIDENCE_EXIT_VIEWS
+        )
+
+    if prepare_subway:
+        await warmup_subway(
+            subway, camera, completed, total
         )
 
     original_camera.make_current()
@@ -434,3 +454,69 @@ func _bounds_in_frustum(bounds: AABB, planes: Array[Plane], inner: Vector3) -> b
         if plane.distance_to(center) * side < -radius:
             return false
     return true
+
+
+# Optional subway rendering preparation.
+func warmup_subway(
+    subway: Node3D,
+    camera: Camera3D,
+    completed: int,
+    total: int
+) -> void:
+    var started := Time.get_ticks_msec()
+
+    var previous_processing := subway.is_processing()
+    var previous_visibility := bool(
+        subway.get("interiors_visible")
+    )
+
+    subway.set_process(false)
+    subway.call("set_interiors_visible", true)
+
+    var points: Array[Vector3] = [
+        Vector3(0.0, 1.7, -6.0),
+        Vector3(0.0, -2.3, 6.0),
+        Vector3(0.0, -7.0, 35.0)
+    ]
+
+    var views := 0
+
+    for point in points:
+        camera.global_position = subway.to_global(point)
+
+        for index in range(4):
+            var angle := TAU * float(index) / 4.0
+
+            var direction := Vector3(
+                sin(angle), 0.0, cos(angle)
+            )
+
+            camera.look_at(
+                camera.global_position + direction,
+                Vector3.UP
+            )
+
+            camera.reset_physics_interpolation()
+
+            await _render_view(
+                "subway", index, point.y
+            )
+
+            views += 1
+            completed += 1
+
+            _emit_view_progress(completed, total)
+
+    subway.call(
+        "set_interiors_visible",
+        previous_visibility
+    )
+
+    subway.set_process(previous_processing)
+
+    print(
+        "[SubwayWarmup] Views: ", views,
+        " | Time: ",
+        Time.get_ticks_msec() - started,
+        " ms"
+    )
