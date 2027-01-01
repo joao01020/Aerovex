@@ -118,6 +118,21 @@ func create_secondary_monitor(origin: Vector3) -> void:
 func create_soldering_station(origin: Vector3) -> void:
     var group := create_group("SolderingStation", origin)
 
+    if (
+        "--preview-drone-repair-station"
+        in OS.get_cmdline_user_args()
+        and "--preview-drone-damaged-recovery"
+        in OS.get_cmdline_user_args()
+    ):
+        var repair_station := preload(
+            "res://scripts/buildings/props/drone_repair_station.gd"
+        ).new()
+
+        repair_station.name = "DroneRepairStation"
+
+        group.add_child(repair_station)
+
+
     part(group, Vector3(0, 0.075, 0),
         Vector3(0.32, 0.15, 0.28), BLUE)
 

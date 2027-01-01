@@ -97,6 +97,19 @@ func perform_sleep() -> void:
     if is_zero_approx(market_sleep_hours):
         market_sleep_hours = 24.0
 
+    var charging_telemetry := get_node_or_null(
+        "../Telemetry"
+    )
+
+    if is_instance_valid(charging_telemetry):
+        if charging_telemetry.has_method(
+            "advance_drone_charging"
+        ):
+            charging_telemetry.call(
+                "advance_drone_charging",
+                market_sleep_hours * 3600.0
+            )
+
     var finance = get_node_or_null("../FinanceService")
 
     if is_instance_valid(finance):

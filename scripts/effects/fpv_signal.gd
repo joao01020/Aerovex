@@ -1,67 +1,102 @@
 extends CanvasLayer
 
 const InterferenceShader = preload(
-	"res://assets/shaders/fpv_interference.gdshader"
+    "res://assets/shaders/fpv_interference.gdshader"
 )
 
 var overlay: ColorRect
 var shader_material: ShaderMaterial
 var aircraft: Node3D
 
+var telemetry: Node
+
+var radio_interference_enabled := (
+    "--preview-drone-radio-simulation"
+    in OS.get_cmdline_user_args()
+    and "--preview-drone-fpv-interference"
+    in OS.get_cmdline_user_args()
+)
+
+
 func _ready() -> void:
-	layer = -1
+    layer = -1
 
-	aircraft = get_parent().get_node_or_null(
-		"Drone"
-	)
+    telemetry = get_parent().get_node_or_null(
+        "Telemetry"
+    )
 
-	overlay = ColorRect.new()
-	add_child(overlay)
 
-	overlay.set_anchors_and_offsets_preset(
-		Control.PRESET_FULL_RECT
-	)
+    aircraft = get_parent().get_node_or_null(
+        "Drone"
+    )
 
-	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    overlay = ColorRect.new()
+    add_child(overlay)
 
-	shader_material = ShaderMaterial.new()
-	shader_material.shader = InterferenceShader
+    overlay.set_anchors_and_offsets_preset(
+        Control.PRESET_FULL_RECT
+    )
 
-	overlay.material = shader_material
-	overlay.hide()
+    overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+    shader_material = ShaderMaterial.new()
+    shader_material.shader = InterferenceShader
+
+    overlay.material = shader_material
+    overlay.hide()
 
 func _process(_delta: float) -> void:
-	if not is_instance_valid(aircraft):
-		return
+    if not is_instance_valid(aircraft):
+        return
 
-	var camera := get_viewport().get_camera_3d()
+    var camera := get_viewport().get_camera_3d()
 
-	if not is_instance_valid(camera):
-		overlay.hide()
-		return
+    if not is_instance_valid(camera):
+        overlay.hide()
+        return
 
-	if camera.name != "FPVCamera":
-		overlay.hide()
-		return
+    if camera.name != "FPVCamera":
+        overlay.hide()
+        return
 
-	var integrity: float = aircraft.call(
-		"get_integrity"
-	)
+    var integrity: float = aircraft.call(
+        "get_integrity"
+    )
 
-	var shake: float = aircraft.call(
-		"get_camera_shake"
-	)
+    var shake: float = aircraft.call(
+        "get_camera_shake"
+    )
 
-	var interference := clampf(
-		(60.0 - integrity) / 60.0
-		+ shake * 0.4,
-		0.0,
-		1.0
-	)
+    var interference := clampf(
+        (60.0 - integrity) / 60.0
+        + shake * 0.4,
+        0.0,
+        1.0
+    )
 
-	overlay.visible = interference > 0.01
+    if radio_interference_enabled:
+        if is_instance_valid(telemetry):
+            var radio = telemetry.get("radio_signal")
 
-	shader_material.set_shader_parameter(
-		"interference",
-		interference
-	)
+            if radio != null:
+                var video := float(
+                    radio.get("video_quality")
+                )
+
+                var radio_noise := (
+                    1.0 - smoothstep(
+                        0.0, 40.0, video
+                    )
+                ) * 0.75
+
+                interference = maxf(
+                    interference,
+                    radio_noise
+                )
+
+    overlay.visible = interference > 0.01
+
+    shader_material.set_shader_parameter(
+        "interference",
+        interference
+    )

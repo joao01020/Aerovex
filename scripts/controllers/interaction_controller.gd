@@ -106,7 +106,10 @@ func process_collection(requested: bool) -> void:
         interaction_message = "Drone indisponivel para coleta"
         return
 
-    interaction_message = "[E] Recolher drone"
+    if drone.requires_repair():
+        interaction_message = "[E] Recolher drone danificado"
+    else:
+        interaction_message = "[E] Recolher drone"
 
     if not requested:
         return
@@ -123,6 +126,21 @@ func process_collection(requested: bool) -> void:
 
 
 func process_deployment(requested: bool) -> void:
+    if bool(drone.get("repair_in_progress")):
+        interaction_message = "Drone em manutenção"
+        return
+
+    if (
+        bool(drone.get("damaged_recovery_enabled"))
+        and drone.requires_repair()
+    ):
+        interaction_message = "Repare o drone na residência"
+        return
+
+    if bool(drone.get("charging_connected")):
+        interaction_message = "Desconecte o drone do carregador"
+        return
+
     var hit := cast_interaction_ray(deployment_distance)
 
     if hit.is_empty():

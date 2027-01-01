@@ -229,6 +229,24 @@ func create_furniture() -> void:
     create_table(computer, 2.6, 0.9)
     create_table(workbench, 2.6, 1.1)
 
+    if (
+        "--preview-drone-charging-station"
+        in OS.get_cmdline_user_args()
+        and "--preview-drone-telemetry"
+        in OS.get_cmdline_user_args()
+    ):
+        var charger := preload(
+            "res://scripts/buildings/props/drone_charging_station.gd"
+        ).new()
+
+        charger.name = "DroneChargingStation"
+
+        charger.position = (
+            workbench + Vector3(0.98, 0.912, 0.32)
+        )
+
+        add_child(charger)
+
     var monitor := box("Monitor",
         computer + Vector3(0, 1.32, -0.25),
         Vector3(0.85, 0.48, 0.09), FRAME, false)
