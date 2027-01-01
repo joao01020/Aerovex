@@ -151,7 +151,7 @@ static func register_augusto_spawn(
         )
     )
 
-    marker.position.y = ground_y + 0.20
+    marker.position.y = ground_y
     marker.rotation.y = graffiti.rotation.y
 
     city.add_child(marker)

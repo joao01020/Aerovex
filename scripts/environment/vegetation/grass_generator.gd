@@ -13,6 +13,7 @@ const CITY_LIMIT := 90.0
 const EDGE_MARGIN := 0.20
 
 var city_node: Node3D
+var residential_lawn_preview := false
 
 var city_extent := 0.0
 var road_half_width := 0.0
@@ -81,6 +82,11 @@ var colors: Array[Color] = []
 # ========================================
 
 func _ready() -> void:
+    residential_lawn_preview = (
+        "--preview-residential-ground"
+        in OS.get_cmdline_user_args()
+    )
+
     terrain_mesh = get_parent().get_node_or_null(
         "TerrainMesh"
     ) as MeshInstance3D
@@ -512,6 +518,41 @@ func sample_grass() -> void:
             width_scale
         )
 
+    var lawn_preview := false
+
+    if residential_lawn_preview:
+        var world_point := to_global(
+            Vector3(p.x, 0.0, p.y)
+        )
+
+        lawn_preview = (
+            world_point.x >= 22.0
+            and world_point.x <= 86.0
+            and world_point.z >= -50.0
+            and world_point.z <= 50.0
+        )
+
+    if lawn_preview:
+        var size_factor := inverse_lerp(
+            0.65,
+            1.09,
+            s
+        )
+
+        var lawn_width := lerpf(
+            0.85, 1.05, size_factor
+        )
+
+        var lawn_height := lerpf(
+            0.42, 0.66, size_factor
+        )
+
+        scale_value = Vector3(
+            lawn_width,
+            lawn_height,
+            lawn_width
+        )
+
     var basis := Basis(
         Vector3.UP,
         rng.randf_range(0.0, TAU)
@@ -530,13 +571,19 @@ func sample_grass() -> void:
         )
     )
 
-    colors.append(
-        Color(
-            rng.randf_range(0.78, 1.0),
-            rng.randf_range(0.78, 1.0),
-            rng.randf_range(0.72, 0.94)
-        )
+    var grass_color := Color(
+        rng.randf_range(0.78, 1.0),
+        rng.randf_range(0.78, 1.0),
+        rng.randf_range(0.72, 0.94)
     )
+
+    if lawn_preview:
+        grass_color = grass_color.lerp(
+            Color(0.89, 0.94, 0.82),
+            0.65
+        )
+
+    colors.append(grass_color)
 
 
 # ========================================

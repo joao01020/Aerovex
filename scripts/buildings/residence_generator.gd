@@ -51,8 +51,15 @@ func _ready() -> void:
 
 
 func create_structure() -> void:
-    var floor_visual := box("Floor", Vector3(0, 0.05, 0),
-        Vector3(10, 0.1, 8), FLOOR)
+    const FOUNDATION_EXTENSION := 0.23
+
+    # Extend the floor downward without changing its surface height.
+    var floor_visual := box(
+        "Floor",
+        Vector3(0, 0.05 - FOUNDATION_EXTENSION * 0.5, 0),
+        Vector3(10, 0.1 + FOUNDATION_EXTENSION, 8),
+        FLOOR
+    )
 
     floor_visual.material_override = preload(
         "res://assets/materials/environment/interior_floor.tres"
@@ -102,8 +109,9 @@ func create_structure() -> void:
         Vector3(10.4, 0.3, 8.4), ROOF)
 
     box("Entrance",
-        Vector3(0, 0.05, 4.5),
-        Vector3(2.4, 0.1, 1.2), FLOOR)
+        Vector3(0, 0.05 - FOUNDATION_EXTENSION * 0.5, 4.5),
+        Vector3(2.4, 0.1 + FOUNDATION_EXTENSION, 1.2),
+        FLOOR)
 
 
 func create_bedroom_tv(x: float) -> void:
