@@ -54,7 +54,8 @@ func _ready() -> void:
 
 func create_tree(
     origin: Vector3,
-    trunk_height: float
+    trunk_height: float,
+    species: String = "jacaranda"
 ) -> bool:
     if _manager == null:
         return false
@@ -68,7 +69,8 @@ func create_tree(
         origin,
         trunk_height,
         angle,
-        config
+        config,
+        species
     )
 
     if tree == null:
