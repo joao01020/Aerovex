@@ -8,6 +8,10 @@ signal world_time_advanced(seconds: float)
 @export var time_paused: bool = false
 
 var daylight: float = 1.0
+
+var natural_colors_enabled := (
+	"--preview-natural-colors" in OS.get_cmdline_user_args()
+)
 var update_timer: float = 0.0
 var last_clock_tick: int = 0
 
@@ -93,6 +97,22 @@ func create_environment() -> void:
 	env.fog_sky_affect = 0.0
 	env.volumetric_fog_enabled = false
 
+	if "--preview-night-balanced" in OS.get_cmdline_user_args():
+		env.adjustment_enabled = true
+		env.adjustment_brightness = 1.12
+		env.adjustment_contrast = 1.10
+		env.adjustment_saturation = 0.95
+	elif "--preview-night-cinema" in OS.get_cmdline_user_args():
+		env.adjustment_enabled = true
+		env.adjustment_brightness = 1.12
+		env.adjustment_contrast = 1.13
+		env.adjustment_saturation = 0.92
+	elif "--preview-night-contrast" in OS.get_cmdline_user_args():
+		env.adjustment_enabled = true
+		env.adjustment_brightness = 1.06
+		env.adjustment_contrast = 1.08
+		env.adjustment_saturation = 0.98
+
 	environment = env
 
 
@@ -100,7 +120,7 @@ func create_moon_light() -> void:
 	moon = DirectionalLight3D.new()
 	moon.name = "MoonLight"
 
-	moon.light_color = Color("#c5cedd")
+	moon.light_color = visual_color("#c5cedd", "#cbd0d8")
 	moon.light_energy = 0.22
 	moon.shadow_enabled = false
 
@@ -185,13 +205,13 @@ func update_atmosphere() -> void:
 		)
 	)
 
-	var zenith := Color("#080f25").lerp(
-		Color("#4387c5"),
+	var zenith := visual_color("#080f25", "#0c1426").lerp(
+		visual_color("#4387c5", "#5189b8"),
 		daylight
 	)
 
-	var horizon := Color("#202b42").lerp(
-		Color("#b8d7ed"),
+	var horizon := visual_color("#202b42", "#252e3e").lerp(
+		visual_color("#b8d7ed", "#bed3e2"),
 		daylight
 	)
 
@@ -247,8 +267,8 @@ func update_atmosphere() -> void:
 		moon.visible = moon.light_energy > 0.0
 
 	environment.ambient_light_color = (
-		Color("#a5aab5").lerp(
-			Color("#dce9ff"),
+		visual_color("#a5aab5", "#b0b0b5").lerp(
+			visual_color("#dce9ff", "#e1e7ef"),
 			daylight
 		)
 	)
@@ -471,3 +491,11 @@ func refresh_street_fog() -> void:
 	environment.fog_sky_affect = 0.0
 
 	environment.volumetric_fog_enabled = false
+
+
+# Optional natural color palette.
+func visual_color(original: String, natural: String) -> Color:
+	if natural_colors_enabled:
+		return Color(natural)
+
+	return Color(original)
