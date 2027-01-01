@@ -111,6 +111,15 @@ func _ready() -> void:
 
     await generate_terrain()
 
+    if "--preview-world-expansion" in OS.get_cmdline_user_args():
+        var expansion := preload(
+            "res://scripts/environment/expansion/expansion_manager.gd"
+        ).new()
+
+        expansion.name = "WorldExpansion"
+        add_child(expansion)
+        expansion.initialize(self)
+
     if "--disable-grass" not in OS.get_cmdline_user_args():
         var grass = preload(
             "res://scripts/environment/vegetation/grass_generator.gd"
