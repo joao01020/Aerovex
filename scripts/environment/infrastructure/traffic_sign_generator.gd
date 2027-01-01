@@ -15,19 +15,30 @@ func generate(city: Node3D) -> void:
     city.add_child(root)
 
     for z in [-54.0, -18.0, 18.0, 54.0]:
-        create_sign(
-            root,
-            Vector3(-62.0, 0.2, z + 4.6),
-            -90.0,
-            TrafficSign.SignType.STOP
-        )
+        if is_equal_approx(z, 54.0):
+            # Move the two existing signs to the sidewalks, before the flare.
+            create_sign(
+                root, Vector3(-69.0, 0.2, 58.65),
+                -90.0, TrafficSign.SignType.STOP, true
+            )
+            create_sign(
+                root, Vector3(-39.0, 0.2, 49.35),
+                90.0, TrafficSign.SignType.STOP, true
+            )
+        else:
+            create_sign(
+                root,
+                Vector3(-62.0, 0.2, z + 4.6),
+                -90.0,
+                TrafficSign.SignType.STOP
+            )
 
-        create_sign(
-            root,
-            Vector3(-46.0, 0.2, z - 4.6),
-            90.0,
-            TrafficSign.SignType.STOP
-        )
+            create_sign(
+                root,
+                Vector3(-46.0, 0.2, z - 4.6),
+                90.0,
+                TrafficSign.SignType.STOP
+            )
 
         if z not in [-18.0, 54.0]:
             create_sign(
@@ -59,11 +70,12 @@ func create_sign(
     root: Node3D,
     location: Vector3,
     heading: float,
-    type: int
+    type: int,
+    keep_in_cleanup: bool = false
 ) -> void:
     var city := root.get_parent()
 
-    if city != null and city.has_method("is_urban_cleanup_point"):
+    if not keep_in_cleanup and city != null and city.has_method("is_urban_cleanup_point"):
         if city.call("is_urban_cleanup_point", location):
             print("[UrbanCleanup] Traffic sign removed: ", location)
             return

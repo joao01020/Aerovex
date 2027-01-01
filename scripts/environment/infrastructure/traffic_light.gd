@@ -57,8 +57,8 @@ func create_structure() -> void:
     )
 
     part(
-        Vector3(0, 0.15, 0),
-        Vector3(0.30, 0.30, 0.30),
+        Vector3(0, 0.0, 0),
+        Vector3(0.30, 0.60, 0.30),
         "metal"
     )
 
@@ -103,12 +103,31 @@ func create_structure() -> void:
     var collider := CollisionShape3D.new()
     var shape := BoxShape3D.new()
 
-    shape.size = Vector3(0.16, 5.0, 0.16)
+    shape.size = Vector3(0.16, 5.30, 0.16)
     collider.shape = shape
-    collider.position.y = 2.5
+    collider.position.y = 2.35
 
     add_child(body)
     body.add_child(collider)
+
+    # INFRASTRUCTURE_COLLISION_V2
+    add_structure_collision(
+        body,
+        Vector3(0, 0, 0),
+        Vector3(0.30, 0.60, 0.30)
+    )
+
+    add_structure_collision(
+        body,
+        Vector3(-1.7, 4.92, 0),
+        Vector3(3.4, 0.13, 0.13)
+    )
+
+    add_structure_collision(
+        body,
+        Vector3(-3.25, 4.38, 0.08),
+        Vector3(0.42, 1.08, 0.44)
+    )
 
 
 func set_signal(state: int) -> void:
@@ -283,3 +302,22 @@ static func batch_static_regions(root: Node3D) -> void:
         " | Visuals saved: ",
         removed - created
     )
+
+
+func add_structure_collision(
+    body: StaticBody3D,
+    center: Vector3,
+    dimensions: Vector3,
+    orientation: Basis = Basis.IDENTITY
+) -> void:
+    var shape := BoxShape3D.new()
+    shape.size = dimensions
+
+    var collider := CollisionShape3D.new()
+    collider.shape = shape
+    collider.transform = Transform3D(
+        orientation,
+        center
+    )
+
+    body.add_child(collider)

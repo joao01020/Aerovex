@@ -15,7 +15,7 @@ var lamp_visual_materials: Dictionary = {}
 
 var lamp_positions: Array[Vector3] = []
 var pole_bases: Array[Vector3] = []
-var lights: Array[OmniLight3D] = []
+var lights: Array[Light3D] = []
 
 var geometry_transforms: Array[Transform3D] = []
 var lamp_transforms: Array[Transform3D] = []
@@ -139,8 +139,8 @@ func create_pole(
 	)
 
 	add_geometry(
-		base + Vector3(0, 0.25, 0),
-		Vector3(0.35, 0.5, 0.35)
+		base + Vector3(0, 0.10, 0),
+		Vector3(0.35, 0.80, 0.35)
 	)
 
 	var arm := base + Vector3(0, pole_height, 0)
@@ -187,12 +187,35 @@ func create_pole(
 	)
 
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(0.16, pole_height, 0.16)
+	shape.size = Vector3(0.16, pole_height + 0.30, 0.16)
 
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
 
 	body.add_child(collider)
+
+	# INFRASTRUCTURE_COLLISION_V2
+	collider.position.y = -0.15
+
+	add_structure_collision(
+		body,
+		base + Vector3(0, 0.10, 0) - body.position,
+		Vector3(0.35, 0.80, 0.35)
+	)
+
+	add_structure_collision(
+		body,
+		arm + heading * 0.8 - body.position,
+		Vector3(0.12, 0.12, 1.72),
+		rotation
+	)
+
+	add_structure_collision(
+		body,
+		lamp - body.position,
+		Vector3(0.30, 0.24, 0.65),
+		rotation
+	)
 
 
 func add_geometry(
@@ -421,14 +444,17 @@ func create_light_pool() -> void:
 		if lamp_states[i] == LampState.OFF:
 			continue
 
-		var light := OmniLight3D.new()
-
+		var light: Light3D
+		var spot := SpotLight3D.new()
+		spot.spot_range = 14.0
+		spot.spot_angle = 55.0
+		spot.spot_attenuation = 1.5
+		spot.rotation_degrees.x = -90.0
+		light = spot
 		light.name = "Streetlight_%d" % i
 		light.position = lamp_positions[i]
 		light.light_color = LIGHT_COLORS[lamp_color_indices[i]]
 		light.light_energy = 0.0
-		light.omni_range = 14.0
-		light.omni_attenuation = 1.5
 		light.shadow_enabled = false
 		light.visible = false
 
@@ -503,3 +529,22 @@ func update_lighting(elapsed: float) -> void:
 		)
 
 		material.emission_energy_multiplier = energy * 3.0
+
+
+func add_structure_collision(
+	body: StaticBody3D,
+	center: Vector3,
+	dimensions: Vector3,
+	orientation: Basis = Basis.IDENTITY
+) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	collider.transform = Transform3D(
+		orientation,
+		center
+	)
+
+	body.add_child(collider)

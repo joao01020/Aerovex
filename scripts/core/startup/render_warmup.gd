@@ -84,8 +84,7 @@ func prepare(world: Node3D, original_camera_mask: int = -1) -> void:
     var total := VIEW_COUNT * 2
 
     var prepare_subway := (
-        "--enable-subway-warmup"
-        in OS.get_cmdline_user_args()
+        true
         and is_instance_valid(subway)
     )
 

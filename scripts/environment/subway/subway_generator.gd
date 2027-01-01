@@ -46,8 +46,7 @@ var platform: Node3D
 var interiors_visible := true
 
 var exterior_culling_enabled := (
-    "--preview-subway-exterior-culling"
-    in OS.get_cmdline_user_args()
+    true
 )
 
 var exterior_hidden := false

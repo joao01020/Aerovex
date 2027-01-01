@@ -47,8 +47,8 @@ func initialize_materials() -> void:
 
 func create_structure() -> void:
     part(
-        Vector3(0, 1.35, 0),
-        Vector3(0.10, 2.7, 0.10),
+        Vector3(0, 1.20, 0),
+        Vector3(0.10, 3.0, 0.10),
         "metal"
     )
 
@@ -72,12 +72,19 @@ func create_structure() -> void:
     var collider := CollisionShape3D.new()
     var shape := BoxShape3D.new()
 
-    shape.size = Vector3(0.10, 2.7, 0.10)
+    shape.size = Vector3(0.10, 3.0, 0.10)
     collider.shape = shape
-    collider.position.y = 1.35
+    collider.position.y = 1.20
 
     add_child(body)
     body.add_child(collider)
+
+    # INFRASTRUCTURE_COLLISION_V2
+    add_structure_collision(
+        body,
+        Vector3(0, 2.55, 0.12),
+        Vector3(0.32, 0.65, 0.24)
+    )
 
 
 func create_person(
@@ -168,6 +175,18 @@ func optimize_geometry() -> void:
     merge_parts(red_parts, "RedSignal")
     merge_parts(green_parts, "GreenSignal")
 
+    # PEDESTRIAN_REGIONAL_BATCH_V1
+    # Register only fixed structural geometry.
+    for child in get_children():
+        if not child is MeshInstance3D:
+            continue
+
+        if child.material_override == shared_materials["metal"]:
+            child.set_meta("traffic_static_batch", true)
+
+        elif child.material_override == shared_materials["housing"]:
+            child.set_meta("traffic_static_batch", true)
+
 
 func merge_parts(
     parts: Array[MeshInstance3D],
@@ -207,3 +226,22 @@ func merge_parts(
 
     parts.clear()
     parts.append(merged)
+
+
+func add_structure_collision(
+    body: StaticBody3D,
+    center: Vector3,
+    dimensions: Vector3,
+    orientation: Basis = Basis.IDENTITY
+) -> void:
+    var shape := BoxShape3D.new()
+    shape.size = dimensions
+
+    var collider := CollisionShape3D.new()
+    collider.shape = shape
+    collider.transform = Transform3D(
+        orientation,
+        center
+    )
+
+    body.add_child(collider)
