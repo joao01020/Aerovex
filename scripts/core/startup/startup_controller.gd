@@ -21,7 +21,7 @@ var startup_previous_disable_3d := false
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
     set_process("--profile-startup-frames" in OS.get_cmdline_user_args())
-    call_deferred("start_game")
+    call_deferred("_open_main_menu")
 
 
 func _process(_delta: float) -> void:
@@ -387,3 +387,68 @@ func _resume_world_rendering() -> void:
         startup_viewport.disable_3d = startup_previous_disable_3d
         startup_viewport = null
         print("[StartupRender] 3D restored for warmup")
+
+
+func _open_main_menu() -> void:
+    var args := OS.get_cmdline_user_args()
+
+    if (
+        DisplayServer.get_name() == "headless"
+        or "--skip-main-menu" in args
+        or "--benchmark-auto" in args
+        or "--benchmark" in args
+    ):
+        start_game()
+        return
+
+    var current := get_tree().current_scene
+
+    if current == null:
+        is_loading = false
+        return
+
+    if current.scene_file_path != "res://scenes/core/bootstrap.tscn":
+        is_loading = false
+        return
+
+    is_loading = false
+    set_process(false)
+
+    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+    var menu_scene := load(
+        "res://scenes/ui/menu/main_menu.tscn"
+    ) as PackedScene
+
+    if menu_scene == null:
+        push_error("[MainMenu] Unable to load menu")
+        start_game()
+        return
+
+    var main_menu := menu_scene.instantiate()
+
+    main_menu.connect(
+        "new_game_requested",
+        _on_new_game_requested.bind(main_menu),
+        CONNECT_ONE_SHOT
+    )
+
+    current.add_child(main_menu)
+
+    print("[MainMenu] Ready. World not loaded.")
+
+
+func _on_new_game_requested(main_menu: Node) -> void:
+    main_menu.queue_free()
+
+    await get_tree().process_frame
+
+    is_loading = true
+    startup_last_frame_usec = 0
+
+    set_process(
+        "--profile-startup-frames"
+        in OS.get_cmdline_user_args()
+    )
+
+    start_game()
