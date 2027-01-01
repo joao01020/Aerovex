@@ -105,10 +105,9 @@ func generate(city: Node3D) -> void:
 
     root.add_child(visual)
 
-    if "--preview-residential-sidewalks" in OS.get_cmdline_user_args():
-        preload(
-            "res://scripts/environment/layout/residential_sidewalk_generator.gd"
-        ).new().generate(root)
+    preload(
+        "res://scripts/environment/layout/residential_sidewalk_generator.gd"
+    ).new().generate(root)
 
 
     print("[OrganicRoads] Routes generated: ", Layout.ROUTES.size())

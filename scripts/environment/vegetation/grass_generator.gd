@@ -83,8 +83,7 @@ var colors: Array[Color] = []
 
 func _ready() -> void:
     residential_lawn_preview = (
-        "--preview-residential-ground"
-        in OS.get_cmdline_user_args()
+        true
     )
 
     terrain_mesh = get_parent().get_node_or_null(

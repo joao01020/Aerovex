@@ -330,6 +330,9 @@ func create_glass_floor(
 	y: float,
 	glass_height: float
 ) -> void:
+	if is_nightclub_site(origin, width, depth):
+		return
+
 	if (
 		is_nightclub_site(origin, width, depth)
 		and y <= 10.75
@@ -416,6 +419,10 @@ func create_floor_band(
 	y: float,
 	color: Color
 ) -> void:
+	# PULSE_FLOOR_BAND_FIX
+	if is_nightclub_site(origin, width, depth) and y > 3.25:
+		return
+
 	if (
 		is_nightclub_site(origin, width, depth)
 		and y >= 3.15 and y <= 9.25
@@ -504,6 +511,9 @@ func create_parapet(
 	depth: float,
 	height: float
 ) -> void:
+	if is_nightclub_site(origin, width, depth):
+		return
+
 	var y := height + 0.5
 
 	for side in [-1.0, 1.0]:
@@ -528,6 +538,10 @@ func create_rooftop(
 	depth: float,
 	height: float
 ) -> void:
+	if is_nightclub_site(origin, width, depth):
+		rng.randf()
+		return
+
 	create_parapet(origin, width, depth, height)
 
 	# Elevator machine room.
@@ -612,18 +626,6 @@ func concrete_box(
 			origin, size_value.x, size_value.z
 		)
 	):
-		if size_value.y > 12.0:
-			city.call(
-				"create_building_concrete",
-				position_value + Vector3.UP * 6.0,
-				size_value - Vector3(0, 12.0, 0),
-				color
-			)
-
-		create_nightclub_upper_shell(
-			origin, size_value.x, size_value.z, color
-		)
-
 		create_nightclub_ground(
 			origin, size_value.x, size_value.z, color
 		)
@@ -821,6 +823,7 @@ func create_nightclub_upper_shell(
 	depth: float,
 	color: Color
 ) -> void:
+	return
 	var wall := 0.24
 
 	# Continuous corner columns.
@@ -881,6 +884,7 @@ func create_nightclub_window_frames(
 	y: float,
 	glass_height: float
 ) -> void:
+	return
 	for side in [-1.0, 1.0]:
 		for column in range(1, 6):
 			var x := (float(column) / 6.0 - 0.5) * width
@@ -912,6 +916,7 @@ func create_nightclub_tinted_glass(
 	width: float,
 	depth: float
 ) -> void:
+	return
 	var material := StandardMaterial3D.new()
 
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

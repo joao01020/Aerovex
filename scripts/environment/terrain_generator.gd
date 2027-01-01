@@ -203,13 +203,12 @@ func get_height(x: float, z: float) -> float:
 
 
     # Greater Sao Paulo urban terrain layout.
-    if "--preview-north-plateau" in OS.get_cmdline_user_args():
-        height = urban_terrain_layout.shape_height(
-            x,
-            z,
-            height,
-            road_profiles
-        )
+    height = urban_terrain_layout.shape_height(
+        x,
+        z,
+        height,
+        road_profiles
+    )
 
     return height
 
@@ -313,11 +312,10 @@ func generate_terrain() -> void:
         terrain_size
     )
 
-    if "--preview-residential-ground" in OS.get_cmdline_user_args():
-        material.set_shader_parameter(
-            "residential_lawn_strength",
-            0.60
-        )
+    material.set_shader_parameter(
+        "residential_lawn_strength",
+        0.60
+    )
 
 
     var visual := MeshInstance3D.new()
@@ -464,9 +462,10 @@ func _build_urban_render_mesh(
     )
 
     var paved_areas: Array[Rect2] = [
-        Rect2(-86.0, -86.0, 108.0, 172.0),
+        Rect2(-86.0, -86.0, 108.0, 145.8),
         Rect2(22.0, -86.0, 64.0, 36.0),
-        Rect2(22.0, 50.0, 64.0, 36.0)
+        Rect2(22.0, 50.0, 64.0, 9.8),
+        Rect2(-66.0, 58.0, 24.0, 8.0)
     ]
 
     var segments: Array[Vector4] = []

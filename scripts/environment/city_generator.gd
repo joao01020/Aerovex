@@ -174,10 +174,9 @@ func _ready() -> void:
     await startup_render_checkpoint()
     await create_roads()
 
-    if "--preview-urban-roundabout" in OS.get_cmdline_user_args():
-        preload(
-            "res://scripts/environment/layout/urban_roundabout_generator.gd"
-        ).new().generate(self)
+    preload(
+        "res://scripts/environment/layout/urban_roundabout_generator.gd"
+    ).new().generate(self)
     await startup_render_checkpoint()
 
     if (
@@ -237,8 +236,7 @@ func _ready() -> void:
     await startup_render_checkpoint()
     residential_doors.create_batches()
 
-    if "--preview-residential-walkways" in OS.get_cmdline_user_args():
-        residential_walkways.build(self)
+    residential_walkways.build(self)
     await startup_render_checkpoint()
     residential_details.create_meter_batches()
     await startup_render_checkpoint()
@@ -721,19 +719,18 @@ func create_house(origin: Vector3) -> void:
                 origin, base, size_value
             )
 
-            if "--preview-residential-walkways" in OS.get_cmdline_user_args():
-                var has_fence := (
-                    origin.distance_to(
-                        Vector3(42.5, 0, 6.5)
-                    ) < 0.1
-                )
+            var has_fence := (
+                origin.distance_to(
+                    Vector3(42.5, 0, 6.5)
+                ) < 0.1
+            )
 
-                residential_walkways.register_entrance(
-                    origin,
-                    base,
-                    size_value,
-                    has_fence
-                )
+            residential_walkways.register_entrance(
+                origin,
+                base,
+                size_value,
+                has_fence
+            )
 
             residential_details.generate_power_meter(
                 origin,
@@ -963,6 +960,35 @@ func create_industrial_block(origin: Vector3) -> void:
         IndustrialStorage.new().generate(self, origin)
         return
 
+    if origin.distance_to(IndustrialFactory.FACTORY_POSITION) < 0.1:
+        create_industrial_wall(
+            origin + Vector3(0, 2.7, 0),
+            Vector3(16, 5, 12),
+            Color.WHITE
+        )
+
+        create_industrial_wall(
+            origin + Vector3(0, 5.45, 0),
+            Vector3(16.4, 0.5, 12.4),
+            Color.WHITE
+        )
+
+        for i in range(2):
+            var gate_x := (float(i) - 0.5) * 7.0
+
+            create_industrial_gate(
+                origin + Vector3(gate_x, 2.0, 6.04),
+                Vector3(4.2, 3.6, 0.08),
+                Color.WHITE
+            )
+
+        IndustrialFactory.new().generate(
+            self, origin, 5.7
+        )
+
+        print("[FactoryV3] Compact warehouse: 16x12x5")
+        return
+
     IndustrialFactory.new().generate(
         self, origin, height + 0.7
     )
@@ -1007,9 +1033,14 @@ const FootballCourt = preload(
 
 
 func create_park_block(origin: Vector3, park_index: int) -> void:
+
+    if park_index == FootballCourt.PARK_INDEX:
+        if origin.is_equal_approx(Vector3(72.0, 0.0, 72.0)):
+            print("[SouthernCleanup] Football lot removed.")
+            return
+
     if (
         is_cleared_southern_plot(origin)
-        and park_index != FootballCourt.PARK_INDEX
     ):
         # Preserve the original city RNG sequence.
         for i in range(4):
@@ -1072,8 +1103,9 @@ func create_urban_vegetation() -> void:
         Vector3(4.0, 0.0, 3.5),
 
         # Residential sidewalks
-        Vector3(22.8, 0.0, 6.8),
         Vector3(22.8, 0.0, -29.2),
+        Vector3(57.630, 0.0, -20.197),
+        Vector3(71.490, 0.0, 6.636),
 
     ]
 
@@ -1085,14 +1117,32 @@ func create_urban_vegetation() -> void:
     for position_value in positions:
         if absf(position_value.x) < 14.0 and absf(position_value.z) < 14.0:
             plaza_positions.append(position_value)
+            create_tree(position_value, "oiti")
         else:
-            create_urban_tree_bed(position_value)
-
-        create_tree(position_value)
+            if (
+                position_value.is_equal_approx(
+                    Vector3(22.8, 0.0, -29.2)
+                )
+                or position_value.is_equal_approx(
+                    Vector3(57.630, 0.0, -20.197)
+                )
+                or position_value.is_equal_approx(
+                    Vector3(71.490, 0.0, 6.636)
+                )
+            ):
+                create_tree(position_value, "ipe_amarelo")
+            else:
+                create_urban_tree_bed(position_value)
+                create_tree(position_value)
 
     preload(
         "res://scripts/environment/vegetation/plaza_tree_beds.gd"
     ).new().generate(self, plaza_positions)
+
+    create_tree(
+        Vector3(58.890, 0.140, -43.130),
+        "pitangueira"
+    )
 
     rng.state = saved_rng_state
 
@@ -1112,11 +1162,14 @@ func create_urban_tree_bed(origin: Vector3) -> void:
     add_child(visual)
 
 
-func create_tree(origin: Vector3) -> void:
+func create_tree(
+    origin: Vector3,
+    species: String = "jacaranda"
+) -> void:
     var height := rng.randf_range(2.5, 3.5)
 
     if vegetation_generator != null:
-        if vegetation_generator.create_tree(origin, height):
+        if vegetation_generator.create_tree(origin, height, species):
             return
 
     create_box(
@@ -1868,7 +1921,7 @@ func create_asphalt_surface() -> void:
     var sections := SubwayLayout.subtract_entrance(commercial_area)
 
     if (
-        "--preview-northern-cleanup" in OS.get_cmdline_user_args()
+        true
         and "--enable-laboratory" not in OS.get_cmdline_user_args()
     ):
         sections = preload(
@@ -1890,13 +1943,12 @@ func create_asphalt_surface() -> void:
         sections = laboratory_sections
 
     # Southern continuous asphalt cleanup.
-    if "--preview-southern-cleanup" in OS.get_cmdline_user_args():
-        sections = preload(
-            "res://scripts/environment/layout/urban_surface_clip.gd"
-        ).subtract_from_sections(
-            sections,
-            Rect2(-86.0, 64.5, 144.0, 21.5)
-        )
+    sections = preload(
+        "res://scripts/environment/layout/urban_surface_clip.gd"
+    ).subtract_from_sections(
+        sections,
+        Rect2(-86.0, 58.0, 172.0, 28.0)
+    )
 
     for i in range(sections.size()):
         var section := sections[i]
@@ -1914,34 +1966,26 @@ func create_asphalt_surface() -> void:
         Vector3(54.0, 0.005, -68.0)
     )
 
-    if "--preview-southern-cleanup" in OS.get_cmdline_user_args():
-        var park_sections: Array[Rect2] = [
-            Rect2(22.0, 50.0, 64.0, 36.0)
-        ]
+    var park_sections: Array[Rect2] = [
+        Rect2(22.0, 50.0, 64.0, 36.0)
+    ]
 
-        park_sections = preload(
-            "res://scripts/environment/layout/urban_surface_clip.gd"
-        ).subtract_from_sections(
-            park_sections,
-            Rect2(-86.0, 64.5, 144.0, 21.5)
-        )
+    park_sections = preload(
+        "res://scripts/environment/layout/urban_surface_clip.gd"
+    ).subtract_from_sections(
+        park_sections,
+        Rect2(-86.0, 58.0, 172.0, 28.0)
+    )
 
-        for i in range(park_sections.size()):
-            var section := park_sections[i]
-            var center := section.get_center()
+    for i in range(park_sections.size()):
+        var section := park_sections[i]
+        var center := section.get_center()
 
-            create_asphalt_section(
-                "ParkAsphalt%d" % i,
-                section.size,
-                Vector3(center.x, 0.005, center.y)
-            )
-    else:
         create_asphalt_section(
-            "ParkAsphalt",
-            Vector2(64.0, 36.0),
-            Vector3(54.0, 0.005, 68.0)
+            "ParkAsphalt%d" % i,
+            section.size,
+            Vector3(center.x, 0.005, center.y)
         )
-
     preload(
         "res://scripts/environment/layout/organic_road_generator.gd"
     ).new().generate(self)
@@ -1987,7 +2031,7 @@ func create_pavement(origin: Vector3, is_plaza: bool = false) -> void:
 
 
     if (
-        "--preview-urban-plots" in OS.get_cmdline_user_args()
+        true
         and not is_plaza
         and origin.is_equal_approx(Vector3(-72.0, 0.0, -36.0))
     ):
@@ -1997,16 +2041,15 @@ func create_pavement(origin: Vector3, is_plaza: bool = false) -> void:
         return
 
 
-    if "--preview-urban-roundabout" in OS.get_cmdline_user_args():
-        var corner_geometry = preload(
-            "res://scripts/environment/layout/urban_corner_geometry.gd"
-        )
+    var corner_geometry = preload(
+        "res://scripts/environment/layout/urban_corner_geometry.gd"
+    )
 
-        if corner_geometry.affects_block(origin):
-            preload(
-                "res://scripts/environment/layout/urban_sidewalk_generator.gd"
-            ).new().generate(self, origin)
-            return
+    if corner_geometry.affects_block(origin):
+        preload(
+            "res://scripts/environment/layout/urban_sidewalk_generator.gd"
+        ).new().generate(self, origin)
+        return
 
 
     if (
@@ -3193,8 +3236,7 @@ func create_northern_road(extent: float) -> void:
 
     var start_x := -extent
 
-    if "--preview-northern-cleanup" in OS.get_cmdline_user_args():
-        start_x = -22.0
+    start_x = -22.0
 
     create_worn_road_segment(
         start_x,
@@ -3308,14 +3350,14 @@ func _spawn_marcos() -> void:
     add_child(marcos)
 
     marcos.global_position = Vector3(
-        -26.8285,
+        -40.808,
         0.200,
-        -11.858
+        -10.746
     )
 
     marcos.global_rotation = Vector3(
         0.0,
-        deg_to_rad(80.78),
+        deg_to_rad(90.0),
         0.0
     )
 
@@ -3638,9 +3680,6 @@ func _spawn_andre_at_lounge(lounge: Node3D) -> void:
 
 
 func is_cleared_northern_plot(origin: Vector3) -> bool:
-    if "--preview-northern-cleanup" not in OS.get_cmdline_user_args():
-        return false
-
     if (
         "--enable-laboratory" in OS.get_cmdline_user_args()
         and origin.distance_to(LaboratoryLayout.POSITION) < 0.1
@@ -3654,9 +3693,6 @@ func is_cleared_northern_plot(origin: Vector3) -> bool:
 
 
 func is_northern_cleanup_point(point: Vector3) -> bool:
-    if "--preview-northern-cleanup" not in OS.get_cmdline_user_args():
-        return false
-
     if "--enable-laboratory" in OS.get_cmdline_user_args():
         return false
 
@@ -3666,13 +3702,10 @@ func is_northern_cleanup_point(point: Vector3) -> bool:
 
 
 func is_cleared_southern_plot(origin: Vector3) -> bool:
-    if "--preview-southern-cleanup" not in OS.get_cmdline_user_args():
-        return false
-
     if not is_equal_approx(origin.z, 72.0):
         return false
 
-    for x in [-72.0, -36.0, 0.0, 36.0]:
+    for x in [-72.0, -36.0, 0.0, 36.0, 72.0]:
         if is_equal_approx(origin.x, x):
             return true
 
@@ -3680,16 +3713,13 @@ func is_cleared_southern_plot(origin: Vector3) -> bool:
 
 
 func is_southern_cleanup_point(point: Vector3) -> bool:
-    if "--preview-southern-cleanup" not in OS.get_cmdline_user_args():
-        return false
-
     var position := Vector2(point.x, point.z)
 
     if position.distance_to(Vector2(-54.0, 54.0)) <= 10.0:
         return false
 
     return Rect2(
-        -86.0, 58.0, 144.0, 29.0
+        -86.0, 58.0, 172.0, 29.0
     ).has_point(position)
 
 
