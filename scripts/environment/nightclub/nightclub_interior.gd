@@ -112,32 +112,109 @@ func create_room() -> void:
     )
 
 func create_dance_floor() -> void:
-    var w := room_width * 0.38
-    var d := room_depth * 0.40
+    # VIELA_DANCE_LIGHTS_V1
+    # Existing room floor is preserved.
 
-    box(
-        "metal",
-        Vector3(0, 0.034, -0.25),
-        Vector3(w, 0.02, d)
+    var lights: Array[SpotLight3D] = []
+
+    for side in [-1.0, 1.0]:
+        var x := float(side) * 1.20
+        var z := float(side) * 1.70
+
+        # Ceiling-mounted fixture.
+        box(
+            "metal",
+            Vector3(x, 2.67, z),
+            Vector3(0.30, 0.20, 0.26)
+        )
+
+        box(
+            "purple" if side < 0.0 else "cyan",
+            Vector3(x, 2.56, z),
+            Vector3(0.16, 0.025, 0.16)
+        )
+
+        if "--disable-nightclub-dance-lights" in OS.get_cmdline_user_args():
+            continue
+
+        var light := SpotLight3D.new()
+        light.name = "VielaDanceLight"
+        light.position = Vector3(x, 2.52, z)
+
+        light.light_color = (
+            Color("#b45cff")
+            if side < 0.0
+            else Color("#38c8ff")
+        )
+
+        light.light_energy = 1.15
+        light.spot_range = 4.0
+        light.spot_angle = 28.0
+        light.spot_attenuation = 1.25
+        light.shadow_enabled = false
+
+        add_child(light)
+        lights.append(light)
+
+        light.look_at(
+            to_global(Vector3(0, 0.03, 0)),
+            Vector3.UP
+        )
+
+    if lights.is_empty():
+        return
+
+    var timer := Timer.new()
+    timer.name = "VielaDanceLightingTimer"
+    timer.wait_time = 0.083
+
+    timer.timeout.connect(
+        func() -> void:
+            var camera := get_viewport().get_camera_3d()
+
+            if camera == null:
+                return
+
+            var nearby := (
+                camera.global_position.distance_squared_to(
+                    global_position
+                ) < 625.0
+            )
+
+            var t := float(Time.get_ticks_msec()) * 0.001
+
+            for i in range(lights.size()):
+                var light := lights[i]
+
+                light.visible = nearby
+
+                if not nearby:
+                    continue
+
+                var phase := t * 0.65 + float(i) * PI
+
+                var target := Vector3(
+                    sin(phase) * 1.35,
+                    0.03,
+                    cos(phase * 0.7) * 1.20
+                )
+
+                if target.distance_to(light.position) > 0.1:
+                    light.look_at(
+                        to_global(target),
+                        Vector3.UP
+                    )
+
+                light.light_energy = (
+                    1.05 + sin(phase) * 0.20
+                )
     )
 
-    for n in range(6):
-        var x := -w * 0.5 + w * float(n) / 5.0
+    add_child(timer)
+    timer.start()
 
-        box(
-            "purple",
-            Vector3(x, 0.049, -0.25),
-            Vector3(0.025, 0.01, d)
-        )
+    print("[VielaDanceLights] Two shadowless spotlights initialized.")
 
-    for n in range(7):
-        var z := -0.25 - d * 0.5 + d * float(n) / 6.0
-
-        box(
-            "cyan",
-            Vector3(0, 0.049, z),
-            Vector3(w, 0.01, 0.025)
-        )
 
 func create_dj_stage() -> void:
     var x := room_width * 0.5 - 1.12
@@ -186,16 +263,7 @@ func create_dj_stage() -> void:
             true
         )
 
-    create_label(
-        "DJ",
-        Vector3(
-            room_width * 0.5 - 0.25,
-            2.26,
-            z
-        ),
-        -PI / 2.0,
-        65
-    )
+    create_hacker_display()
 
     # Prepared position for the future DJ NPC.
     var marker := Marker3D.new()
@@ -204,8 +272,13 @@ func create_dj_stage() -> void:
     marker.rotation.y = PI / 2.0
     add_child(marker)
 
+    # VIELA_SPEAKER_GRILLES_V1
+    preload("res://scripts/environment/nightclub/viela_bar_details.gd").new().speakers(self, x, z)
+
+
 func create_bar() -> void:
-    var x := -room_width * 0.5 + 1.1
+    # VIELA_BAR_PASSAGE_V2
+    var x := -room_width * 0.5 + 1.83
 
     box(
         "metal",
@@ -241,6 +314,11 @@ func create_bar() -> void:
             Vector3(0.42, 0.15, 0.42),
             true
         )
+
+    preload("res://scripts/environment/nightclub/viela_bar_details.gd").new().bar_glasses(
+        self, x, detail_offset, mirror_details
+    )
+
 
 func create_vip_area() -> void:
     var x := room_width * 0.5 - 0.5
@@ -338,34 +416,9 @@ func create_label(
 
 
 func flush_batches() -> void:
-    for key in groups.keys():
-        var poses: Array = groups[key]
 
-        var mesh := BoxMesh.new()
-        mesh.material = materials[key] as Material
-
-        var multimesh := MultiMesh.new()
-
-        multimesh.transform_format = MultiMesh.TRANSFORM_3D
-        multimesh.mesh = mesh
-        multimesh.instance_count = poses.size()
-
-        for i in range(poses.size()):
-            multimesh.set_instance_transform(i, poses[i])
-
-        var visual := MultiMeshInstance3D.new()
-
-        visual.name = "InteriorBatch_" + str(key)
-        visual.multimesh = multimesh
-
-        visual.cast_shadow = (
-            GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-        )
-
-        add_child(visual)
-
-    groups.clear()
-
+    flush_spatial_batches()
+    return
 
 func create_club_details() -> void:
     # Decorative ceiling tracks.
@@ -432,22 +485,10 @@ func create_bar_shelves() -> void:
             Vector3(0.025, 0.025, 2.6)
         )
 
-        # Decorative bottle silhouettes.
-        for n in range(7):
-            var z := -1.05 + float(n) * 0.35
-            var height := 0.20 + float(n % 3) * 0.035
-
-            box(
-                "hardware",
-                Vector3(x, y + 0.03 + height * 0.5, z),
-                Vector3(0.10, height, 0.10)
-            )
-
-            box(
-                "metal",
-                Vector3(x, y + height + 0.055, z),
-                Vector3(0.045, 0.05, 0.045)
-            )
+    # VIELA_SPIRIT_ATLAS_V1
+    preload("res://scripts/environment/nightclub/viela_bar_details.gd").new().shelves(
+        self, room_width, detail_offset, mirror_details
+    )
 
 
 func create_dj_controller() -> void:
@@ -638,16 +679,14 @@ func create_round_batch(
 
 
 func create_first_floor() -> void:
-    for level in range(1, 4):
-        detail_offset = Vector3(
-            0, float(level - 1) * 3.0, 0
-        )
+    detail_offset = Vector3.ZERO
 
-        create_upper_level(level)
+    create_upper_level(1)
+    create_rooftop_terrace()
 
     detail_offset = Vector3.ZERO
 
-    print("[Nightclub] Three upper levels initialized.")
+    print("[PulseRooftop] Terrace initialized.")
 
 
 func create_upper_level(level: int) -> void:
@@ -734,13 +773,7 @@ func create_upper_level(level: int) -> void:
             Vector3(hole_width, 0.96, 0.10)
         )
 
-    match level:
-        1:
-            create_upper_vip(upper_y)
-        2:
-            create_administration_floor(upper_y)
-        3:
-            create_panorama_floor(upper_y)
+    create_upper_vip(upper_y)
 
 func create_nightclub_stairs(
     x: float,
@@ -853,6 +886,8 @@ func add_stair_collider(
 
 
 func create_upper_vip(y: float) -> void:
+    create_rooftop_clutter(y)
+
     # Sofas at the front and rear walls.
     for side in [-1.0, 1.0]:
         var z: float = float(side) * (
@@ -889,114 +924,365 @@ func create_upper_vip(y: float) -> void:
         )
 
     # Decorative ceiling lighting.
-    for z in [-1.5, 1.5]:
-        box(
-            "purple",
-            Vector3(0.75, 5.73, float(z)),
-            Vector3(room_width * 0.45, 0.04, 0.04)
-        )
-
-
     # One limited shadowless light.
     if "--disable-nightclub-upper-light" not in OS.get_cmdline_user_args():
         var light := OmniLight3D.new()
 
         light.position = Vector3(0.8, 5.38, 0)
         light.light_color = Color("#d5b9ff")
-        light.light_energy = 0.85
-        light.omni_range = 3.4
+        light.light_energy = 0.60
+        light.omni_range = 2.7
         light.shadow_enabled = false
 
         add_child(light)
 
 
-func create_administration_floor(y: float) -> void:
-    var x := room_width * 0.5 - 1.1
+func flush_spatial_batches() -> void:
+    var original_batches := groups.size()
+    var created_batches := 0
+    var total_instances := 0
 
-    # Office desk.
-    box(
-        "metal",
-        Vector3(x, y + 0.40, -1.4),
-        Vector3(0.85, 0.80, 2.2),
-        true
-    )
+    for key in groups.keys():
+        var poses: Array = groups[key]
 
-    # Computer screens.
-    for n in range(2):
-        var z := -1.85 + float(n) * 0.8
+        if poses.is_empty():
+            continue
 
-        box(
-            "metal",
-            Vector3(x, y + 1.05, z),
-            Vector3(0.10, 0.42, 0.60)
-        )
+        # One mesh resource shared across all floors.
+        var mesh := BoxMesh.new()
+        mesh.material = materials[key] as Material
 
-        box(
-            "cyan",
-            Vector3(x - 0.06, y + 1.05, z),
-            Vector3(0.015, 0.34, 0.52)
-        )
+        var sectors: Dictionary = {}
 
-    # Decorative network racks.
-    for n in range(2):
-        var z := 1.1 + float(n)
+        for pose in poses:
+            var transform_value: Transform3D = pose
 
-        box(
-            "metal",
-            Vector3(x, y + 0.95, z),
-            Vector3(0.65, 1.90, 0.65),
-            true
-        )
-
-        for row in range(6):
-            box(
-                "cyan",
-                Vector3(
-                    x - 0.34,
-                    y + 0.35 + float(row) * 0.22,
-                    z
-                ),
-                Vector3(0.025, 0.035, 0.18)
+            var floor_index := clampi(
+                floori(transform_value.origin.y / 3.0),
+                0,
+                3
             )
 
-    box(
-        "cyan",
-        Vector3(0.7, y + 2.60, 0),
-        Vector3(3.2, 0.04, 0.055)
+            if not sectors.has(floor_index):
+                sectors[floor_index] = []
+
+            sectors[floor_index].append(transform_value)
+
+        for floor_index in sectors.keys():
+            var instances: Array = sectors[floor_index]
+
+            var multimesh := MultiMesh.new()
+            multimesh.transform_format = MultiMesh.TRANSFORM_3D
+            multimesh.mesh = mesh
+            multimesh.instance_count = instances.size()
+
+            for index in range(instances.size()):
+                multimesh.set_instance_transform(
+                    index,
+                    instances[index]
+                )
+
+            var visual := MultiMeshInstance3D.new()
+
+            visual.name = "PulseFloor_%d_%s" % [
+                floor_index,
+                str(key)
+            ]
+
+            visual.multimesh = multimesh
+            visual.cast_shadow = (
+                GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            )
+
+            visual.set_meta("pulse_floor", floor_index)
+
+            add_child(visual)
+
+            created_batches += 1
+            total_instances += instances.size()
+
+    groups.clear()
+
+    print(
+        "[PulseSpatialBatch] Original: ",
+        original_batches,
+        " | Spatial: ", created_batches,
+        " | Instances: ", total_instances
     )
 
 
+func create_rooftop_terrace() -> void:
+    var half_w := room_width * 0.5
+    var half_d := room_depth * 0.5
+    var floor_y := 3.09
 
-func create_panorama_floor(y: float) -> void:
-    var x := room_width * 0.5 - 1.35
+    # Covered area above the existing mirrored bar.
+    var cover_width := room_width * 0.40
+    var cover_x := half_w - cover_width * 0.5
 
-    for z in [-1.7, 0.0, 1.7]:
+    create_rooftop_glass(
+        cover_x,
+        cover_width,
+        room_depth,
+        floor_y
+    )
+
+    # Four structural columns.
+    for sx in [-1.0, 1.0]:
+        for sz in [-1.0, 1.0]:
+            box(
+                "metal",
+                Vector3(
+                    cover_x + float(sx) *
+                        (cover_width * 0.5 - 0.12),
+                    floor_y + 1.335,
+                    float(sz) * (half_d - 0.15)
+                ),
+                Vector3(0.16, 2.67, 0.16),
+                true
+            )
+
+    # Perimeter guardrails.
+    for side in [-1.0, 1.0]:
+        var x := float(side) * (half_w - 0.08)
+        var z := float(side) * (half_d - 0.08)
+
         box(
-            "sofa",
-            Vector3(x, y + 0.30, float(z)),
-            Vector3(0.85, 0.60, 1.45),
-            true
-        )
-
-        box(
-            "sofa",
-            Vector3(x - 0.32, y + 0.82, float(z)),
-            Vector3(0.20, 0.65, 1.45),
+            "metal",
+            Vector3(x, floor_y + 0.95, 0),
+            Vector3(0.07, 0.07, room_depth),
             true
         )
 
         box(
             "metal",
-            Vector3(x + 0.92, y + 0.25, float(z)),
-            Vector3(0.50, 0.50, 0.65),
+            Vector3(0, floor_y + 0.95, z),
+            Vector3(room_width, 0.07, 0.07),
             true
         )
 
-    # Static ceiling accents.
-    for z in [-1.6, 1.6]:
-        box(
-            "purple",
-            Vector3(0.75, y + 2.60, float(z)),
-            Vector3(3.20, 0.04, 0.045)
+        for n in range(9):
+            var progress := float(n) / 8.0
+
+            box(
+                "metal",
+                Vector3(
+                    x,
+                    floor_y + 0.48,
+                    lerpf(-half_d, half_d, progress)
+                ),
+                Vector3(0.055, 0.96, 0.055)
+            )
+
+            box(
+                "metal",
+                Vector3(
+                    lerpf(-half_w, half_w, progress),
+                    floor_y + 0.48,
+                    z
+                ),
+                Vector3(0.055, 0.96, 0.055)
+            )
+
+        # Simple continuous safety collision.
+        add_stair_collider(
+            Vector3(x, floor_y + 0.48, 0),
+            Vector3(0.10, 0.96, room_depth)
         )
 
+        add_stair_collider(
+            Vector3(0, floor_y + 0.48, z),
+            Vector3(room_width, 0.96, 0.10)
+        )
+
+    # Warm ceiling accents above the bar.
+    for z in [-1.8, 1.8]:
+        box(
+            "warm",
+            Vector3(cover_x, 5.73, float(z)),
+            Vector3(cover_width * 0.50, 0.018, 0.02)
+        )
+
+    print("[PulseRooftop] Covered bar and open terrace created.")
+
+    # VIELA_BEER_FRIDGE_V1
+    preload("res://scripts/environment/nightclub/viela_bar_details.gd").new().fridge(
+        self, Vector3(room_width * 0.5 - 0.42, floor_y, room_depth * 0.5 - 0.95)
+    )
+
+
+func create_hacker_display() -> void:
+    var display := preload(
+        "res://scripts/environment/nightclub/hacker_display.gd"
+    ).new()
+
+    display.name = "PulseHackerDisplay"
+
+    display.position = Vector3(
+        room_width * 0.5 - 0.16,
+        2.10,
+        0.45
+    )
+
+    display.rotation.y = -PI / 2.0
+
+    add_child(display)
+
+
+# PULSE_GLASS_ROOFTOP_V1
+func create_rooftop_glass(
+    center_x: float,
+    width: float,
+    depth: float,
+    floor_y: float
+) -> void:
+    var material := StandardMaterial3D.new()
+
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    material.albedo_color = Color(0.12, 0.20, 0.25, 0.12)
+    material.roughness = 0.65
+    material.metallic = 0.0
+    material.cull_mode = BaseMaterial3D.CULL_DISABLED
+    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+    var mesh := BoxMesh.new()
+    mesh.size = Vector3.ONE
+    mesh.material = material
+
+    var roof_y := 5.85
+    var height := roof_y - floor_y
+    var middle_y := floor_y + height * 0.5
+    var outer_x := center_x + width * 0.5 - 0.08
+    var inner_x := center_x - width * 0.5 + 0.08
+
+    # Transparent ceiling.
+    add_rooftop_glass_panel(
+        mesh,
+        Vector3(center_x, roof_y, 0),
+        Vector3(width, 0.035, depth)
+    )
+
+    # Outer glass wall.
+    add_rooftop_glass_panel(
+        mesh,
+        Vector3(outer_x, middle_y, 0),
+        Vector3(0.035, height, depth)
+    )
+
+    # Front and rear glass walls.
+    for side in [-1.0, 1.0]:
+        add_rooftop_glass_panel(
+            mesh,
+            Vector3(
+                center_x,
+                middle_y,
+                float(side) * (depth * 0.5 - 0.08)
+            ),
+            Vector3(width, height, 0.035)
+        )
+
+    # Interior glass wall with central entrance.
+    var entrance_width := 1.60
+    var segment := (depth - entrance_width) * 0.5
+
+    for side in [-1.0, 1.0]:
+        add_rooftop_glass_panel(
+            mesh,
+            Vector3(
+                inner_x,
+                middle_y,
+                float(side) * (
+                    entrance_width * 0.5 + segment * 0.5
+                )
+            ),
+            Vector3(0.035, height, segment)
+        )
+
+    # Thin ceiling frames.
+    for side in [-1.0, 1.0]:
+        box(
+            "metal",
+            Vector3(
+                center_x + float(side) * (width * 0.5 - 0.04),
+                roof_y,
+                0
+            ),
+            Vector3(0.08, 0.08, depth)
+        )
+
+    for n in range(5):
+        var z := lerpf(
+            -depth * 0.5,
+            depth * 0.5,
+            float(n) / 4.0
+        )
+
+        box(
+            "metal",
+            Vector3(center_x, roof_y, z),
+            Vector3(width, 0.08, 0.08)
+        )
+
+    # Vertical frames along the outer wall.
+    for n in range(5):
+        var z := lerpf(
+            -depth * 0.5 + 0.08,
+            depth * 0.5 - 0.08,
+            float(n) / 4.0
+        )
+
+        box(
+            "metal",
+            Vector3(outer_x, middle_y, z),
+            Vector3(0.065, height, 0.065)
+        )
+
+    print("[PulseGlass] Glass pavilion initialized.")
+
+
+func add_rooftop_glass_panel(
+    mesh: BoxMesh,
+    center: Vector3,
+    dimensions: Vector3
+) -> void:
+    var visual := MeshInstance3D.new()
+    visual.name = "PulseGlassPanel"
+    visual.mesh = mesh
+    visual.position = center
+    visual.scale = dimensions
+
+    visual.cast_shadow = (
+        GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    )
+
+    add_child(visual)
+
+    add_stair_collider(center, dimensions)
+
+
+# BAR_CLUTTER_V1
+func create_rooftop_clutter(y: float) -> void:
+    var clutter := preload(
+        "res://scripts/environment/props/bar_clutter.gd"
+    ).new()
+
+    for side in [-1.0, 1.0]:
+        var sofa_z := float(side) * (
+            room_depth * 0.5 - 0.6
+        )
+
+        var table_z := sofa_z - float(side) * 1.05
+
+        clutter.ashtray(
+            Vector3(-0.32, y + 0.50, table_z),
+            float(side) * 0.8
+        )
+
+        clutter.bottle(
+            Vector3(0.35, y + 0.50, table_z + 0.10),
+            float(side) * 1.5,
+            false,
+            side > 0.0
+        )
+
+    clutter.flush(self, "VielaRooftopClutter")

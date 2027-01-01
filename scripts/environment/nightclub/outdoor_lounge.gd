@@ -19,6 +19,7 @@ func _ready() -> void:
 
     create_bar()
     create_tables()
+    create_bar_clutter()
     create_lighting()
     create_batches()
 
@@ -144,6 +145,14 @@ func create_tables() -> void:
             )
 
             create_table(position)
+
+            # PATIO_UMBRELLAS_V1
+            if (side == -1.0 and row == 0) or (side == 1.0 and row == 1):
+                preload("res://scripts/environment/props/patio_umbrella.gd").create(
+                    self,
+                    position,
+                    float(side) * 0.22
+                )
 
             for stool_side in [-1.0, 1.0]:
                 var stool_position := position + Vector3(stool_side * 0.73, 0, 0)
@@ -374,3 +383,73 @@ func create_batches() -> void:
     )
 
     batches.clear()
+
+
+# BAR_CLUTTER_V1
+func create_bar_clutter() -> void:
+    var clutter := preload(
+        "res://scripts/environment/props/bar_clutter.gd"
+    ).new()
+
+    var table_y := 1.085
+
+    for side in [-1.0, 1.0]:
+        for row in range(2):
+            var center := Vector3(
+                float(side) * area_size.x * 0.24,
+                table_y,
+                -area_size.y * 0.24 + float(row) * 1.65
+            )
+
+            if not (side == 1.0 and row == 0):
+                clutter.ashtray(
+                    center + Vector3(0.19, 0, -0.13),
+                    float(side) + float(row)
+                )
+
+                clutter.bottle(
+                    center + Vector3(-0.16, 0, 0.14),
+                    float(row) * 1.7,
+                    false,
+                    side > 0.0
+                )
+
+    var bar_z := area_size.y * 0.5 - 0.75
+
+    clutter.ashtray(
+        Vector3(-1.65, 1.18, bar_z - 0.20),
+        0.8
+    )
+
+    clutter.bottle(
+        Vector3(-1.95, 1.18, bar_z - 0.10),
+        1.2,
+        false,
+        true
+    )
+
+    clutter.bottle(
+        Vector3(1.85, 1.18, bar_z - 0.15),
+        2.1
+    )
+
+    # Discarded bottles near the counter.
+    clutter.bottle(
+        Vector3(-2.55, 0.0, bar_z - 0.72),
+        0.75,
+        true
+    )
+
+    clutter.bottle(
+        Vector3(2.45, 0.0, bar_z - 0.85),
+        2.4,
+        true,
+        true
+    )
+
+    clutter.bottle(
+        Vector3(2.70, 0.0, bar_z - 0.70),
+        1.1
+    )
+
+    clutter.flush(self, "VielaOutdoorClutter")
