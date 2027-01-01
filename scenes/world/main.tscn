@@ -1,4 +1,4 @@
-[gd_scene load_steps=41 format=3]
+[gd_scene load_steps=42 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/streetlight_generator.gd" id="11_streetlights"]
 [ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
@@ -64,6 +64,8 @@
 
 [ext_resource type="Script" path="res://scripts/investigations/interactive_residence_markers.gd" id="InteractiveLocationMarkers_resource"]
 
+[ext_resource type="Script" path="res://scripts/environment/vegetation/cricket_ambience.gd" id="cricket_ambience_01"]
+
 [node name="World" type="Node3D"]
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
@@ -81,7 +83,8 @@ script = ExtResource("2_camera")
 target = NodePath("../Drone")
 
 [node name="Drone" parent="." instance=ExtResource("1_drone")]
-position = Vector3(29.5, 1.38, -8.2)
+position = Vector3(30.65, 0.374, -9.15)
+rotation_degrees = Vector3(0, 18, 0)
 
 [node name="City" type="Node3D" parent="."]
 script = ExtResource("3_city")
@@ -224,4 +227,6 @@ facing_y_degrees = -60.1757
 
 [node name="InteractiveResidenceMarkers" type="Node3D" parent="."]
 script = ExtResource("InteractiveLocationMarkers_resource")
+[node name="CricketAmbience" type="Node3D" parent="."]
+script = ExtResource("cricket_ambience_01")
 
