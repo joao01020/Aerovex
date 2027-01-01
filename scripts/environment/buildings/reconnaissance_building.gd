@@ -5,7 +5,7 @@ const CORPORATE_METAL = preload(
 )
 
 const CORPORATE_CONCRETE = preload(
-    "res://assets/materials/environment/corporate_concrete.tres"
+    "res://assets/materials/environment/corp_concrete_shared.tres"
 )
 
 const CorporateFacade = preload(
@@ -64,16 +64,9 @@ const ROOFTOP_DETAIL_NAMES = [
 
 
 func _ready() -> void:
-    if "--preview-corp-brutalist" in OS.get_cmdline_user_args():
-        preload(
-            "res://scripts/environment/buildings/corporate/brutalist_architecture.gd"
-        ).new().generate(self)
-    else:
-        create_structure()
-        create_facade()
-        create_entrances()
-        CorporateFacade.new().generate(self, Vector3.ZERO, WIDTH, DEPTH)
-
+    preload(
+        "res://scripts/environment/buildings/corporate/brutalist_architecture.gd"
+    ).new().generate(self)
     create_rooftop()
 
     if "--disable-reconnaissance-batching" not in OS.get_cmdline_user_args():
@@ -94,6 +87,7 @@ func _ready() -> void:
 
     apply_corp_diagnostics()
 
+    print("[CorpStatic] Static rooftop equipment initialized")
     print("[Reconnaissance] Commercial building initialized")
 
 
@@ -350,8 +344,8 @@ func create_rooftop() -> void:
             false
         )
 
-    create_rooftop_exhaust(Vector3(-2.0, HEIGHT + 1.05, 2.5), 0.85)
-    create_rooftop_exhaust(Vector3(0.0, HEIGHT + 1.05, 2.5), 1.05)
+    create_rooftop_exhaust(Vector3(-2.0, HEIGHT + 1.05, 2.5))
+    create_rooftop_exhaust(Vector3(0.0, HEIGHT + 1.05, 2.5))
     create_electrical_panel()
     create_ventilation_ducts()
     enhance_rooftop_antenna()
@@ -524,17 +518,12 @@ func enhance_rooftop_antenna() -> void:
         Color("#ff3030")
     )
 
-    var tween := create_tween().set_loops()
-    corp_animation_tweens.append(tween)
-    tween.tween_callback(beacon.show)
-    tween.tween_interval(0.35)
-    tween.tween_callback(beacon.hide)
-    tween.tween_interval(1.15)
+    # Static antenna beacon.
+    beacon.show()
 
 
 func create_rooftop_exhaust(
-    location: Vector3,
-    rotation_duration: float
+    location: Vector3
 ) -> void:
     var assembly := Node3D.new()
     assembly.name = "RooftopExhaust"
@@ -609,14 +598,8 @@ func create_rooftop_exhaust(
     hub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     rotor.add_child(hub)
 
-    var tween := rotor.create_tween().set_loops()
-    corp_animation_tweens.append(tween)
-    tween.tween_property(
-        rotor,
-        "rotation:y",
-        TAU,
-        rotation_duration
-    ).from(0.0).set_trans(Tween.TRANS_LINEAR)
+    # Static rooftop exhaust.
+    rotor.rotation.y = 0.35
 
 
 func batch_facade_frames() -> void:
