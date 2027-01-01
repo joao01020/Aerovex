@@ -82,7 +82,7 @@ func generate_cameras() -> void:
 
     create_camera(
         "camera-002",
-        Vector3(13.5, 0.2, -24),
+        Vector3(13.559, 0.200, -24.082),
         3.0, 90.0, 5.0,
         SecurityCamera.CameraType.BULLET
     )
@@ -96,15 +96,15 @@ func generate_cameras() -> void:
 
     create_camera(
         "camera-004",
-        Vector3(-49.5, 0.2, -24),
-        4.0, -90.0, 8.0,
+        Vector3(12.725, 0.200, 48.767),
+        4.0, 0.0, 8.0,
         SecurityCamera.CameraType.BULLET
     )
 
     create_camera(
         "camera-005",
-        Vector3(-49.5, 0.2, -42),
-        6.0, 0.0, 12.0,
+        Vector3(-13.324, 0.200, 43.156),
+        4.0, 180.0, 8.0,
         SecurityCamera.CameraType.BULLET
     )
 
@@ -113,6 +113,21 @@ func generate_cameras() -> void:
         Vector3(-30, 0.2, -13.5),
         6.0, 0.0, 15.0,
         SecurityCamera.CameraType.DOME
+    )
+
+
+    create_camera(
+        "camera-007",
+        Vector3(-5.297, 0.200, 7.244),
+        3.0, 90.0, 5.0,
+        SecurityCamera.CameraType.BULLET
+    )
+
+    create_camera(
+        "camera-008",
+        Vector3(-6.037, 0.200, 8.889),
+        3.0, -90.0, 5.0,
+        SecurityCamera.CameraType.BULLET
     )
 
 

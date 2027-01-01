@@ -35,7 +35,9 @@ func initialize(station: Node3D, service: Node) -> void:
         0.0
     ]
 
-    for index in range(locations.size()):
+    # Entrance camera removed.
+    # Preserve the original IDs of the remaining cameras.
+    for index in range(1, locations.size()):
         var parent = locations[index]
 
         if not is_instance_valid(parent):
