@@ -761,6 +761,14 @@ func create_residential_volume(
     color: Color
 ) -> void:
 
+    var AccessibleHome = preload(
+        "res://scripts/environment/buildings/residential/residential_accessible_home.gd"
+    )
+
+    if AccessibleHome.matches(house_origin):
+        AccessibleHome.build(self, base, size_value, color)
+        return
+
     const RESIDENTIAL_FOUNDATION_EXTENSION := 0.23
 
     var wall_size := size_value

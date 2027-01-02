@@ -11,7 +11,7 @@ const SHEPHERD_POSITION := Vector3(65.0, 0.5, 15.0)
 
 
 func _ready() -> void:
-    spawn_dog("GoldenRetriever", GOLDEN_POSITION)
+    # Golden Retriever managed by LorenaRoutine.
     spawn_dog(
         "GermanShepherd",
         SHEPHERD_POSITION,
