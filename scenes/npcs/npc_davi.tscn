@@ -1,0 +1,30 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/npcs/npc_workout_controller.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/npcs/npc_005/npc_005.glb" id="2"]
+
+[sub_resource type="CapsuleShape3D" id="StandingShape"]
+radius = 0.30
+height = 1.88
+
+[sub_resource type="CapsuleShape3D" id="GroundShape"]
+radius = 0.25
+height = 1.85
+
+[node name="Davi" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+
+[node name="WorkoutCollision" type="StaticBody3D" parent="."]
+
+[node name="Standing" type="CollisionShape3D" parent="WorkoutCollision"]
+position = Vector3(0, 0.94, 0)
+shape = SubResource("StandingShape")
+
+[node name="Ground" type="CollisionShape3D" parent="WorkoutCollision"]
+position = Vector3(0, 0.35, 0)
+rotation_degrees = Vector3(90, 0, 0)
+shape = SubResource("GroundShape")
+disabled = true

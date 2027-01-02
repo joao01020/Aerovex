@@ -1,0 +1,39 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/npcs/npc_lorena.tscn" id="1_npc"]
+[ext_resource type="Script" path="res://scripts/npcs/npc_test_camera.gd" id="2_camera"]
+
+[ext_resource type="PackedScene" path="res://scenes/animals/dog.tscn" id="99_dog"]
+
+[sub_resource type="BoxMesh" id="GroundMesh"]
+size = Vector3(16, 0.2, 16)
+
+[sub_resource type="BoxShape3D" id="GroundShape"]
+size = Vector3(16, 0.2, 16)
+
+[node name="LorenaTest" type="Node3D"]
+
+[node name="Ground" type="StaticBody3D" parent="."]
+position = Vector3(2.5, -0.1, 2.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("GroundMesh")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("GroundShape")
+
+[node name="Lorena" parent="." instance=ExtResource("1_npc")]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+script = ExtResource("2_camera")
+position = Vector3(7, 4, 9)
+rotation_degrees = Vector3(-15, 35, 0)
+current = true
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-45, -30, 0)
+
+
+[node name="LorenaDog" parent="." instance=ExtResource("99_dog")]
+position = Vector3(1.15, 0, -1.0)
+companion_target_path = NodePath("../Lorena")

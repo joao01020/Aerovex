@@ -65,6 +65,16 @@ func generate(
 		0, 1.3, -size_value.z * 0.5
 	)
 
+	var marker := Vector2(65.506, -10.295)
+	var door_point := Vector2(origin.x, origin.z)
+	if door_point.distance_to(marker) < 2.0:
+		print("[LorenaHomeAudit] HOUSE_ORIGIN=", house_origin)
+		print("[LorenaHomeAudit] BASE=", base)
+		print("[LorenaHomeAudit] SIZE=", size_value)
+		print("[LorenaHomeAudit] DOOR_CENTER=", origin)
+		print("[LorenaHomeAudit] STYLE=", style)
+		print("[LorenaHomeAudit] DISTANCE=", door_point.distance_to(marker))
+
 	var frame := Color("#494744")
 
 	if style == Style.METAL_CLOSED or style == Style.METAL_GRILLE:
@@ -81,6 +91,14 @@ func generate(
 		Vector3(1.31, 0.09, 0.09), frame
 	)
 
+	var is_lorena_home := house_origin.distance_to(
+		Vector3(65.5, 0.0, -6.5)
+	) < 0.05
+
+	var first_box: int = city.box_transforms.size()
+	var first_wood := wood_transforms.size()
+	var first_metal := metal_transforms.size()
+
 	match style:
 		Style.TRADITIONAL:
 			create_traditional(origin)
@@ -92,6 +110,28 @@ func generate(
 			create_contemporary(origin)
 
 	create_handle(origin, style == Style.CONTEMPORARY)
+
+	if is_lorena_home:
+		city.box_transforms.resize(first_box)
+		city.box_colors.resize(first_box)
+
+		wood_transforms.resize(first_wood)
+		wood_colors.resize(first_wood)
+
+		metal_transforms.resize(first_metal)
+		metal_colors.resize(first_metal)
+
+		var door := preload(
+			"res://scripts/environment/buildings/residential/npc_home_door.gd"
+		).new()
+
+		door.name = "LorenaHomeDoor"
+		door.position = origin + Vector3(-0.56, 0, -0.035)
+
+		city.add_child(door)
+
+		print("[LorenaHome] Dynamic door installed.")
+
 
 
 func create_traditional(origin: Vector3) -> void:

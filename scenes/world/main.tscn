@@ -1,4 +1,4 @@
-[gd_scene load_steps=42 format=3]
+[gd_scene load_steps=44 format=3]
 
 [ext_resource type="Script" path="res://scripts/environment/streetlight_generator.gd" id="11_streetlights"]
 [ext_resource type="Script" path="res://scripts/environment/communication_tower.gd" id="10_tower"]
@@ -65,6 +65,10 @@
 [ext_resource type="Script" path="res://scripts/investigations/interactive_residence_markers.gd" id="InteractiveLocationMarkers_resource"]
 
 [ext_resource type="Script" path="res://scripts/environment/vegetation/cricket_ambience.gd" id="cricket_ambience_01"]
+
+[ext_resource type="Script" path="res://scripts/npcs/npc_lorena_routine.gd" id="99_lorena_routine"]
+
+[ext_resource type="Script" path="res://scripts/npcs/npc_davi_routine.gd" id="99_davi_routine"]
 
 [node name="World" type="Node3D"]
 
@@ -229,4 +233,14 @@ facing_y_degrees = -60.1757
 script = ExtResource("InteractiveLocationMarkers_resource")
 [node name="CricketAmbience" type="Node3D" parent="."]
 script = ExtResource("cricket_ambience_01")
+
+
+
+[node name="LorenaRoutine" type="Node3D" parent="."]
+script = ExtResource("99_lorena_routine")
+
+
+
+[node name="DaviRoutine" type="Node3D" parent="."]
+script = ExtResource("99_davi_routine")
 
