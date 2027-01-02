@@ -57,12 +57,12 @@ func get_rest_location() -> String:
     return ""
 
 
-func can_capture() -> bool:
+func can_capture(include_maintenance: bool = false) -> bool:
     if not dependencies_available():
         return false
 
     if (
-        drone.repair_in_progress
+        (drone.repair_in_progress and not include_maintenance)
         or drone.reset_requested
         or drone.recovery_requested
         or drone.controls_enabled
@@ -100,7 +100,11 @@ func can_capture() -> bool:
 
 
 func export_save_state() -> Dictionary:
-    if not can_capture():
+    return export_aircraft_state(false)
+
+
+func export_aircraft_state(include_maintenance: bool) -> Dictionary:
+    if not can_capture(include_maintenance):
         return {}
 
     var pose := drone.global_transform
@@ -245,9 +249,13 @@ func validate_save_state(data: Dictionary) -> bool:
 
 
 func restore_save_state(data: Dictionary) -> bool:
+    return restore_aircraft_state(data, false)
+
+
+func restore_aircraft_state(data: Dictionary, include_maintenance: bool) -> bool:
     # Registry first captures every live system for rollback. Restoring
     # only from equally stable states also keeps rollback deterministic.
-    if not can_capture() or not validate_save_state(data):
+    if not can_capture(include_maintenance) or not validate_save_state(data):
         return false
     if data["charging"] and not telemetry.drone_status_enabled:
         return false

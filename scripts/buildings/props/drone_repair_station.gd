@@ -31,6 +31,10 @@ var confirmation_until: int = 0
 var transaction_sequence: int = 0
 var starting := false
 
+# Active order is captured with the aircraft; no independent timer save.
+var active_order: Dictionary = {}
+var persistence_managed := false
+
 var maintenance_hud: CanvasLayer
 
 var maintenance_notifications_enabled := (
@@ -284,6 +288,7 @@ func start_repair(quote: Dictionary) -> void:
         return
 
     var cost: int = int(quote["cost"])
+    var payment_id := ""
 
     if cost > 0:
         var bank = finance.call("get_bank_wallet")
@@ -308,6 +313,8 @@ func start_repair(quote: Dictionary) -> void:
             drone.set("repair_in_progress", false)
             return
 
+        payment_id = transaction_id
+
         print(
             "[DroneRepair] Payment: ",
             finance.call("format_brl", cost)
@@ -316,7 +323,7 @@ func start_repair(quote: Dictionary) -> void:
     if bool(quote["first_free"]):
         first_repair_used = true
 
-        if not save_preferences():
+        if not persistence_managed and not save_preferences():
             first_repair_used = false
             drone.set("repair_in_progress", false)
 
@@ -333,6 +340,14 @@ func start_repair(quote: Dictionary) -> void:
     if bool(quote["first_free"]):
         duration = FIRST_FREE_DURATION
 
+    active_order = {
+        "type": str(quote["type"]),
+        "cost": cost,
+        "payment_id": payment_id,
+        "duration": duration,
+        "target": target_integrity,
+        "first_free": bool(quote["first_free"])
+    }
     repair_timer.start(duration)
 
     if maintenance_notifications_enabled:
@@ -347,6 +362,7 @@ func start_repair(quote: Dictionary) -> void:
 
 
 func complete_repair() -> void:
+    active_order.clear()
     if not is_instance_valid(drone):
         return
 

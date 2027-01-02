@@ -128,6 +128,9 @@ func collect_states() -> Dictionary:
 
         states[id] = state.duplicate(true)
 
+    if not validate_dependencies(states):
+        return failure(last_error)
+
     return {
         "ok": true,
         "systems": states
@@ -181,6 +184,25 @@ func validate_states(states: Dictionary) -> bool:
             last_error = "Validation failed: " + id
             return false
 
+    return validate_dependencies(states)
+
+
+func validate_dependencies(states: Dictionary) -> bool:
+    # Optional cross-system invariants must be checked on the entire
+    # candidate snapshot before any live system changes.
+    for id in get_ordered_ids():
+        if not has_system(id):
+            last_error = "Unavailable system: " + id
+            return false
+        var target: Object = _systems[id]["target"].get_ref()
+        if target.has_method("validate_save_dependencies"):
+            if target.call(
+                "validate_save_dependencies",
+                states[id].duplicate(true),
+                states.duplicate(true)
+            ) != true:
+                last_error = "Dependency validation failed: " + id
+                return false
     return true
 
 
